@@ -1,0 +1,6 @@
+# Rust の版を固定する（rustup はコマンドを実行したフォルダから探すので、リポジトリのルートに置く）。
+# 上げるときは、npm run test:rust、clippy、fmt:check を通してから変える。
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

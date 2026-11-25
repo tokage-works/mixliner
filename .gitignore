@@ -1,0 +1,22 @@
+.env
+.env.*
+.venv/
+__pycache__/
+node_modules/
+out/
+dist/
+release/
+*.log
+*.db
+*.db-wal
+*.db-shm
+# 別の PC での確認用の実データ（rekordbox の DB のコピーとアートワーク）
+samples/
+# Tauri（ビルド出力は Dropbox の外。scripts/with-target.mjs を参照）
+src-tauri/target/
+src-tauri/gen/
+
+# 個人のメモと AI 用の設定
+*.local.md
+CLAUDE.local.md
+.claude/

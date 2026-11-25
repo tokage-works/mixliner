@@ -1,0 +1,110 @@
+# 開発の手順
+
+ビルド、テスト、配布物の作り方とリリースの手順。使い方は [README](../README.md)、構成と決まりは [AGENTS.md](../AGENTS.md)。
+
+## 必要なもの
+
+- Windows と WebView2 ランタイム
+- [Rust](https://rustup.rs/)（MSVC。版は `rust-toolchain.toml` で固定していて、rustup が自動で使う）と Microsoft C++ Build Tools
+- Node.js（Tauri の CLI とビルド用のスクリプトに使う）
+- [Strawberry Perl](https://strawberryperl.com/)（`C:\Strawberry` に入れる）
+  - DB の暗号（SQLCipher）に使う OpenSSL を、同梱のソースからビルドするために要る。
+  - 場所は `.cargo/config.toml` の `OPENSSL_SRC_PERL` で指定している。Git Bash に付いてくる perl では失敗する。
+- 架空の DB やアイコンを作り直すときだけ：[uv](https://docs.astral.sh/uv/)（Python）
+- 配布物を手元で作るときだけ：Velopack の CLI（`dotnet tool install -g vpk --version 1.2.161`。.NET SDK 8 以降が要る）
+
+## 準備
+
+```
+npm install
+```
+
+Tauri の CLI が `node_modules` に入る。クラウド同期のフォルダ（Dropbox など）で作業するなら、`node_modules` を同期の対象から外してから実行する。
+
+## コマンド
+
+`cargo` は直接呼ばず、`npm run` を使う。
+
+```
+npm run dev                # debug 版をビルドして起動する
+npm run test:rust          # テスト
+npm run clippy             # lint（警告はエラー）
+npm run fmt:check          # 整形の確認（直すときは cargo fmt --manifest-path src-tauri/Cargo.toml）
+npm run build              # 配布用の exe を dist/ に作る
+npm run release:local      # npm run build の後、Velopack の配布物を dist/velopack/ に作る（アップロードしない）
+npm run notices            # 第三者のライセンスの一覧（THIRD-PARTY-NOTICES.md）を作り直す
+npm run cargo -- <引数>    # 任意の cargo のコマンド
+```
+
+- `npm run dev` は `cargo run` で起動する。`tauri dev` は使わない。画面を開発用のサーバーから配信するので、「同梱の画面以外へ移動させない」制限に止められて何も出ない。
+- 画面のファイル（`ui/`）は exe に埋め込まれる。`ui/` を変えたら起動し直す。
+- 依存を変えたら `npm run notices` を走らせる。
+- 一部のテストだけ：`npm run test:rust -- --test guards`（禁止事項の静的な検査）、`npm run test:rust -- --test ui`（画面の静的な検査）。
+- 実行した PC の rekordbox の設定を読む確認は、ふだんは走らせない：`npm run test:rust -- --test real_env -- --ignored --nocapture`。
+- 初回のビルドは OpenSSL を含むので 10 分ほどかかる。
+- GitHub Actions（`.github/workflows/ci.yml`）は、`main` への push と pull request で、Windows で `fmt:check`、`clippy`、`test:rust` を動かす。
+- ワークフローのアクションはコミットの SHA で固定し、行末にタグをコメントで書く。SHA は `gh api repos/<所有者>/<アクション>/commits/<タグ> --jq .sha` で取る。
+
+## ビルド先
+
+ビルドの出力はリポジトリの外に置く。どちらも、exe にユーザー名を含むパスを入れないための決まり。
+
+| コマンド | ビルド先 |
+|---|---|
+| `npm run build` 以外 | `%LOCALAPPDATA%\rekordbox-setlist-recorder\target`（`scripts/with-target.mjs`） |
+| `npm run build` | `%ProgramData%\rekordbox-setlist-recorder\target`（`scripts/build-release.mjs`。`RSR_RELEASE_TARGET_DIR` で変えられる） |
+
+- `scripts/with-target.mjs` は、Rust が exe に埋め込むパスのうち、ホームフォルダを `~`、プロジェクトのフォルダを `.` に置き換える。
+- OpenSSL は自分のビルド先のパスを exe に埋め込み、これは置き換えられない。そのため `npm run build` は、ユーザー名を含まない `%ProgramData%` でビルドする。
+- `npm run build` は、できた exe にユーザー名を含むパスがあれば失敗する。問題なければ `dist\rekordbox-setlist-recorder.exe` にコピーする。配布物は、この exe を Velopack で包んだもの（下の「リリース」）。
+- ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）が変わると、全体のビルドのやり直しになる（パスの置き換えの指定が変わるため）。いつも同じ書き方で `cd` する。
+
+## リリース
+
+配布物は Velopack で作る：Setup（`RekordboxSetlistRecorder-win-Setup.exe`）、ポータブル版（`RekordboxSetlistRecorder-win-Portable.zip`）、更新用の `RekordboxSetlistRecorder-<版>-full.nupkg`（2 つ目の版からは差分の `-delta.nupkg` も）、`releases.win.json` など。
+
+1. 版を上げる：`package.json`、`package-lock.json`（2 か所）、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。`src-tauri/Cargo.lock` は次のビルドで変わる。
+2. `CHANGELOG.md` の `## 未リリース` を `## <版> - <日付>` にする。この節の中身が Release の説明になる。
+3. 手元で確かめる：`npm run release:local`。`dist/velopack/` に同じ版があれば止まるので、作り直すときは `dist/velopack/` を消す。
+4. コミットして push し、`v<版>` のタグを push する。`.github/workflows/release.yml` が、版の確認、`fmt:check`、`clippy`、`test:rust`、`npm run build`、前の版の取得、`vpk pack`、`vpk upload github` をして Release を公開する。
+
+- パッケージ ID は `RekordboxSetlistRecorder`。アプリの名前と同じにすると、アンインストールで `%LOCALAPPDATA%\rekordbox-setlist-recorder`（WebView2 の一時フォルダと開発用のビルド先）ごと消されるため。
+- 版は `src-tauri/Cargo.toml` の `version`、更新の取得元は同じファイルの `repository`。アプリは `env!("CARGO_PKG_REPOSITORY")`、スクリプトとワークフローは `scripts/release-info.mjs` で読む。
+- タグの版と `Cargo.toml` の版が違うとき、`repository` がワークフローのリポジトリと違うとき、`CHANGELOG.md` の節が無い・空のときは、ワークフローが止まる。
+- `vpk` の版（ワークフローの `VPK_VERSION`）は、`src-tauri/Cargo.toml` の `velopack` の版にそろえる。
+- 更新を確かめるのは Velopack で入れたもの（Setup とポータブル版）だけ。debug 版や、exe だけを置いて起動したときは確かめない。
+
+## 開発用の環境変数
+
+debug 版だけが読む。`npm run build` で作った exe では無視する（読むのは `src-tauri/src/runtime.rs` の `dev_env` だけ）。
+
+| 名前 | 内容 |
+|---|---|
+| `RSR_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
+| `RSR_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
+| `RSR_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
+
+## 架空の DB
+
+```
+uv run --no-project --with sqlcipher3-wheels python tools/golden_fixture.py <作業フォルダ> [--key-file <path>]
+```
+
+テストは `src-tauri/tests/common/mod.rs` が同じ内容の DB を作るので、テストを走らせるだけなら Python は要らない。
+
+## アイコン
+
+```
+uv run --no-project --with pillow python tools/make_icon.py
+```
+
+`resources/app.ico` を作り直す。図柄の決定は [DESIGN.md](DESIGN.md) の「アイコン」。
+
+## 画面を確かめる
+
+- 環境変数 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` を付けて起動すると、WebView2 のデバッグ用ポートが開く。外から画面の状態を読める（CDP）。
+- 配布用の exe を確かめるとき：exe は開発用の環境変数を無視する。`APPDATA`、`LOCALAPPDATA`、`TEMP` を一時フォルダへ向けて起動する。
+  - `APPDATA\Pioneer\rekordbox\master.db` に暗号化した架空の DB を置く。
+  - 試験用の鍵を `APPDATA\rekordbox-setlist-recorder\key.dpapi` に保存する。
+  - これで実データに触れずに動かせる。操作は上のデバッグ用ポートで行う。
+- 実 DB で確かめるときは、必ずコピーを使う。

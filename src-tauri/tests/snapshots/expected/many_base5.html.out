@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="15">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key label comment">
+<title></title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #fafafa; }
+body { width: 1080px; margin: 0; padding: 32px 48px 24px; background: #fafafa; color: #333;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 20px; line-height: 1.4; }
+h1 { margin: 0 0 4px; font-size: 36px; font-weight: 700; line-height: 1.2; }
+.meta { margin: 0 0 16px; font-size: 16px; color: #6b6b6b; }
+/* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th { padding: 4px 8px; font-size: 12px; font-weight: 400; color: #8a8a8a; text-align: left; white-space: nowrap; overflow: hidden; border-bottom: 1px solid #ccc; }
+td { padding: 6px 8px; border-top: 1px solid #ddd; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+tbody tr:last-child td { border-bottom: 1px solid #ddd; }
+th[data-col="index"] { width: 56px; text-align: right; }
+th[data-col="start"] { width: 90px; }
+th[data-col="offset"] { width: 100px; }
+th[data-col="title"] { width: auto; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 120px; }
+th[data-col="bpm"] { width: 64px; text-align: right; }
+th[data-col="key"] { width: 64px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="comment"] { width: 200px; }
+td[data-col="index"] { text-align: right; color: #6b6b6b; }
+td[data-col="start"] { color: #0a5fd8; }
+td[data-col="offset"] { color: #6b6b6b; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="title"] { white-space: normal; overflow-wrap: anywhere; }
+.name { font-weight: 600; line-height: 1.3; }
+.artist { font-size: 14px; line-height: 1.3; color: #6b6b6b; font-weight: 400; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+footer { margin-top: 14px; font-size: 14px; color: #8a8a8a; }
+</style>
+<style data-rsr-hidden>[data-col="album"],[data-col="bpm"],[data-col="comment"],[data-col="genre"],[data-col="key"],[data-col="label"]{display:none!important}</style></head>
+<body>
+<h1></h1>
+<p class="meta"><span>2026-11-01</span><span></span><span>101 曲</span></p>
+<table>
+<thead>
+<tr><th data-col="index">#</th><th data-col="start">時刻</th><th data-col="offset">経過</th><th data-col="title">トラックタイトル</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th></tr>
+</thead>
+<tbody>
+
+<tr><td data-col="index">1</td><td data-col="start">12:00</td><td data-col="offset">-0:50</td><td data-col="title"><div class="name">T1</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">2</td><td data-col="start">12:00</td><td data-col="offset">-0:40</td><td data-col="title"><div class="name">T2</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">3</td><td data-col="start">12:00</td><td data-col="offset">-0:30</td><td data-col="title"><div class="name">T3</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">4</td><td data-col="start">12:00</td><td data-col="offset">-0:20</td><td data-col="title"><div class="name">T4</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">5</td><td data-col="start">12:00</td><td data-col="offset">-0:10</td><td data-col="title"><div class="name">T5</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">6</td><td data-col="start">12:00</td><td data-col="offset">0:00</td><td data-col="title"><div class="name">T6</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">7</td><td data-col="start">12:01</td><td data-col="offset">0:10</td><td data-col="title"><div class="name">T7</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">8</td><td data-col="start">12:01</td><td data-col="offset">0:20</td><td data-col="title"><div class="name">T8</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">9</td><td data-col="start">12:01</td><td data-col="offset">0:30</td><td data-col="title"><div class="name">T9</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">10</td><td data-col="start">12:01</td><td data-col="offset">0:40</td><td data-col="title"><div class="name">T10</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">11</td><td data-col="start">12:01</td><td data-col="offset">0:50</td><td data-col="title"><div class="name">T11</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">12</td><td data-col="start">12:01</td><td data-col="offset">1:00</td><td data-col="title"><div class="name">T12</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">13</td><td data-col="start">12:02</td><td data-col="offset">1:10</td><td data-col="title"><div class="name">T13</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">14</td><td data-col="start">12:02</td><td data-col="offset">1:20</td><td data-col="title"><div class="name">T14</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">15</td><td data-col="start">12:02</td><td data-col="offset">1:30</td><td data-col="title"><div class="name">T15</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">16</td><td data-col="start">12:02</td><td data-col="offset">1:40</td><td data-col="title"><div class="name">T16</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">17</td><td data-col="start">12:02</td><td data-col="offset">1:50</td><td data-col="title"><div class="name">T17</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">18</td><td data-col="start">12:02</td><td data-col="offset">2:00</td><td data-col="title"><div class="name">T18</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">19</td><td data-col="start">12:03</td><td data-col="offset">2:10</td><td data-col="title"><div class="name">T19</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">20</td><td data-col="start">12:03</td><td data-col="offset">2:20</td><td data-col="title"><div class="name">T20</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">21</td><td data-col="start">12:03</td><td data-col="offset">2:30</td><td data-col="title"><div class="name">T21</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">22</td><td data-col="start">12:03</td><td data-col="offset">2:40</td><td data-col="title"><div class="name">T22</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">23</td><td data-col="start">12:03</td><td data-col="offset">2:50</td><td data-col="title"><div class="name">T23</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">24</td><td data-col="start">12:03</td><td data-col="offset">3:00</td><td data-col="title"><div class="name">T24</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">25</td><td data-col="start">12:04</td><td data-col="offset">3:10</td><td data-col="title"><div class="name">T25</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">26</td><td data-col="start">12:04</td><td data-col="offset">3:20</td><td data-col="title"><div class="name">T26</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">27</td><td data-col="start">12:04</td><td data-col="offset">3:30</td><td data-col="title"><div class="name">T27</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">28</td><td data-col="start">12:04</td><td data-col="offset">3:40</td><td data-col="title"><div class="name">T28</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">29</td><td data-col="start">12:04</td><td data-col="offset">3:50</td><td data-col="title"><div class="name">T29</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">30</td><td data-col="start">12:04</td><td data-col="offset">4:00</td><td data-col="title"><div class="name">T30</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">31</td><td data-col="start">12:05</td><td data-col="offset">4:10</td><td data-col="title"><div class="name">T31</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">32</td><td data-col="start">12:05</td><td data-col="offset">4:20</td><td data-col="title"><div class="name">T32</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">33</td><td data-col="start">12:05</td><td data-col="offset">4:30</td><td data-col="title"><div class="name">T33</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">34</td><td data-col="start">12:05</td><td data-col="offset">4:40</td><td data-col="title"><div class="name">T34</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">35</td><td data-col="start">12:05</td><td data-col="offset">4:50</td><td data-col="title"><div class="name">T35</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">36</td><td data-col="start">12:05</td><td data-col="offset">5:00</td><td data-col="title"><div class="name">T36</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">37</td><td data-col="start">12:06</td><td data-col="offset">5:10</td><td data-col="title"><div class="name">T37</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">38</td><td data-col="start">12:06</td><td data-col="offset">5:20</td><td data-col="title"><div class="name">T38</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">39</td><td data-col="start">12:06</td><td data-col="offset">5:30</td><td data-col="title"><div class="name">T39</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">40</td><td data-col="start">12:06</td><td data-col="offset">5:40</td><td data-col="title"><div class="name">T40</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">41</td><td data-col="start">12:06</td><td data-col="offset">5:50</td><td data-col="title"><div class="name">T41</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">42</td><td data-col="start">12:06</td><td data-col="offset">6:00</td><td data-col="title"><div class="name">T42</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">43</td><td data-col="start">12:07</td><td data-col="offset">6:10</td><td data-col="title"><div class="name">T43</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">44</td><td data-col="start">12:07</td><td data-col="offset">6:20</td><td data-col="title"><div class="name">T44</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">45</td><td data-col="start">12:07</td><td data-col="offset">6:30</td><td data-col="title"><div class="name">T45</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">46</td><td data-col="start">12:07</td><td data-col="offset">6:40</td><td data-col="title"><div class="name">T46</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">47</td><td data-col="start">12:07</td><td data-col="offset">6:50</td><td data-col="title"><div class="name">T47</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">48</td><td data-col="start">12:07</td><td data-col="offset">7:00</td><td data-col="title"><div class="name">T48</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">49</td><td data-col="start">12:08</td><td data-col="offset">7:10</td><td data-col="title"><div class="name">T49</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">50</td><td data-col="start">12:08</td><td data-col="offset">7:20</td><td data-col="title"><div class="name">T50</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">51</td><td data-col="start">12:08</td><td data-col="offset">7:30</td><td data-col="title"><div class="name">T51</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">52</td><td data-col="start">12:08</td><td data-col="offset">7:40</td><td data-col="title"><div class="name">T52</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">53</td><td data-col="start">12:08</td><td data-col="offset">7:50</td><td data-col="title"><div class="name">T53</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">54</td><td data-col="start">12:08</td><td data-col="offset">8:00</td><td data-col="title"><div class="name">T54</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">55</td><td data-col="start">12:09</td><td data-col="offset">8:10</td><td data-col="title"><div class="name">T55</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">56</td><td data-col="start">12:09</td><td data-col="offset">8:20</td><td data-col="title"><div class="name">T56</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">57</td><td data-col="start">12:09</td><td data-col="offset">8:30</td><td data-col="title"><div class="name">T57</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">58</td><td data-col="start">12:09</td><td data-col="offset">8:40</td><td data-col="title"><div class="name">T58</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">59</td><td data-col="start">12:09</td><td data-col="offset">8:50</td><td data-col="title"><div class="name">T59</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">60</td><td data-col="start">12:09</td><td data-col="offset">9:00</td><td data-col="title"><div class="name">T60</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">61</td><td data-col="start">12:10</td><td data-col="offset">9:10</td><td data-col="title"><div class="name">T61</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">62</td><td data-col="start">12:10</td><td data-col="offset">9:20</td><td data-col="title"><div class="name">T62</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">63</td><td data-col="start">12:10</td><td data-col="offset">9:30</td><td data-col="title"><div class="name">T63</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">64</td><td data-col="start">12:10</td><td data-col="offset">9:40</td><td data-col="title"><div class="name">T64</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">65</td><td data-col="start">12:10</td><td data-col="offset">9:50</td><td data-col="title"><div class="name">T65</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">66</td><td data-col="start">12:10</td><td data-col="offset">10:00</td><td data-col="title"><div class="name">T66</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">67</td><td data-col="start">12:11</td><td data-col="offset">10:10</td><td data-col="title"><div class="name">T67</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">68</td><td data-col="start">12:11</td><td data-col="offset">10:20</td><td data-col="title"><div class="name">T68</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">69</td><td data-col="start">12:11</td><td data-col="offset">10:30</td><td data-col="title"><div class="name">T69</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">70</td><td data-col="start">12:11</td><td data-col="offset">10:40</td><td data-col="title"><div class="name">T70</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">71</td><td data-col="start">12:11</td><td data-col="offset">10:50</td><td data-col="title"><div class="name">T71</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">72</td><td data-col="start">12:11</td><td data-col="offset">11:00</td><td data-col="title"><div class="name">T72</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">73</td><td data-col="start">12:12</td><td data-col="offset">11:10</td><td data-col="title"><div class="name">T73</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">74</td><td data-col="start">12:12</td><td data-col="offset">11:20</td><td data-col="title"><div class="name">T74</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">75</td><td data-col="start">12:12</td><td data-col="offset">11:30</td><td data-col="title"><div class="name">T75</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">76</td><td data-col="start">12:12</td><td data-col="offset">11:40</td><td data-col="title"><div class="name">T76</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">77</td><td data-col="start">12:12</td><td data-col="offset">11:50</td><td data-col="title"><div class="name">T77</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">78</td><td data-col="start">12:12</td><td data-col="offset">12:00</td><td data-col="title"><div class="name">T78</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">79</td><td data-col="start">12:13</td><td data-col="offset">12:10</td><td data-col="title"><div class="name">T79</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">80</td><td data-col="start">12:13</td><td data-col="offset">12:20</td><td data-col="title"><div class="name">T80</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">81</td><td data-col="start">12:13</td><td data-col="offset">12:30</td><td data-col="title"><div class="name">T81</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">82</td><td data-col="start">12:13</td><td data-col="offset">12:40</td><td data-col="title"><div class="name">T82</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">83</td><td data-col="start">12:13</td><td data-col="offset">12:50</td><td data-col="title"><div class="name">T83</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">84</td><td data-col="start">12:13</td><td data-col="offset">13:00</td><td data-col="title"><div class="name">T84</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">85</td><td data-col="start">12:14</td><td data-col="offset">13:10</td><td data-col="title"><div class="name">T85</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">86</td><td data-col="start">12:14</td><td data-col="offset">13:20</td><td data-col="title"><div class="name">T86</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">87</td><td data-col="start">12:14</td><td data-col="offset">13:30</td><td data-col="title"><div class="name">T87</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">88</td><td data-col="start">12:14</td><td data-col="offset">13:40</td><td data-col="title"><div class="name">T88</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">89</td><td data-col="start">12:14</td><td data-col="offset">13:50</td><td data-col="title"><div class="name">T89</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">90</td><td data-col="start">12:14</td><td data-col="offset">14:00</td><td data-col="title"><div class="name">T90</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">91</td><td data-col="start">12:15</td><td data-col="offset">14:10</td><td data-col="title"><div class="name">T91</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">92</td><td data-col="start">12:15</td><td data-col="offset">14:20</td><td data-col="title"><div class="name">T92</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">93</td><td data-col="start">12:15</td><td data-col="offset">14:30</td><td data-col="title"><div class="name">T93</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">94</td><td data-col="start">12:15</td><td data-col="offset">14:40</td><td data-col="title"><div class="name">T94</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">95</td><td data-col="start">12:15</td><td data-col="offset">14:50</td><td data-col="title"><div class="name">T95</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">96</td><td data-col="start">12:15</td><td data-col="offset">15:00</td><td data-col="title"><div class="name">T96</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">97</td><td data-col="start">12:16</td><td data-col="offset">15:10</td><td data-col="title"><div class="name">T97</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">98</td><td data-col="start">12:16</td><td data-col="offset">15:20</td><td data-col="title"><div class="name">T98</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">99</td><td data-col="start">12:16</td><td data-col="offset">15:30</td><td data-col="title"><div class="name">T99</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">100</td><td data-col="start">12:16</td><td data-col="offset">15:40</td><td data-col="title"><div class="name">T100</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">101</td><td data-col="start">12:16</td><td data-col="offset">15:50</td><td data-col="title"><div class="name">T101</div><div class="artist" data-col="artist"></div></td><td data-col="album"></td><td data-col="genre"></td><td data-col="bpm"></td><td data-col="key"><span class="kn"></span></td><td data-col="label"></td><td data-col="comment"></td></tr>
+
+</tbody>
+</table>
+<footer>開始時刻は再生時間設定 15 秒で補正 ・ rekordbox-setlist-recorder 0.1.0-snapshot</footer>
+</body>
+</html>

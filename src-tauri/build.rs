@@ -1,0 +1,69 @@
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+fn main() {
+    embed_templates();
+    // 画面から呼べる関数を、ウィンドウごとの権限（capabilities）で制限できるように宣言する
+    let attributes =
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
+            "get_status",
+            "list_sessions",
+            "list_tracks",
+            "copy_export",
+            "save_export",
+            "submit_key",
+            "get_settings",
+            "set_settings",
+            "open_preview",
+            "open_templates_folder",
+            "apply_update",
+            "get_preview",
+            "update_preview_layout",
+            "save_preview_image",
+            "copy_preview_image",
+            "save_preview_html",
+        ]));
+    tauri_build::try_build(attributes).expect("tauri-build に失敗しました");
+}
+
+/// 同梱のテンプレート（templates/setlist/*.html）をすべて exe に埋め込むための一覧を作る。
+/// フォルダに置いた .html は、名前を書き足さなくても同梱される。
+fn embed_templates() {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    let folder = manifest.join("..").join("templates").join("setlist");
+    println!("cargo:rerun-if-changed={}", folder.display());
+    let mut names: Vec<String> = std::fs::read_dir(&folder)
+        .expect("templates/setlist を読めません")
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let path = entry.path();
+            let is_html = path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("html"));
+            if !path.is_file() || !is_html {
+                return None;
+            }
+            path.file_stem()?.to_str().map(str::to_string)
+        })
+        .collect();
+    names.sort();
+    let mut code = String::from("pub const BUNDLED_TEMPLATES: &[(&str, &str)] = &[");
+    code.push(char::from(10));
+    for name in &names {
+        println!(
+            "cargo:rerun-if-changed={}",
+            folder.join(format!("{name}.html")).display()
+        );
+        let path = format!("/../templates/setlist/{name}.html");
+        writeln!(
+            code,
+            "    ({name:?}, include_str!(concat!(env!({:?}), {path:?}))),",
+            "CARGO_MANIFEST_DIR"
+        )
+        .expect("write");
+    }
+    writeln!(code, "];").expect("write");
+    let out =
+        PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("bundled_templates.rs");
+    std::fs::write(out, code).expect("bundled_templates.rs を書けません");
+}

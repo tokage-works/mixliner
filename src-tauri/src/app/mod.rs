@@ -1,0 +1,758 @@
+//! 画面から呼ばれる処理。
+//!
+//! 想定内の失敗は `{"ok": false, "reason": ...}` で返す。鍵は戻り値に入れない。
+//! ウィンドウと OS に関わる操作は `Host` を通す（Tauri に依存しないので、試験では偽物を渡す）。
+//! 戻り値の JSON は v0.1.0（Python 版）の画面との境界と同じ形にそろえる（非有限は null、整数値の float は int）。
+//!
+//! ロック：状態の Mutex を持ったまま、`Host` の関数と DB の読み取りは呼ばない。
+
+mod input;
+mod json;
+mod preview;
+mod templates;
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chrono::Utc;
+use serde_json::{json, Map, Value};
+
+use crate::artwork::ArtworkLoader;
+use crate::capture::{CaptureError, Clip};
+use crate::export::common::{ExportRequest, ExportResult};
+use crate::export::{format_spec, render};
+use crate::history::{list_sessions, list_tracks_in_range, list_tracks_in_session};
+use crate::jscompat::py_strip;
+use crate::json_file::write_file_atomic;
+use crate::logs;
+use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
+use crate::rb::key::key_sources::is_key_format;
+use crate::rb::paths::{
+    current_env, nt_dirname, read_playback_time, rekordbox_settings_path, resolve_db_path,
+    share_dir_of, PlatformEnv,
+};
+use crate::secure_store::{KeyStore, SecureStore};
+use crate::settings::{load_settings_detailed, normalize, save_settings, Settings, SettingsIssue};
+use crate::source::{DbSource, SourceError};
+use crate::sync::lock;
+
+use input::has_extension;
+pub use input::{parse_local_input, parse_session_key, session_key};
+pub use json::sanitize;
+use json::{json_strings, played_time_json, rejected_json, session_json, track_json};
+use preview::PreviewState;
+use templates::{sorted_names, template_fallback_warning, TemplateChecks};
+
+/// 選んだ曲を保存するときの種類の表示
+const FILE_TYPE_LABELS: &[(&str, &str)] = &[
+    ("html", "HTML"),
+    ("csv", "CSV"),
+    ("json", "JSON"),
+    ("txt", "テキスト"),
+    ("cue", "CUE"),
+    ("png", "PNG 画像"),
+];
+const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// メインの画面から呼べる関数
+pub const MAIN_COMMANDS: &[&str] = &[
+    "get_status",
+    "list_sessions",
+    "list_tracks",
+    "copy_export",
+    "save_export",
+    "submit_key",
+    "get_settings",
+    "set_settings",
+    "open_preview",
+    "open_templates_folder",
+    "apply_update",
+];
+
+/// セトリ画像の画面から呼べる関数
+pub const PREVIEW_COMMANDS: &[&str] = &[
+    "get_preview",
+    "update_preview_layout",
+    "save_preview_image",
+    "copy_preview_image",
+    "save_preview_html",
+    "open_templates_folder",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowKind {
+    Main,
+    Preview,
+}
+
+/// ウィンドウや OS に関わる操作。Tauri 側と、試験の偽物が実装する。
+pub trait Host: Send + Sync {
+    fn copy_text(&self, text: &str) -> std::io::Result<()>;
+    /// 保存先を尋ねる。取り消されたら None。type_label は「CSV」など、extension は "csv" など
+    fn ask_save_path(
+        &self,
+        window: WindowKind,
+        directory: &str,
+        file_name: &str,
+        type_label: &str,
+        extension: &str,
+    ) -> Option<String>;
+    /// セトリ画像のウィンドウを開く（開いていれば読み直す）。serial は毎回増える番号（URL の ?v= に使う）
+    fn open_preview(&self, serial: u64) -> bool;
+    /// セトリ画像のウィンドウが開いているか
+    fn preview_is_open(&self) -> bool;
+    fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError>;
+    fn copy_image(&self, png: &[u8]) -> std::io::Result<()>;
+    fn open_folder(&self, path: &str) -> std::io::Result<()>;
+    /// 新しい版を探す（通信する）。見つかったら版の文字列。
+    /// 配布用のインストールでない、新しい版がない、失敗したときは None
+    fn find_update(&self) -> Option<String>;
+    /// find_update で見つけた版をダウンロードする（通信する）。済んだら true
+    fn download_update(&self) -> bool;
+    /// ダウンロードした版を入れて起動し直す（アプリを終える）。始められなければ false
+    fn apply_update(&self) -> bool;
+}
+
+pub struct AppOptions {
+    pub user_data: PathBuf,
+    pub dev_db_path: Option<String>,
+    pub dev_plain: bool,
+    pub host: Arc<dyn Host>,
+    /// None なら SecureStore(user_data/key.dpapi)
+    pub key_store: Option<Arc<dyn KeyStore>>,
+    /// None なら paths::current_env()。試験では架空の APPDATA を渡す（環境変数を書き換えない）
+    pub env: Option<PlatformEnv>,
+    /// 設定に時刻帯が保存されていないときの表示の時刻帯。試験では固定値を渡す
+    pub default_time_zone: String,
+}
+
+/// 見つけた新しい版
+#[derive(Clone)]
+struct UpdateStatus {
+    version: String,
+    /// ダウンロードが済み、入れられる
+    ready: bool,
+}
+
+/// 1 つの Mutex でまとめて守る状態
+struct State {
+    settings: Settings,
+    /// 最後に一覧へ出した曲。出力はこの中から選ぶ
+    tracks: HashMap<String, PlayedTrack>,
+    preview: Option<PreviewState>,
+    preview_serial: u64,
+    last_save_dir: String,
+    update: Option<UpdateStatus>,
+}
+
+/// 選んだ曲（一覧の順）、基準の曲の位置、タイトル
+struct Selected {
+    tracks: Vec<PlayedTrack>,
+    base_index: usize,
+    title: Option<String>,
+}
+
+pub struct Application {
+    user_data: PathBuf,
+    settings_path: PathBuf,
+    dev_db_path: Option<String>,
+    dev_plain: bool,
+    host: Arc<dyn Host>,
+    key_store: Arc<dyn KeyStore>,
+    env: PlatformEnv,
+    state: Mutex<State>,
+    source: Mutex<Arc<DbSource>>,
+    template_checks: Mutex<TemplateChecks>,
+    /// false の間は、設定の画面の保存以外では settings.json を書かない（読めなかったとき）
+    settings_writable: AtomicBool,
+    settings_issue: Option<SettingsIssue>,
+}
+
+fn fail(reason: &str) -> Value {
+    json!({"ok": false, "reason": reason})
+}
+
+/// 書き出したファイルを保存する。保存先のフォルダは選ばれたものなので、作らない。
+fn write_output(path: &str, data: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let target = Path::new(path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() && !parent.is_dir() {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        }
+    }
+    write_file_atomic(target, data)
+}
+
+/// 設定を保存する。保存したら true、書かなかった（読めなかった設定のとき）か失敗したら false。
+fn persist_settings(path: &Path, settings: &Settings, writable: &AtomicBool) -> bool {
+    if !writable.load(Ordering::Relaxed) {
+        logs::failure("settings.save_skipped", None);
+        return false;
+    }
+    if save_settings(path, settings).is_err() {
+        logs::failure("settings.save", Some("OSError"));
+        return false;
+    }
+    true
+}
+
+fn create_source(
+    settings: &Settings,
+    dev_db_path: Option<&str>,
+    dev_plain: bool,
+    env: &PlatformEnv,
+    key_store: &Arc<dyn KeyStore>,
+) -> Arc<DbSource> {
+    let override_path = dev_db_path
+        .filter(|path| !path.is_empty())
+        .or(settings.db_path_override.as_deref());
+    let db_path = resolve_db_path(override_path, env);
+    let key_sources = if dev_plain {
+        Vec::new()
+    } else {
+        settings.key_sources.clone()
+    };
+    Arc::new(DbSource::with_env(
+        db_path,
+        dev_plain,
+        Arc::clone(key_store),
+        key_sources,
+        env.clone(),
+    ))
+}
+
+/// ExportRequest の必須の項目を埋める。残りの項目は呼ぶ側で足す。
+fn base_request<'a>(
+    settings: &'a Settings,
+    played: PlayedTime,
+    tracks: &'a [PlayedTrack],
+    base_index: usize,
+    title: Option<&'a str>,
+) -> ExportRequest<'a> {
+    let mut request = ExportRequest::new(
+        tracks,
+        played,
+        &settings.display_time_zone,
+        Utc::now(),
+        TOOL_VERSION,
+    );
+    request.base_index = base_index;
+    request.title = title;
+    request.dj_name = &settings.dj_name;
+    request
+}
+
+impl Application {
+    pub fn new(options: AppOptions) -> Self {
+        let settings_path = options.user_data.join("settings.json");
+        let loaded = load_settings_detailed(&settings_path, &options.default_time_zone);
+        let settings = loaded.settings;
+        let settings_writable = AtomicBool::new(loaded.issue != Some(SettingsIssue::Unreadable));
+        let env = options.env.unwrap_or_else(current_env);
+        let key_store: Arc<dyn KeyStore> = options
+            .key_store
+            .unwrap_or_else(|| Arc::new(SecureStore::new(options.user_data.join("key.dpapi"))));
+        let source = create_source(
+            &settings,
+            options.dev_db_path.as_deref(),
+            options.dev_plain,
+            &env,
+            &key_store,
+        );
+        Application {
+            user_data: options.user_data,
+            settings_path,
+            dev_db_path: options.dev_db_path,
+            dev_plain: options.dev_plain,
+            host: options.host,
+            key_store,
+            env,
+            state: Mutex::new(State {
+                settings,
+                tracks: HashMap::new(),
+                preview: None,
+                preview_serial: 0,
+                last_save_dir: String::new(),
+                update: None,
+            }),
+            source: Mutex::new(source),
+            template_checks: Mutex::new(HashMap::new()),
+            settings_writable,
+            settings_issue: loaded.issue,
+        }
+    }
+
+    /// 起動時に鍵の解決と、新しい版の確認を始める。どちらも通信で待つことがあるので別スレッドで行う。
+    pub fn start(self: &Arc<Self>) {
+        let source = self.source();
+        let _ = std::thread::Builder::new()
+            .name("key-prepare".to_string())
+            .spawn(move || source.prepare());
+        let app = Arc::clone(self);
+        let _ = std::thread::Builder::new()
+            .name("update-check".to_string())
+            .spawn(move || app.check_update());
+    }
+
+    /// 新しい版を探し、見つかったらダウンロードまで済ませる。結果は get_status の update に出す。
+    /// 失敗は画面に出さない（ログは Host の側で残す）。
+    pub fn check_update(&self) {
+        let Some(version) = self.host.find_update() else {
+            return;
+        };
+        lock(&self.state).update = Some(UpdateStatus {
+            version,
+            ready: false,
+        });
+        let downloaded = self.host.download_update();
+        let mut state = lock(&self.state);
+        if downloaded {
+            if let Some(update) = state.update.as_mut() {
+                update.ready = true;
+            }
+        } else {
+            state.update = None;
+        }
+    }
+
+    fn source(&self) -> Arc<DbSource> {
+        Arc::clone(&lock(&self.source))
+    }
+
+    fn settings(&self) -> Settings {
+        lock(&self.state).settings.clone()
+    }
+
+    /// 名前で呼び分ける。知らない名前と、その窓に許可されていない名前は None。
+    /// 省略された引数は Null として扱う。
+    pub fn dispatch(&self, window: WindowKind, name: &str, args: &[Value]) -> Option<Value> {
+        static NULL: Value = Value::Null;
+        let arg = |index: usize| args.get(index).unwrap_or(&NULL);
+        let allowed = match window {
+            WindowKind::Main => MAIN_COMMANDS,
+            WindowKind::Preview => PREVIEW_COMMANDS,
+        };
+        if !allowed.contains(&name) {
+            return None;
+        }
+        let value = match name {
+            "get_status" => self.get_status(),
+            "list_sessions" => self.list_sessions(),
+            "list_tracks" => self.list_tracks(arg(0)),
+            "copy_export" => self.copy_export(arg(0), arg(1), arg(2)),
+            "save_export" => self.save_export(arg(0), arg(1), arg(2)),
+            "submit_key" => self.submit_key(arg(0)),
+            "get_settings" => self.get_settings(),
+            "set_settings" => self.set_settings(arg(0)),
+            "open_preview" => self.open_preview(arg(0), arg(1)),
+            "open_templates_folder" => self.open_templates_folder(),
+            "apply_update" => self.apply_update(),
+            "get_preview" => self.get_preview(arg(0)),
+            "update_preview_layout" => self.update_preview_layout(arg(0)),
+            "save_preview_image" => self.save_preview_image(arg(0)),
+            "copy_preview_image" => self.copy_preview_image(arg(0)),
+            "save_preview_html" => self.save_preview_html(arg(0)),
+            _ => return None,
+        };
+        Some(value)
+    }
+
+    // ---- 再生時間設定 ----
+
+    fn file_played_time(&self) -> Option<i64> {
+        read_playback_time(&rekordbox_settings_path(&self.env))
+    }
+
+    fn played_time(&self, settings: &Settings) -> PlayedTime {
+        if let Some(seconds) = settings.played_time_override {
+            return PlayedTime {
+                seconds,
+                source: PlayedTimeSource::Manual,
+            };
+        }
+        if let Some(seconds) = self.file_played_time() {
+            return PlayedTime {
+                seconds,
+                source: PlayedTimeSource::SettingsFile,
+            };
+        }
+        PlayedTime {
+            seconds: 0,
+            source: PlayedTimeSource::Fallback,
+        }
+    }
+
+    // ---- 画面から呼ばれる処理（メイン） ----
+
+    pub fn get_status(&self) -> Value {
+        let settings = self.settings();
+        let played = self.played_time(&settings);
+        let update = lock(&self.state).update.clone();
+        sanitize(json!({
+            "version": TOOL_VERSION,
+            "source": self.source().status(),
+            "key": {
+                "stored": self.key_store.exists(),
+                "encryptionAvailable": self.key_store.is_encryption_available(),
+            },
+            "playedTime": played_time_json(played),
+            "timeZone": settings.display_time_zone,
+            "settingsNotice": match &self.settings_issue {
+                Some(SettingsIssue::Recovered { backup }) => {
+                    json!({"kind": "recovered", "backup": backup})
+                }
+                Some(SettingsIssue::Unreadable) => json!({"kind": "unreadable"}),
+                None => Value::Null,
+            },
+            "update": update.map_or(Value::Null, |update| {
+                json!({"version": update.version, "ready": update.ready})
+            }),
+        }))
+    }
+
+    /// ダウンロード済みの新しい版を入れて起動し直す。成功したらアプリが終わる。
+    pub fn apply_update(&self) -> Value {
+        let ready = lock(&self.state)
+            .update
+            .as_ref()
+            .is_some_and(|update| update.ready);
+        if !ready {
+            return fail("update_not_ready");
+        }
+        if !self.host.apply_update() {
+            return fail("update_failed");
+        }
+        json!({"ok": true})
+    }
+
+    pub fn list_sessions(&self) -> Value {
+        sanitize(self.list_sessions_impl())
+    }
+
+    fn list_sessions_impl(&self) -> Value {
+        let sessions = match self.source().read(list_sessions) {
+            Ok(sessions) => sessions,
+            Err(SourceError { reason }) => return fail(reason),
+        };
+        let settings = self.settings();
+        let played = self.played_time(&settings);
+        let rows: Vec<Value> = sessions
+            .iter()
+            .map(|session| session_json(session, played, &settings.display_time_zone))
+            .collect();
+        json!({"ok": true, "sessions": rows})
+    }
+
+    pub fn list_tracks(&self, query: &Value) -> Value {
+        sanitize(self.list_tracks_impl(query))
+    }
+
+    fn list_tracks_impl(&self, query: &Value) -> Value {
+        let Some(query) = query.as_object() else {
+            return fail("bad_request");
+        };
+        let settings = self.settings();
+        let zone = settings.display_time_zone.as_str();
+        let source = self.source();
+        let tracks = match query.get("kind").and_then(Value::as_str) {
+            Some("session") => {
+                let (valid, history_id) =
+                    parse_session_key(query.get("key").unwrap_or(&Value::Null));
+                if !valid {
+                    return fail("bad_request");
+                }
+                source.read(|db| list_tracks_in_session(db, history_id.as_deref()))
+            }
+            Some("range") => {
+                let start = parse_local_input(query.get("from").unwrap_or(&Value::Null), zone);
+                let end = parse_local_input(query.get("to").unwrap_or(&Value::Null), zone);
+                let (Some(start), Some(end)) = (start, end) else {
+                    return fail("bad_range");
+                };
+                if start >= end {
+                    return fail("bad_range");
+                }
+                source.read(|db| list_tracks_in_range(db, start, end))
+            }
+            _ => return fail("bad_request"),
+        };
+        let tracks = match tracks {
+            Ok(tracks) => tracks,
+            Err(SourceError { reason }) => return fail(reason),
+        };
+        lock(&self.state).tracks = tracks
+            .iter()
+            .map(|track| (track.song_history_id.clone(), track.clone()))
+            .collect();
+        let played = self.played_time(&settings);
+        let mut rows = Vec::with_capacity(tracks.len());
+        let mut previous: Option<&PlayedTrack> = None;
+        for track in &tracks {
+            rows.push(track_json(track, previous, played, zone));
+            previous = Some(track);
+        }
+        json!({"ok": true, "tracks": rows, "playedTime": played_time_json(played)})
+    }
+
+    pub fn copy_export(&self, format_id: &Value, ids: &Value, options: &Value) -> Value {
+        let (result, count) = match self.build_export(format_id, ids, options) {
+            Ok(built) => built,
+            Err(reason) => return fail(reason),
+        };
+        if self.host.copy_text(&result.text).is_err() {
+            logs::failure("copy", Some("OSError"));
+            return fail("clipboard");
+        }
+        json!({"ok": true, "warnings": json_strings(&result.warnings), "count": count})
+    }
+
+    pub fn save_export(&self, format_id: &Value, ids: &Value, options: &Value) -> Value {
+        let (result, count) = match self.build_export(format_id, ids, options) {
+            Ok(built) => built,
+            Err(reason) => return fail(reason),
+        };
+        // build_export が形式を確かめている
+        let Some(spec) = format_id.as_str().and_then(format_spec) else {
+            return fail("bad_format");
+        };
+        let Some(path) = self.ask_save_path(WindowKind::Main, &result.file_name, spec.extension)
+        else {
+            return fail("cancelled");
+        };
+        // 改行は出力側で決めたものをそのまま書く
+        if write_output(&path, result.encode()).is_err() {
+            logs::failure("save", Some("OSError"));
+            return fail("write_failed");
+        }
+        lock(&self.state).last_save_dir = nt_dirname(&path);
+        sanitize(json!({
+            "ok": true,
+            "path": path,
+            "warnings": json_strings(&result.warnings),
+            "count": count,
+        }))
+    }
+
+    pub fn submit_key(&self, key: &Value) -> Value {
+        // 書き出しの形式の不正（bad_format）とは別の理由にする（画面の文言を分けるため）
+        let Some(key) = key.as_str().filter(|key| is_key_format(py_strip(key))) else {
+            return fail("bad_key_format");
+        };
+        self.source().submit_key(key);
+        json!({"ok": true})
+    }
+
+    /// ユーザーのテンプレートのフォルダを開く。なければ作る。
+    pub fn open_templates_folder(&self) -> Value {
+        let folder = self.user_templates_dir();
+        let opened = fs::create_dir_all(&folder)
+            .and_then(|()| self.host.open_folder(&folder.to_string_lossy()));
+        if opened.is_err() {
+            logs::failure("templates.open", Some("OSError"));
+            return fail("open_failed");
+        }
+        json!({"ok": true})
+    }
+
+    pub fn get_settings(&self) -> Value {
+        sanitize(Value::Object(self.settings_map()))
+    }
+
+    fn settings_map(&self) -> Map<String, Value> {
+        let settings = self.settings();
+        let mut map = Map::new();
+        map.insert("settings".to_string(), settings.to_json());
+        map.insert(
+            "filePlayedTime".to_string(),
+            self.file_played_time().map_or(Value::Null, Value::from),
+        );
+        let scan = self.scan_templates();
+        map.insert("templates".to_string(), json_strings(&sorted_names(&scan)));
+        map.insert(
+            "rejectedTemplates".to_string(),
+            rejected_json(&scan.rejected),
+        );
+        map.insert(
+            "dbPath".to_string(),
+            self.source().db_path().map_or(Value::Null, Value::from),
+        );
+        map
+    }
+
+    pub fn set_settings(&self, patch: &Value) -> Value {
+        if !patch.is_object() {
+            return fail("bad_request");
+        }
+        let source_changed;
+        let updated;
+        {
+            let mut state = lock(&self.state);
+            updated = normalize(patch, &state.settings);
+            source_changed = updated.db_path_override != state.settings.db_path_override
+                || updated.key_sources != state.settings.key_sources;
+            if save_settings(&self.settings_path, &updated).is_err() {
+                logs::failure("settings.save", Some("OSError"));
+                return fail("write_failed");
+            }
+            state.settings = updated.clone();
+            self.settings_writable.store(true, Ordering::Relaxed);
+        }
+        if source_changed {
+            let source = create_source(
+                &updated,
+                self.dev_db_path.as_deref(),
+                self.dev_plain,
+                &self.env,
+                &self.key_store,
+            );
+            *lock(&self.source) = source;
+        }
+        let mut map = Map::new();
+        map.insert("ok".to_string(), Value::Bool(true));
+        map.extend(self.settings_map());
+        sanitize(Value::Object(map))
+    }
+
+    // ---- 出力 ----
+
+    /// 選んだ曲（一覧の順）、基準の曲の位置、タイトル。
+    fn select(&self, ids: &Value, options: &Value) -> Result<Selected, &'static str> {
+        let list = ids
+            .as_array()
+            .filter(|list| !list.is_empty())
+            .ok_or("no_selection")?;
+        let mut wanted: Vec<&str> = Vec::with_capacity(list.len());
+        for item in list {
+            wanted.push(item.as_str().ok_or("no_selection")?);
+        }
+        let mut tracks: Vec<PlayedTrack> = {
+            let state = lock(&self.state);
+            if wanted.iter().any(|id| !state.tracks.contains_key(*id)) {
+                return Err("stale");
+            }
+            let unique: HashSet<&str> = wanted.iter().copied().collect();
+            unique
+                .into_iter()
+                .filter_map(|id| state.tracks.get(id).cloned())
+                .collect()
+        };
+        tracks.sort_by_key(|track| (track.created_at_utc, track.rowid));
+        let mut base_index = 0;
+        let mut title: Option<String> = None;
+        if let Some(options) = options.as_object() {
+            if let Some(base_id) = options.get("baseId").and_then(Value::as_str) {
+                for (index, track) in tracks.iter().enumerate() {
+                    if track.song_history_id == base_id {
+                        base_index = index;
+                    }
+                }
+            }
+            if let Some(raw_title) = options.get("title").and_then(Value::as_str) {
+                let trimmed = py_strip(raw_title);
+                if !trimmed.is_empty() {
+                    title = Some(trimmed.to_string());
+                }
+            }
+        }
+        Ok(Selected {
+            tracks,
+            base_index,
+            title,
+        })
+    }
+
+    fn build_export(
+        &self,
+        format_id: &Value,
+        ids: &Value,
+        options: &Value,
+    ) -> Result<(ExportResult, usize), &'static str> {
+        let format_id = format_id
+            .as_str()
+            .filter(|id| format_spec(id).is_some())
+            .ok_or("bad_format")?;
+        let selected = self.select(ids, options)?;
+        let settings = self.settings();
+        let mut template_text: Option<String> = None;
+        let mut artwork: Option<ArtworkLoader> = None;
+        let mut fallback_warning: Option<String> = None;
+        if format_id == "html" {
+            let templates = self.templates();
+            if !templates.contains_key(&settings.html_template) {
+                // 設定のテンプレートが無いときは default を使い、そのことを知らせる
+                fallback_warning = Some(template_fallback_warning(
+                    &settings.html_template,
+                    "書き出しました",
+                ));
+            }
+            template_text = Some(
+                self.read_template_from(&templates, &settings.html_template)
+                    .ok_or("template_missing")?,
+            );
+            artwork = Some(self.artwork_loader());
+        }
+        let played = self.played_time(&settings);
+        let mut request = base_request(
+            &settings,
+            played,
+            &selected.tracks,
+            selected.base_index,
+            selected.title.as_deref(),
+        );
+        let loader = |path: Option<&str>| artwork.as_ref().and_then(|a| a.data_uri(path));
+        if artwork.is_some() {
+            request.artwork = Some(&loader);
+        }
+        match render(format_id, &request, template_text.as_deref()) {
+            Ok(mut result) => {
+                result.warnings.extend(fallback_warning);
+                Ok((result, selected.tracks.len()))
+            }
+            Err(_) => {
+                logs::failure(&format!("export.{format_id}"), Some("ValueError"));
+                Err("export_failed")
+            }
+        }
+    }
+
+    fn artwork_loader(&self) -> ArtworkLoader {
+        let share = self
+            .source()
+            .db_path()
+            .filter(|path| !path.is_empty())
+            .map(share_dir_of);
+        ArtworkLoader::new(share)
+    }
+
+    /// 保存先を尋ねる。拡張子がなければ足す。
+    fn ask_save_path(
+        &self,
+        window: WindowKind,
+        file_name: &str,
+        extension: &str,
+    ) -> Option<String> {
+        if window == WindowKind::Preview && !self.host.preview_is_open() {
+            return None;
+        }
+        let ext = extension.trim_start_matches('.');
+        let label = FILE_TYPE_LABELS
+            .iter()
+            .find(|(key, _)| *key == ext)
+            .map_or_else(|| ext.to_uppercase(), |(_, label)| (*label).to_string());
+        let directory = lock(&self.state).last_save_dir.clone();
+        let chosen = self
+            .host
+            .ask_save_path(window, &directory, file_name, &label, ext)?;
+        if chosen.is_empty() {
+            return None;
+        }
+        if has_extension(&chosen) {
+            Some(chosen)
+        } else {
+            Some(format!("{chosen}.{ext}"))
+        }
+    }
+}

@@ -1,0 +1,330 @@
+//! 画面のファイル（ビルドなしの HTML、JS）の静的な確認。
+//!
+//! 含むもの：pywebview の名残がないこと、インラインの script とイベントハンドラーがないこと
+//! （CSP の script-src 'self' と合わせるため）。
+
+use std::collections::BTreeSet;
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::process::Command;
+
+use regex::Regex;
+use rsr::app::{MAIN_COMMANDS, PREVIEW_COMMANDS};
+
+fn ui_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("ui")
+}
+
+fn read_ui(name: &str) -> String {
+    let path = ui_dir().join(name);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("{} を読めません: {err}", path.display()))
+}
+
+/// 画面で動く JS 全体（共通の common.js と、その画面の JS）。
+/// call や $ は common.js にもあるので、呼ぶ名前と id はこの和で見る。
+fn page_js(name: &str) -> String {
+    format!("{}\n{}", read_ui("common.js"), read_ui(name))
+}
+
+/// HTML が読む script の src（出てくる順）。
+fn script_srcs(html: &str) -> Vec<String> {
+    let src = Regex::new(r#"(?i)<script\b[^>]*\bsrc=["']([^"']+)["']"#).unwrap();
+    src.captures_iter(html).map(|c| c[1].to_string()).collect()
+}
+
+/// common.js が、その画面の JS より前に、1 回だけ読まれていること。違反を返す。
+fn common_js_order_violations(html: &str, page: &str) -> Vec<String> {
+    let srcs = script_srcs(html);
+    let mut found = Vec::new();
+    let common: Vec<usize> = (0..srcs.len())
+        .filter(|&i| srcs[i] == "common.js")
+        .collect();
+    let own: Vec<usize> = (0..srcs.len()).filter(|&i| srcs[i] == page).collect();
+    if common.len() != 1 {
+        found.push(format!("common.js が {} 回読まれています", common.len()));
+    }
+    if own.len() != 1 {
+        found.push(format!("{page} が {} 回読まれています", own.len()));
+    }
+    if let (Some(c), Some(p)) = (common.first(), own.first()) {
+        if c > p {
+            found.push(format!("common.js が {page} より後に読まれています"));
+        }
+    }
+    found
+}
+
+/// `call("名前"` で呼ぶ関数の名前。
+fn called_names(js: &str) -> BTreeSet<String> {
+    let call = Regex::new(r#"\bcall\(\s*["']([a-z_]+)["']"#).unwrap();
+    call.captures_iter(js).map(|c| c[1].to_string()).collect()
+}
+
+/// 三項演算子で選ぶ呼び出し（copy_export / save_export）の名前。
+fn ternary_export_names(js: &str) -> BTreeSet<String> {
+    let export = Regex::new(r#"["']((?:copy|save)_export)["']"#).unwrap();
+    export.captures_iter(js).map(|c| c[1].to_string()).collect()
+}
+
+/// `$("id")` で参照する id。
+fn used_ids(js: &str) -> BTreeSet<String> {
+    let used = Regex::new(r#"\$\(\s*["']([a-z0-9-]+)["']\s*\)"#).unwrap();
+    used.captures_iter(js).map(|c| c[1].to_string()).collect()
+}
+
+/// HTML で定義されている id。
+fn defined_ids(html: &str) -> BTreeSet<String> {
+    let defined = Regex::new(r#"\bid=["']([a-z0-9-]+)["']"#).unwrap();
+    defined
+        .captures_iter(html)
+        .map(|c| c[1].to_string())
+        .collect()
+}
+
+fn missing_ids(js: &str, html: &str) -> Vec<String> {
+    let defined = defined_ids(html);
+    used_ids(js)
+        .into_iter()
+        .filter(|id| !defined.contains(id))
+        .collect()
+}
+
+fn outside_allowed(called: &BTreeSet<String>, allowed: &[&str]) -> Vec<String> {
+    called
+        .iter()
+        .filter(|name| !allowed.contains(&name.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// `node --check` で構文を確かめる。node がなければ false（飛ばしたことを標準エラーに書く）。
+fn node_check(file: &str) -> bool {
+    let path = ui_dir().join(file);
+    let output = match Command::new("node").arg("--check").arg(&path).output() {
+        Ok(output) => output,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "SKIPPED: node がないので {file} の構文は確かめていません"
+            );
+            return false;
+        }
+        Err(err) => panic!("node を起動できません: {err}"),
+    };
+    assert!(
+        output.status.success(),
+        "{file} に構文の誤りがあります:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
+/// ui 直下の、指定した拡張子のファイル（名前と本文）。
+fn ui_files(extension: &str) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(ui_dir()).expect("ui を読めません") {
+        let path = entry.expect("entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some(extension) {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).expect("UTF-8 で読めません");
+        files.push((name, text));
+    }
+    files.sort();
+    files
+}
+
+/// src のない script 要素と、on*= のインラインのイベントハンドラーを探す。
+fn inline_script_violations(name: &str, html: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let script = Regex::new(r"(?is)<script\b([^>]*)>").unwrap();
+    let src_attr = Regex::new(r"(?i)(^|[^a-z])src[[:space:]]*=").unwrap();
+    for m in script.captures_iter(html) {
+        if !src_attr.is_match(&m[1]) {
+            let line = html[..m.get(0).unwrap().start()].matches('\n').count() + 1;
+            found.push(format!("{name}:{line}: src のない script 要素"));
+        }
+    }
+    let handler = Regex::new(r"(?i)\son[a-z]+\s*=").unwrap();
+    for m in handler.find_iter(html) {
+        let line = html[..m.start()].matches('\n').count() + 1;
+        found.push(format!(
+            "{name}:{line}: インラインのイベントハンドラー {:?}",
+            m.as_str().trim()
+        ));
+    }
+    found
+}
+
+#[test]
+fn common_js_parses() {
+    node_check("common.js");
+}
+
+#[test]
+fn app_js_parses() {
+    node_check("app.js");
+}
+
+#[test]
+fn preview_js_parses() {
+    node_check("preview.js");
+}
+
+#[test]
+fn app_js_calls_only_main_commands() {
+    let js = page_js("app.js");
+    let mut called = called_names(&js);
+    called.extend(ternary_export_names(&js));
+    assert!(
+        !called.is_empty(),
+        "app.js に call(...) が 1 つもありません"
+    );
+    assert_eq!(
+        outside_allowed(&called, MAIN_COMMANDS),
+        Vec::<String>::new(),
+        "app.js が MAIN_COMMANDS にない関数を呼んでいます"
+    );
+}
+
+#[test]
+fn preview_js_calls_only_preview_commands() {
+    let called = called_names(&page_js("preview.js"));
+    assert!(
+        !called.is_empty(),
+        "preview.js に call(...) が 1 つもありません"
+    );
+    assert_eq!(
+        outside_allowed(&called, PREVIEW_COMMANDS),
+        Vec::<String>::new(),
+        "preview.js が PREVIEW_COMMANDS にない関数を呼んでいます"
+    );
+}
+
+#[test]
+fn index_html_has_ids_used_by_app_js() {
+    let js = page_js("app.js");
+    assert!(
+        !used_ids(&js).is_empty(),
+        "app.js に $(\"id\") がありません"
+    );
+    assert_eq!(
+        missing_ids(&js, &read_ui("index.html")),
+        Vec::<String>::new(),
+        "app.js が参照する id が index.html にありません"
+    );
+}
+
+#[test]
+fn preview_html_has_ids_used_by_preview_js() {
+    let js = page_js("preview.js");
+    assert!(
+        !used_ids(&js).is_empty(),
+        "preview.js に $(\"id\") がありません"
+    );
+    assert_eq!(
+        missing_ids(&js, &read_ui("preview.html")),
+        Vec::<String>::new(),
+        "preview.js が参照する id が preview.html にありません"
+    );
+}
+
+#[test]
+fn html_loads_common_js_before_page_js() {
+    let mut found = Vec::new();
+    for (html, page) in [("index.html", "app.js"), ("preview.html", "preview.js")] {
+        for violation in common_js_order_violations(&read_ui(html), page) {
+            found.push(format!("ui/{html}: {violation}"));
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "共通の JS の読み込みが違います:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
+fn no_pywebview_leftovers() {
+    let needle = ["py", "webview"].concat();
+    let mut found = Vec::new();
+    for extension in ["js", "html"] {
+        for (name, text) in ui_files(extension) {
+            for (index, line) in text.lines().enumerate() {
+                if line.to_lowercase().contains(&needle) {
+                    found.push(format!("ui/{name}:{}: {}", index + 1, line.trim()));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "Python 版の名残があります:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
+fn html_has_no_inline_script_or_handlers() {
+    let mut found = Vec::new();
+    let files = ui_files("html");
+    assert!(!files.is_empty());
+    for (name, text) in &files {
+        found.extend(inline_script_violations(&format!("ui/{name}"), text));
+    }
+    assert!(
+        found.is_empty(),
+        "CSP（script-src 'self'）で動かないインラインがあります:\n{}",
+        found.join("\n")
+    );
+}
+
+// 以下は、検査そのものが違反を見つけられることの確認
+
+#[test]
+fn checks_detect_violations() {
+    // 許可されていない関数の呼び出し
+    let called = called_names("await call(\"evil_fn\"); call('get_status')");
+    assert_eq!(outside_allowed(&called, MAIN_COMMANDS), vec!["evil_fn"]);
+    // 三項演算子で選ぶ名前も拾う
+    let ternary = ternary_export_names("call(a ? \"copy_export\" : \"save_export\")");
+    assert_eq!(ternary.len(), 2);
+    // html にない id
+    assert_eq!(
+        missing_ids("$(\"a\"); $('b')", "<div id=\"a\"></div>"),
+        vec!["b"]
+    );
+    // インラインの script とハンドラー
+    assert_eq!(
+        inline_script_violations("x.html", "<script>1</script>\n<a onclick=\"f()\">").len(),
+        2
+    );
+    assert!(inline_script_violations("x.html", "<script src=\"a.js\"></script>").is_empty());
+    // common.js の読み込みがない、後にある、2 回ある
+    let ok = "<script src=\"common.js\"></script><script src=\"app.js\"></script>";
+    assert!(common_js_order_violations(ok, "app.js").is_empty());
+    assert_eq!(
+        common_js_order_violations("<script src=\"app.js\"></script>", "app.js").len(),
+        1
+    );
+    assert_eq!(
+        common_js_order_violations(
+            "<script src=\"app.js\"></script><script src=\"common.js\"></script>",
+            "app.js"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        common_js_order_violations(
+            &format!("{ok}<script src=\"common.js\"></script>"),
+            "app.js"
+        )
+        .len(),
+        1
+    );
+}

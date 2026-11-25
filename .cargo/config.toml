@@ -1,0 +1,4 @@
+# OpenSSL（SQLCipher 用に同梱してビルドする）の設定には Strawberry Perl が要る。
+# Git Bash 付属の perl では失敗するので、場所を指定する（既に設定済みの環境変数があればそちらが勝つ）
+[env]
+OPENSSL_SRC_PERL = { value = "C:/Strawberry/perl/bin/perl.exe", force = false }

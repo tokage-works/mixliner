@@ -1,0 +1,124 @@
+# rekordbox Setlist Recorder
+
+rekordbox の再生履歴から、再生開始時刻つきのセトリを作る Windows のツールです。
+YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセトリ、セトリ画像（PNG）を書き出せます。
+
+- 非公式のツールです。AlphaTheta（Pioneer DJ）とは関係ありません。
+- rekordbox のデータベース（`master.db`）は読むだけで、書き換えません。
+
+![履歴の一覧から曲を選び、右クリックで YouTube タイムスタンプや Mixcloud CUE、セトリ画像などに書き出す画面](docs/images/screenshot.png)
+
+## 動作環境
+
+- Windows（WebView2 ランタイム）
+- rekordbox 6.x / 7.x
+- 画面は日本語だけです。
+
+## 入手と起動
+
+GitHub の Releases から、どちらかを取ります。管理者の権限は要りません。
+
+- `RekordboxSetlistRecorder-win-Setup.exe`：インストーラー。`%LOCALAPPDATA%\RekordboxSetlistRecorder` に入れて起動し、デスクトップとスタートメニューにショートカットを作ります。
+- `RekordboxSetlistRecorder-win-Portable.zip`：ポータブル版。好きな場所に展開し、中の `rekordbox Setlist Recorder.exe` を起動します。
+
+起動のたびに新しい版を確かめ（下の「通信」）、あれば裏でダウンロードします。済むと右上に「v0.x.y に更新して再起動」のボタンが出ます。押さずに終了したときは、次の起動で新しい版になります。
+
+コード署名をしていないため、初回に Windows SmartScreen の警告が出ることがあります。
+そのときは「詳細情報」→「実行」を押します。
+
+## 使い方
+
+1. 起動します。rekordbox は起動中でも終了後でも読めます。
+2. 左の一覧から履歴（日ごとのプレイリスト）を選びます。「開始」「終了」で日時の範囲も選べます。
+3. 右の表で曲を選び（クリック、Shift、Ctrl、Ctrl+A）、右クリックで形式を選びます。
+   - 「コピー」：YouTube タイムスタンプ、Mixcloud CUE、CSV、JSON
+   - 「保存…」：上の形式と HTML セトリ
+   - 「画像」→「セトリ画像…」：別のウィンドウでテンプレートと列を選び、PNG の保存かコピーをします
+4. 一覧は自動では読み直しません。「再読み込み」か F5 で読み直します。
+
+![選んだ 6 曲から作ったセトリ画像（emo-dark テンプレート）の画面](docs/images/screenshot-preview.png)
+
+| 列 | 内容 |
+|---|---|
+| 開始 | 再生開始時刻（履歴の記録時刻 − 再生時間設定の秒数） |
+| 経過 | 0:00 の曲（既定は選んだ最初の曲）からの時間。右クリックの「この曲を 0:00 にする」で変えられます |
+| 間隔 | 前の曲との間隔。60 秒未満は色を変え、10 分以上空いた曲は上の線を二重にします |
+
+CSV、JSON、HTML には、補正に使った再生時間設定の秒数も入ります。
+YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以上の間隔）に合わないときは、警告を出します。
+
+### 設定
+
+画面右上の「設定」で変えます。
+
+| 項目 | 内容 |
+|---|---|
+| 再生時間設定 | 「rekordbox の設定を使う」（`rekordbox3.settings` の `playedTime`）か「手動で指定」（秒） |
+| 表示の時刻帯 | 既定は PC の時刻帯（取れなければ `Asia/Tokyo`） |
+| DJ 名 | Mixcloud CUE の `PERFORMER` と、セトリの見出しに入ります |
+| HTML セトリのテンプレート | 同梱の 4 種（`default`、`rekordbox`、`emo-dark`、`emo-light`）か、自分で置いたもの |
+| master.db の場所 | 空なら `%APPDATA%\Pioneer\rekordbox\master.db` |
+| 鍵の取得元 URL | 1 行に 1 つ、https のみ（下の「通信」） |
+| データベースの鍵 | 鍵を自動で取れなかったときだけ、手で入力する欄が出ます |
+
+### テンプレートを足す
+
+「フォルダを開く」で `%APPDATA%\rekordbox-setlist-recorder\templates\` を開き、`.html` を置きます。
+名前はファイル名（拡張子なし）です。同梱のものと同じ名前なら、置いたほうを使います。
+形式に合わないもの（`<!--tracks-->…<!--/tracks-->` が 1 つでない、UTF-8 でない、1 MiB を超える、名前に使えない文字がある）は一覧に出ず、設定とセトリ画像の画面に理由が出ます。
+書き方は `templates/setlist/` を見てください。
+
+## 通信
+
+外部に接続するのは、データベースの鍵を取るときと、新しい版を確かめるときだけです。
+
+- 鍵は、保存済みの鍵、rekordbox の設定（`options.json`）、鍵の取得元 URL の順に探します。URL に接続するのは、前の 2 つで開けないときだけです。
+- 既定の接続先は 2 件です（`resources/default-key-sources.json`）。GitHub の公開リポジトリ mganss/CueGen と dvcrn/go-rekordbox の、コミットを固定したファイルです。中から鍵を取り出し、実際に `master.db` を開けた鍵だけを使います。
+- 1 件ごとの期限は 5 秒、本文は 1 MiB までです。https 以外（リダイレクト先も含む）には接続しません。
+- 鍵が見つからなかったときは、次に接続するのは 10 分後以降です。
+- 接続させないときは、設定の「鍵の取得元 URL」を空にします。そのときは鍵を手で入力します。
+
+新しい版の確認は、Setup とポータブル版で入れたときだけ、起動のたびに 1 回行います。
+
+- GitHub（`api.github.com`）にこのツールの Releases の一覧を問い合わせ、新しい版があれば、そのファイルを GitHub から取ります。送るのはファイルを取る要求だけで、設定や履歴は送りません。
+- 止めるときは、通信を遮るか、ポータブル版の `current\rekordbox-setlist-recorder.exe` だけを別のフォルダにコピーして使います（設定の項目はありません）。
+
+## 保存するもの・アンインストール
+
+| 場所 | 内容 |
+|---|---|
+| `%APPDATA%\rekordbox-setlist-recorder\settings.json` | 設定 |
+| `%APPDATA%\rekordbox-setlist-recorder\key.dpapi` | 見つけた鍵。Windows の DPAPI で暗号化し、この PC のこのユーザーだけが読めます |
+| `%APPDATA%\rekordbox-setlist-recorder\logs\` | ログ（`rsr.log`。鍵は書きません） |
+| `%APPDATA%\rekordbox-setlist-recorder\templates\` | 自分で置いたテンプレート |
+| `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2\` | 画面（WebView2）の一時フォルダ。起動と終了のたびに消します |
+| `%LOCALAPPDATA%\RekordboxSetlistRecorder\` | インストール先（Setup のとき）。ダウンロードした新しい版もここに置きます |
+
+設定ファイルが壊れていたら、`settings.<日時>.bad.json` に名前を変えて退避し、既定の設定で起動します。
+
+アンインストールは、Windows の「設定」→「アプリ」から行います。インストール先とショートカットは消えますが、`%APPDATA%\rekordbox-setlist-recorder` と `%LOCALAPPDATA%\rekordbox-setlist-recorder` は残るので、要らなければ手で消します。
+ポータブル版は、展開したフォルダと、この 2 つのフォルダを消します。
+
+## 安全のために
+
+- `master.db` は読み取り専用で開き、書き込みません。
+- rekordbox の終了後に読むときも、rekordbox のフォルダにファイルを作りません。
+- rekordbox の設定（`rekordbox3.settings`）は読むだけです。読むのは `playedTime` だけです。
+- アートワークは rekordbox の `share` フォルダから読むだけです。
+- 鍵は画面、ログ、出力ファイルに出しません。
+
+## 既知の制限
+
+- 再生開始時刻は「履歴の記録時刻 − 再生時間設定（playedTime）」で求めています。この式は実機で検証していません（[docs/rekordbox-history.md](docs/rekordbox-history.md)）。
+- Spotify の曲は曲名を読めません。曲名の代わりに `(Spotify) <曲の ID>` と出します。
+- rekordbox 7.2 では、rekordbox の設定（`options.json`）から鍵を取れません。鍵の取得元 URL か手での入力が要ります。
+- 鍵の取得元 URL への接続はプロキシを使いません。プロキシ経由でしか外へ出られない環境では接続できません。
+
+## ライセンス
+
+MIT ライセンスです（[LICENSE](LICENSE)）。
+同梱する第三者のソフトウェアのライセンスは [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあります。
+
+## 開発
+
+ビルドとテストの手順は [docs/development.md](docs/development.md) にあります。

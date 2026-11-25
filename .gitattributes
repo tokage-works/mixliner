@@ -1,0 +1,8 @@
+# 改行は LF にそろえる（core.autocrlf の設定によらず、作業フォルダでも LF）。
+# テンプレートや出力の期待値が、環境の git の設定で変わらないようにするため。
+# 出力の期待値（src-tauri/tests/snapshots/expected/）は、その中の .gitattributes でバイト列のまま扱う。
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary

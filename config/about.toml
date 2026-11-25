@@ -1,0 +1,33 @@
+# cargo-about の設定。THIRD-PARTY-NOTICES.md を作るときに使う（npm run notices）。
+# 対象は Windows の配布物（exe）に入る crate。
+
+# 配布物の対象の環境。ほかの OS だけで使う crate は除く。
+targets = ["x86_64-pc-windows-msvc"]
+
+# 開発時だけ使う crate（tempfile）は exe に入らないので除く。
+ignore-dev-dependencies = true
+
+# build 依存は除かない。sqlcipher-src（SQLCipher と SQLite）と openssl-src（OpenSSL）は
+# libsqlite3-sys と openssl-sys の build 依存で、その C のコードが exe に静的にリンクされるため。
+# この 2 つだけを残す設定はないので、tauri-build などのほかの build 依存も一覧に入る。
+ignore-build-dependencies = false
+
+# 自分の crate（publish = false）は一覧に入れない。
+private = { ignore = true }
+
+# 依存に実際に出てくるライセンスだけを並べる。
+# GPL、LGPL、AGPL はここに足さない（出てきたら依存を見直す）。
+# 「A OR B」の crate は、この並びで先にあるものを選ぶ。
+# blessing（SQLite）と WTFPL（libtomcrypt）は sqlcipher-src の「AND」の式にあるので要る。
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "blessing",
+    "WTFPL",
+]

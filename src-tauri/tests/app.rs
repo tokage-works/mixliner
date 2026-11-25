@@ -1,0 +1,2325 @@
+//! app.rs / source.rs の試験。架空の DB だけを使う。
+
+mod common;
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+
+use common::{
+    build_closed_fixture, build_fixture, file_names, make_fixture, random_key, write_pioneer,
+};
+use rsr::app::{
+    parse_local_input, parse_session_key, sanitize, session_key, AppOptions, Application, Host,
+    WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
+};
+use rsr::capture::{CaptureError, Clip};
+use rsr::jscompat::now_ms;
+use rsr::rb::db::{open_database, DbError, DbErrorKind};
+use rsr::rb::key::resolver::KeyResolver;
+use rsr::rb::paths::PlatformEnv;
+use rsr::rb::schema::{HistoryError, SchemaError};
+use rsr::secure_store::KeyStore;
+use rsr::source::{DbSource, SourceError};
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+// ---- 偽物 ----
+
+const PNG_BYTES: &[u8] = &[0x89, b'P', b'N', b'G', 1, 2, 3, 4];
+
+#[derive(Clone)]
+struct SaveCall {
+    window: WindowKind,
+    directory: String,
+    file_name: String,
+    type_label: String,
+    extension: String,
+}
+
+#[derive(Default)]
+struct HostState {
+    copied: Vec<String>,
+    save_choice: Option<String>,
+    save_calls: Vec<SaveCall>,
+    open_preview_fails: bool,
+    preview_open: bool,
+    preview_serials: Vec<u64>,
+    captures: Vec<(Clip, f64)>,
+    fail_capture: bool,
+    copied_images: Vec<Vec<u8>>,
+    opened_folders: Vec<String>,
+    fail_open_folder: bool,
+    /// find_update が返す新しい版
+    update_version: Option<String>,
+    fail_download: bool,
+    fail_apply: bool,
+    /// 呼ばれた更新の関数の名前
+    update_calls: Vec<&'static str>,
+}
+
+type Hook = Arc<dyn Fn() + Send + Sync>;
+
+/// ウィンドウと OS の偽物。呼ばれた内容を覚える。
+#[derive(Default)]
+struct FakeHost {
+    state: Mutex<HostState>,
+    /// どの関数でも、状態を触る前に呼ぶ（Application のロックが外れているかの確認に使う）
+    hook: Mutex<Option<Hook>>,
+}
+
+impl FakeHost {
+    fn new() -> Arc<FakeHost> {
+        Arc::new(FakeHost::default())
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut HostState) -> R) -> R {
+        f(&mut self.state.lock().unwrap())
+    }
+
+    fn run_hook(&self) {
+        let hook = self.hook.lock().unwrap().clone();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    fn set_save_choice(&self, path: Option<&Path>) {
+        self.with(|s| s.save_choice = path.map(|p| p.to_string_lossy().into_owned()));
+    }
+
+    fn copied(&self) -> Vec<String> {
+        self.with(|s| s.copied.clone())
+    }
+
+    fn last_copied(&self) -> String {
+        self.copied().last().cloned().expect("コピーされていない")
+    }
+}
+
+impl Host for FakeHost {
+    fn copy_text(&self, text: &str) -> std::io::Result<()> {
+        self.run_hook();
+        self.with(|s| s.copied.push(text.to_string()));
+        Ok(())
+    }
+
+    fn ask_save_path(
+        &self,
+        window: WindowKind,
+        directory: &str,
+        file_name: &str,
+        type_label: &str,
+        extension: &str,
+    ) -> Option<String> {
+        self.run_hook();
+        self.with(|s| {
+            s.save_calls.push(SaveCall {
+                window,
+                directory: directory.to_string(),
+                file_name: file_name.to_string(),
+                type_label: type_label.to_string(),
+                extension: extension.to_string(),
+            });
+            s.save_choice.clone()
+        })
+    }
+
+    fn open_preview(&self, serial: u64) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.preview_serials.push(serial);
+            !s.open_preview_fails
+        })
+    }
+
+    fn preview_is_open(&self) -> bool {
+        self.with(|s| s.preview_open)
+    }
+
+    fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
+        self.run_hook();
+        self.with(|s| {
+            if s.fail_capture {
+                return Err(CaptureError::Failed);
+            }
+            s.captures.push((clip, scale));
+            Ok(PNG_BYTES.to_vec())
+        })
+    }
+
+    fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
+        self.run_hook();
+        self.with(|s| s.copied_images.push(png.to_vec()));
+        Ok(())
+    }
+
+    fn open_folder(&self, path: &str) -> std::io::Result<()> {
+        self.run_hook();
+        self.with(|s| {
+            if s.fail_open_folder {
+                return Err(std::io::Error::other("no explorer"));
+            }
+            s.opened_folders.push(path.to_string());
+            Ok(())
+        })
+    }
+
+    fn find_update(&self) -> Option<String> {
+        self.run_hook();
+        self.with(|s| {
+            s.update_calls.push("find");
+            s.update_version.clone()
+        })
+    }
+
+    fn download_update(&self) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.update_calls.push("download");
+            !s.fail_download
+        })
+    }
+
+    fn apply_update(&self) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.update_calls.push("apply");
+            !s.fail_apply
+        })
+    }
+}
+
+#[derive(Default)]
+struct MemoryStore {
+    value: Mutex<Option<String>>,
+}
+
+impl MemoryStore {
+    fn value(&self) -> Option<String> {
+        self.value.lock().unwrap().clone()
+    }
+}
+
+impl KeyStore for MemoryStore {
+    fn is_encryption_available(&self) -> bool {
+        true
+    }
+    fn exists(&self) -> bool {
+        self.value().is_some()
+    }
+    fn load(&self) -> Option<String> {
+        self.value()
+    }
+    fn save(&self, value: &str) -> bool {
+        *self.value.lock().unwrap() = Some(value.to_string());
+        true
+    }
+    fn clear(&self) {
+        *self.value.lock().unwrap() = None;
+    }
+}
+
+fn fake_env(app_data: &Path) -> PlatformEnv {
+    PlatformEnv {
+        platform: "win32".to_string(),
+        home: app_data
+            .parent()
+            .unwrap_or(app_data)
+            .join("home")
+            .to_string_lossy()
+            .into_owned(),
+        app_data: app_data.to_string_lossy().into_owned(),
+    }
+}
+
+fn s(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+fn plain_app(ud: &Path, db: &Path, app_data: &Path, host: &Arc<FakeHost>) -> Arc<Application> {
+    Arc::new(Application::new(AppOptions {
+        user_data: ud.to_path_buf(),
+        dev_db_path: Some(s(db)),
+        dev_plain: true,
+        host: host.clone(),
+        key_store: Some(Arc::new(MemoryStore::default())),
+        env: Some(fake_env(app_data)),
+        default_time_zone: "Asia/Tokyo".to_string(),
+    }))
+}
+
+/// 平文の架空の DB、playedTime=15 の設定、userData
+struct Env {
+    _dir: TempDir,
+    root: PathBuf,
+    host: Arc<FakeHost>,
+    app: Arc<Application>,
+    db: PathBuf,
+    ud: PathBuf,
+    app_data: PathBuf,
+}
+
+impl Env {
+    fn new() -> Env {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().to_path_buf();
+        let fixture = make_fixture(&root, None);
+        let host = FakeHost::new();
+        let ud = root.join("ud");
+        let app = plain_app(&ud, &fixture.db_path, &fixture.app_data, &host);
+        Env {
+            _dir: dir,
+            root,
+            host,
+            app,
+            db: fixture.db_path,
+            ud,
+            app_data: fixture.app_data,
+        }
+    }
+
+    /// 同じ userData と DB で作り直したアプリ
+    fn restart(&self) -> Arc<Application> {
+        plain_app(&self.ud, &self.db, &self.app_data, &self.host)
+    }
+}
+
+fn str_of<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} が文字列でない: {value}"))
+}
+
+fn first_session_tracks(app: &Application) -> Vec<Value> {
+    let sessions = app.list_sessions();
+    assert_eq!(sessions["ok"], true, "{sessions}");
+    let named: Vec<&Value> = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|session| session["key"] != "orphan")
+        .collect();
+    let result = app.list_tracks(&json!({"kind": "session", "key": named.last().unwrap()["key"]}));
+    assert_eq!(result["ok"], true, "{result}");
+    result["tracks"].as_array().unwrap().clone()
+}
+
+fn ids_of(tracks: &[Value]) -> Vec<String> {
+    tracks.iter().map(|t| str_of(t, "id").to_string()).collect()
+}
+
+fn ids_json(ids: &[String]) -> Value {
+    json!(ids)
+}
+
+/// 引用符つきの CSV を行と列に分ける（試験用の最小限）
+fn parse_csv(text: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (quoted, c) {
+            (true, '"') => {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    field.push('"');
+                } else {
+                    quoted = false;
+                }
+            }
+            (true, _) => field.push(c),
+            (false, '"') => quoted = true,
+            (false, ',') => row.push(std::mem::take(&mut field)),
+            (false, '\r') => {}
+            (false, '\n') => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            (false, _) => field.push(c),
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
+
+fn csv_records(text: &str) -> Vec<std::collections::HashMap<String, String>> {
+    let rows = parse_csv(text);
+    let header = rows[0].clone();
+    rows[1..]
+        .iter()
+        .map(|row| header.iter().cloned().zip(row.iter().cloned()).collect())
+        .collect()
+}
+
+fn master_db_files(dir: &Path) -> Vec<String> {
+    file_names(dir)
+        .into_iter()
+        .filter(|name| name.starts_with("master.db"))
+        .collect()
+}
+
+// ---- 公開する関数 ----
+
+#[test]
+fn dispatch_matches_command_lists() {
+    let env = Env::new();
+    assert_eq!(MAIN_COMMANDS.len(), 11);
+    assert_eq!(PREVIEW_COMMANDS.len(), 6);
+    for name in MAIN_COMMANDS {
+        assert!(
+            env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
+            "{name}"
+        );
+        if !PREVIEW_COMMANDS.contains(name) {
+            assert!(
+                env.app.dispatch(WindowKind::Preview, name, &[]).is_none(),
+                "{name}"
+            );
+        }
+    }
+    for name in PREVIEW_COMMANDS {
+        assert!(
+            env.app.dispatch(WindowKind::Preview, name, &[]).is_some(),
+            "{name}"
+        );
+        if !MAIN_COMMANDS.contains(name) {
+            assert!(
+                env.app.dispatch(WindowKind::Main, name, &[]).is_none(),
+                "{name}"
+            );
+        }
+    }
+    let shared: Vec<&&str> = MAIN_COMMANDS
+        .iter()
+        .filter(|name| PREVIEW_COMMANDS.contains(name))
+        .collect();
+    assert_eq!(shared, vec![&"open_templates_folder"]);
+    for name in ["", "nope", "handlers", "_source", "GET_STATUS"] {
+        assert!(env.app.dispatch(WindowKind::Main, name, &[]).is_none());
+        assert!(env.app.dispatch(WindowKind::Preview, name, &[]).is_none());
+    }
+}
+
+#[test]
+fn dispatch_passes_arguments_and_treats_missing_ones_as_null() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let args = [json!("youtube"), json!(ids_of(&tracks[..2])), json!({})];
+    let result = env
+        .app
+        .dispatch(WindowKind::Main, "copy_export", &args)
+        .unwrap();
+    assert_eq!(result["ok"], true, "{result}");
+    // options が省略されても動く（Python の既定値 None）
+    let result = env
+        .app
+        .dispatch(WindowKind::Main, "copy_export", &args[..2])
+        .unwrap();
+    assert_eq!(result["ok"], true, "{result}");
+    let result = env
+        .app
+        .dispatch(WindowKind::Main, "list_tracks", &[])
+        .unwrap();
+    assert_eq!(result["reason"], "bad_request");
+}
+
+#[test]
+fn status_reports_played_time_from_rekordbox_settings() {
+    let env = Env::new();
+    let status = env.app.get_status();
+    assert_eq!(
+        status["playedTime"],
+        json!({"seconds": 15, "source": "settings_file"})
+    );
+    assert_eq!(status["source"]["keySource"], "plain-dev");
+    assert_eq!(status["timeZone"], "Asia/Tokyo");
+    let keys: Vec<&String> = status.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "version",
+            "source",
+            "key",
+            "playedTime",
+            "timeZone",
+            "settingsNotice",
+            "update"
+        ]
+    );
+    assert_eq!(status["settingsNotice"], Value::Null);
+    assert_eq!(status["update"], Value::Null);
+    let keys: Vec<&String> = status["source"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "dbPath",
+            "walPresent",
+            "keySource",
+            "keyResolving",
+            "lastError",
+            "lastReadAt"
+        ]
+    );
+}
+
+#[test]
+fn sessions_and_tracks() {
+    let env = Env::new();
+    let sessions = env.app.list_sessions();
+    let list = sessions["sessions"].as_array().unwrap();
+    assert!(list.iter().any(|s| s["key"] == "orphan"));
+    assert!(list.iter().all(|s| s["count"].as_i64().unwrap() > 0));
+    let tracks = first_session_tracks(&env.app);
+    assert!(!tracks.is_empty());
+    for track in &tracks {
+        let keys: Vec<&String> = track.as_object().unwrap().keys().collect();
+        assert_eq!(
+            keys,
+            [
+                "id", "date", "clock", "startMs", "gapSec", "title", "artist", "album", "genre",
+                "bpm", "key", "spotify", "unknown"
+            ]
+        );
+    }
+    let starts: Vec<i64> = tracks
+        .iter()
+        .map(|t| t["startMs"].as_i64().unwrap())
+        .collect();
+    let mut sorted = starts.clone();
+    sorted.sort_unstable();
+    assert_eq!(starts, sorted);
+    assert!(tracks[0]["gapSec"].is_null());
+}
+
+#[test]
+fn numbers_are_sanitized_like_the_bridge() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    // 整数値の秒は、小数点なしの整数で出る
+    assert_eq!(tracks[1]["gapSec"], 300);
+    assert_eq!(serde_json::to_string(&tracks[1]["gapSec"]).unwrap(), "300");
+    let bpms: Vec<String> = tracks
+        .iter()
+        .map(|t| serde_json::to_string(&t["bpm"]).unwrap())
+        .collect();
+    assert!(bpms.contains(&"132".to_string()), "{bpms:?}");
+    assert!(bpms.contains(&"124.5".to_string()), "{bpms:?}");
+    for track in &tracks {
+        for key in ["gapSec", "bpm"] {
+            if let Some(number) = track[key].as_number() {
+                assert!(!number.is_f64() || number.as_f64().unwrap().fract() != 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn sanitize_matches_python() {
+    let value = json!({
+        "a": 300.0, "b": 128.0, "c": 174.5, "d": -0.0, "e": [1.0, 2.5, {"f": 3.0}],
+        "g": f64::NAN, "h": f64::INFINITY, "i": 7, "j": "x", "k": null, "l": true,
+    });
+    let out = sanitize(value);
+    assert_eq!(
+        serde_json::to_string(&out).unwrap(),
+        r#"{"a":300,"b":128,"c":174.5,"d":0,"e":[1,2.5,{"f":3}],"g":null,"h":null,"i":7,"j":"x","k":null,"l":true}"#
+    );
+}
+
+#[test]
+fn copy_youtube_uses_first_selected_as_zero() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let mut ids = ids_of(&tracks[1..4]);
+    ids.reverse();
+    let result = env
+        .app
+        .copy_export(&json!("youtube"), &ids_json(&ids), &json!({}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["count"], 3);
+    assert_eq!(result, json!({"ok": true, "warnings": [], "count": 3}));
+    let text = env.host.last_copied();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("0:00 "), "{lines:?}");
+    assert_eq!(lines.len(), 3);
+}
+
+#[test]
+fn copy_with_base_id() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let ids = ids_of(&tracks[..4]);
+    let result = env
+        .app
+        .copy_export(&json!("csv"), &ids_json(&ids), &json!({"baseId": ids[2]}));
+    assert_eq!(result["ok"], true, "{result}");
+    let rows = csv_records(&env.host.last_copied());
+    assert_eq!(rows[2]["offset_sec"].parse::<f64>().unwrap(), 0.0);
+    assert!(rows[0]["offset_sec"].parse::<f64>().unwrap() < 0.0);
+    let played: HashSet<&str> = rows.iter().map(|r| r["played_time_sec"].as_str()).collect();
+    assert_eq!(played, HashSet::from(["15"]));
+}
+
+#[test]
+fn export_rejects_unknown_ids_and_formats() {
+    let env = Env::new();
+    first_session_tracks(&env.app);
+    let reason = |format: Value, ids: Value| {
+        env.app.copy_export(&format, &ids, &json!({}))["reason"].clone()
+    };
+    assert_eq!(reason(json!("youtube"), json!(["nope"])), "stale");
+    assert_eq!(reason(json!("bogus"), json!(["x"])), "bad_format");
+    assert_eq!(reason(json!(1), json!(["x"])), "bad_format");
+    // 保存でも同じ。鍵の形式の理由（bad_key_format）とは別
+    assert_eq!(
+        env.app
+            .save_export(&json!("bogus"), &json!(["x"]), &json!({}))["reason"],
+        "bad_format"
+    );
+    assert_eq!(reason(json!("youtube"), json!([])), "no_selection");
+    assert_eq!(reason(json!("youtube"), json!([1])), "no_selection");
+    assert_eq!(reason(json!("youtube"), json!("x")), "no_selection");
+    assert!(env.host.copied().is_empty());
+}
+
+#[test]
+fn save_html_writes_file_with_played_time() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let out = env.root.join("out");
+    fs::create_dir(&out).unwrap();
+    env.host.set_save_choice(Some(&out.join("setlist")));
+    let ids = ids_json(&ids_of(&tracks));
+    let result = env.app.save_export(&json!("html"), &ids, &json!({}));
+    assert_eq!(result["ok"], true, "{result}");
+    let saved = PathBuf::from(str_of(&result, "path"));
+    assert_eq!(saved.extension().unwrap(), "html");
+    let text = fs::read_to_string(&saved).unwrap();
+    assert!(text.contains(r#"name="rsr:played-time" content="15""#));
+    let calls = env.host.with(|st| st.save_calls.clone());
+    assert!(calls[0].file_name.ends_with(".html"));
+    assert_eq!(calls[0].window, WindowKind::Main);
+    assert_eq!(calls[0].type_label, "HTML");
+    assert_eq!(calls[0].extension, "html");
+    assert_eq!(calls[0].directory, "");
+    // 前回のフォルダを覚える
+    env.app.save_export(&json!("html"), &ids, &json!({}));
+    let calls = env.host.with(|st| st.save_calls.clone());
+    assert_eq!(calls[1].directory, s(&out));
+}
+
+#[test]
+fn save_csv_has_bom_and_cancel_is_reported() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let target = env.root.join("a.csv");
+    env.host.set_save_choice(Some(&target));
+    let ids = json!([tracks[0]["id"]]);
+    assert_eq!(
+        env.app.save_export(&json!("csv"), &ids, &json!({}))["ok"],
+        true
+    );
+    assert!(fs::read(&target).unwrap().starts_with(&[0xEF, 0xBB, 0xBF]));
+    env.host.set_save_choice(None);
+    assert_eq!(
+        env.app.save_export(&json!("csv"), &ids, &json!({}))["reason"],
+        "cancelled"
+    );
+}
+
+#[test]
+fn save_keeps_lf_and_adds_missing_extension_only() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let ids = json!([tracks[0]["id"]]);
+    // 拡張子があればそのまま、なければ足す
+    env.host.set_save_choice(Some(&env.root.join("named.dat")));
+    let result = env.app.save_export(&json!("youtube"), &ids, &json!({}));
+    assert_eq!(result["path"], s(&env.root.join("named.dat")));
+    env.host.set_save_choice(Some(&env.root.join("noext")));
+    let result = env.app.save_export(&json!("youtube"), &ids, &json!({}));
+    assert_eq!(result["path"], s(&env.root.join("noext.txt")));
+    // 先頭のピリオドだけの名前は拡張子ではない
+    env.host.set_save_choice(Some(&env.root.join(".hidden")));
+    let result = env.app.save_export(&json!("youtube"), &ids, &json!({}));
+    assert_eq!(result["path"], s(&env.root.join(".hidden.txt")));
+    // 改行は出力のまま（CRLF に変えない）
+    env.host.set_save_choice(Some(&env.root.join("cue")));
+    let result = env
+        .app
+        .save_export(&json!("mixcloud_cue"), &ids, &json!({}));
+    let bytes = fs::read(str_of(&result, "path")).unwrap();
+    assert!(!bytes.contains(&b'\r'));
+    // 書けないときは write_failed
+    env.host
+        .set_save_choice(Some(&env.root.join("no-such-dir").join("x.txt")));
+    let result = env.app.save_export(&json!("youtube"), &ids, &json!({}));
+    assert_eq!(result, json!({"ok": false, "reason": "write_failed"}));
+}
+
+#[test]
+fn settings_override_played_time_and_persist() {
+    let env = Env::new();
+    let result = env
+        .app
+        .set_settings(&json!({"playedTimeOverride": 30, "displayTimeZone": "UTC"}));
+    assert_eq!(result["ok"], true);
+    let keys: Vec<&String> = result.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "ok",
+            "settings",
+            "filePlayedTime",
+            "templates",
+            "rejectedTemplates",
+            "dbPath"
+        ]
+    );
+    assert_eq!(
+        env.app.get_status()["playedTime"],
+        json!({"seconds": 30, "source": "manual"})
+    );
+    let saved: Value =
+        serde_json::from_str(&fs::read_to_string(env.ud.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["playedTimeOverride"], 30);
+    assert_eq!(saved["displayTimeZone"], "UTC");
+    // 不正な値は無視する
+    env.app
+        .set_settings(&json!({"playedTimeOverride": -1, "displayTimeZone": "Nowhere/Zone"}));
+    let settings = env.app.get_settings();
+    assert_eq!(settings["settings"]["playedTimeOverride"], 30);
+    assert_eq!(settings["settings"]["displayTimeZone"], "UTC");
+    assert!(settings["templates"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("default")));
+    assert_eq!(settings["filePlayedTime"], 15);
+    assert_eq!(env.app.set_settings(&json!("x"))["reason"], "bad_request");
+    // 再起動しても残る
+    let again = env.restart();
+    assert_eq!(
+        again.get_status()["playedTime"],
+        json!({"seconds": 30, "source": "manual"})
+    );
+}
+
+#[test]
+fn key_sources_accept_only_https() {
+    let env = Env::new();
+    let result = env.app.set_settings(&json!({
+        "keySources": ["  https://example.invalid/a  ", "http://example.invalid/b", "x", 1]
+    }));
+    assert_eq!(
+        result["settings"]["keySources"],
+        json!(["https://example.invalid/a"])
+    );
+    env.app.set_settings(&json!({"keySources": []}));
+    assert_eq!(env.app.get_settings()["settings"]["keySources"], json!([]));
+}
+
+#[test]
+fn db_path_override_recreates_the_source() {
+    let env = Env::new();
+    let before = env.app.get_settings();
+    assert_eq!(before["dbPath"], s(&env.db));
+    // dev_db_path があるときは、設定の dbPathOverride より優先する
+    let result = env
+        .app
+        .set_settings(&json!({"dbPathOverride": "C:/somewhere/other.db"}));
+    assert_eq!(
+        result["settings"]["dbPathOverride"],
+        "C:/somewhere/other.db"
+    );
+    assert_eq!(result["dbPath"], s(&env.db));
+    assert_eq!(env.app.list_sessions()["ok"], true);
+    // dev_db_path がなければ設定の値を使い、読めないので db_missing
+    let app = Arc::new(Application::new(AppOptions {
+        user_data: env.ud.clone(),
+        dev_db_path: None,
+        dev_plain: true,
+        host: env.host.clone(),
+        key_store: Some(Arc::new(MemoryStore::default())),
+        env: Some(fake_env(&env.app_data)),
+        default_time_zone: "Asia/Tokyo".to_string(),
+    }));
+    assert_eq!(app.get_settings()["dbPath"], "C:/somewhere/other.db");
+    assert_eq!(
+        app.list_sessions(),
+        json!({"ok": false, "reason": "db_missing"})
+    );
+    assert_eq!(app.get_status()["source"]["lastError"], "db_missing");
+    // 戻すと、また読める
+    let result = app.set_settings(&json!({"dbPathOverride": s(&env.db)}));
+    assert_eq!(result["dbPath"], s(&env.db));
+    assert_eq!(app.list_sessions()["ok"], true);
+}
+
+#[test]
+fn range_query() {
+    let env = Env::new();
+    let result = env.app.list_tracks(
+        &json!({"kind": "range", "from": "2026-10-31T00:00", "to": "2026-11-03T00:00"}),
+    );
+    assert_eq!(result["ok"], true, "{result}");
+    assert!(!result["tracks"].as_array().unwrap().is_empty());
+    let reason = |query: Value| env.app.list_tracks(&query)["reason"].clone();
+    assert_eq!(
+        reason(json!({"kind": "range", "from": "x", "to": "y"})),
+        "bad_range"
+    );
+    assert_eq!(
+        reason(json!({"kind": "range", "from": "2026-11-03T00:00", "to": "2026-11-01T00:00"})),
+        "bad_range"
+    );
+    assert_eq!(
+        reason(json!({"kind": "range", "from": "2026-11-01T00:00"})),
+        "bad_range"
+    );
+    assert_eq!(reason(json!({"kind": "nope"})), "bad_request");
+    assert_eq!(
+        reason(json!({"kind": "session", "key": "bad"})),
+        "bad_request"
+    );
+    assert_eq!(reason(json!("x")), "bad_request");
+    assert_eq!(reason(json!({})), "bad_request");
+}
+
+#[test]
+fn helpers() {
+    assert_eq!(parse_session_key(&json!(session_key(None))), (true, None));
+    assert_eq!(
+        parse_session_key(&json!(session_key(Some("h1")))),
+        (true, Some("h1".to_string()))
+    );
+    assert_eq!(parse_session_key(&json!("bad")), (false, None));
+    assert_eq!(parse_session_key(&json!("h:")), (false, None));
+    assert_eq!(parse_session_key(&json!(5)), (false, None));
+    let utc = parse_local_input(&json!("2026-11-01T09:00"), "Asia/Tokyo").unwrap();
+    assert_eq!(utc.to_rfc3339(), "2026-11-01T00:00:00+00:00");
+}
+
+#[test]
+fn parse_local_input_matches_python_fromisoformat() {
+    let utc = |text: &str, zone: &str| {
+        parse_local_input(&json!(text), zone).map(|t| t.format("%Y-%m-%dT%H:%M:%S%.f").to_string())
+    };
+    // 期待値は Python 3.12 の datetime.fromisoformat と astimezone(UTC)
+    assert_eq!(
+        utc("2026-11-01", "Asia/Tokyo").unwrap(),
+        "2026-10-31T15:00:00"
+    );
+    assert_eq!(
+        utc("2026-11-01 09:00:30.5", "Asia/Tokyo").unwrap(),
+        "2026-11-01T00:00:30.500"
+    );
+    assert_eq!(utc("20261101T0930", "UTC").unwrap(), "2026-11-01T09:30:00");
+    assert_eq!(
+        utc("2026-11-01T09:00Z", "Asia/Tokyo").unwrap(),
+        "2026-11-01T09:00:00"
+    );
+    assert_eq!(
+        utc("2026-11-01T09:00+09:00", "America/New_York").unwrap(),
+        "2026-11-01T00:00:00"
+    );
+    assert_eq!(utc("2026-11-01T09", "UTC").unwrap(), "2026-11-01T09:00:00");
+    for bad in [
+        "2026-11-01T24:00",
+        "2026-11-01T9:00",
+        "  2026-11-01",
+        "x",
+        "",
+        "2026-13-01",
+    ] {
+        assert_eq!(utc(bad, "UTC"), None, "{bad}");
+    }
+    assert!(parse_local_input(&json!(5), "UTC").is_none());
+    assert!(parse_local_input(&Value::Null, "UTC").is_none());
+    // 夏時間：時計が戻る時間は早い方、進んで存在しない時刻は進む前のずれで読む（zoneinfo と同じ）
+    assert_eq!(
+        utc("2026-11-01T01:30", "America/New_York").unwrap(),
+        "2026-11-01T05:30:00"
+    );
+    assert_eq!(
+        utc("2026-03-08T02:30", "America/New_York").unwrap(),
+        "2026-03-08T07:30:00"
+    );
+}
+
+// ---- rekordbox の起動と終了 ----
+
+#[test]
+fn reads_after_rekordbox_quit_without_creating_files() {
+    let dir = TempDir::new().unwrap();
+    let app_data = dir.path().join("appdata");
+    write_pioneer(&app_data);
+    let fixture = dir.path().join("fixture");
+    let db = build_closed_fixture(&fixture, None);
+    assert_eq!(master_db_files(&fixture), ["master.db"]);
+    let top_level = file_names(&fixture);
+    let host = FakeHost::new();
+    let app = plain_app(&dir.path().join("ud"), &db, &app_data, &host);
+    let before = app.list_sessions();
+    assert_eq!(before["ok"], true, "{before}");
+    let tracks = first_session_tracks(&app);
+    assert!(!tracks.is_empty());
+    assert_eq!(app.list_sessions(), before);
+    assert_eq!(app.get_status()["source"]["walPresent"], false);
+    // immutable=1 で開くので、-wal も -shm も作らない
+    assert_eq!(master_db_files(&fixture), ["master.db"]);
+    assert_eq!(file_names(&fixture), top_level);
+}
+
+#[test]
+fn encrypted_db_after_quit_resolves_key_without_creating_files() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let fixture = dir.path().join("enc");
+    let db = build_closed_fixture(&fixture, Some(&key));
+    let store = Arc::new(MemoryStore::default());
+    let source = DbSource::with_env(
+        Some(s(&db)),
+        false,
+        store.clone(),
+        Vec::new(),
+        fake_env(&dir.path().join("appdata")),
+    );
+    source.submit_key(&key);
+    let count = source.read(count_history).unwrap();
+    assert!(count > 0);
+    assert_eq!(master_db_files(&fixture), ["master.db"]);
+    assert_eq!(store.value(), Some(key));
+}
+
+fn count_history(conn: &rusqlite::Connection) -> Result<i64, HistoryError> {
+    Ok(conn.query_row("SELECT count(*) FROM djmdSongHistory", [], |row| row.get(0))?)
+}
+
+#[test]
+fn rereads_when_rekordbox_starts_during_read() {
+    let dir = TempDir::new().unwrap();
+    let db = build_closed_fixture(&dir.path().join("fx"), None);
+    let wal = PathBuf::from(format!("{}-wal", db.display()));
+    assert!(!wal.exists());
+    let calls = AtomicUsize::new(0);
+    let reader = |conn: &rusqlite::Connection| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        if !wal.exists() {
+            // 読んでいる間に rekordbox が起動して -wal ができた
+            fs::write(&wal, b"").unwrap();
+        }
+        count_history(conn)
+    };
+    let source = DbSource::new(
+        Some(s(&db)),
+        true,
+        Arc::new(MemoryStore::default()),
+        Vec::new(),
+    );
+    assert!(source.read(reader).unwrap() > 0);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+// ---- DbSource ----
+
+fn count_source_resolver(calls: Arc<AtomicUsize>) -> KeyResolver {
+    KeyResolver::new(
+        Box::new(move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Vec::new()
+        }),
+        Box::new(|_| Vec::new()),
+        Vec::new(),
+        Box::new(now_ms),
+        None,
+    )
+}
+
+fn plain_parts_source(
+    path: Option<String>,
+    open: impl Fn(&str, Option<&str>) -> Result<rusqlite::Connection, DbError> + Send + Sync + 'static,
+) -> DbSource {
+    DbSource::with_parts(
+        path,
+        true,
+        Arc::new(MemoryStore::default()),
+        count_source_resolver(Arc::new(AtomicUsize::new(0))),
+        Box::new(open),
+    )
+}
+
+#[test]
+fn source_reports_error_reasons() {
+    let dir = TempDir::new().unwrap();
+    let db = build_fixture(&dir.path().join("fx"), None);
+    let nothing = |_: &rusqlite::Connection| -> Result<(), HistoryError> { Ok(()) };
+    let read_err = |source: &DbSource| source.read(nothing).unwrap_err();
+
+    let missing = plain_parts_source(Some(s(&dir.path().join("none.db"))), open_database);
+    assert_eq!(
+        read_err(&missing),
+        SourceError {
+            reason: "db_missing"
+        }
+    );
+    assert_eq!(missing.status()["lastError"], "db_missing");
+    let no_path = plain_parts_source(None, open_database);
+    assert_eq!(
+        read_err(&no_path),
+        SourceError {
+            reason: "db_missing"
+        }
+    );
+    assert_eq!(no_path.status()["walPresent"], false);
+    assert!(no_path.status()["dbPath"].is_null());
+
+    let failing =
+        |kind: DbErrorKind| plain_parts_source(Some(s(&db)), move |_, _| Err(DbError { kind }));
+    assert_eq!(
+        read_err(&failing(DbErrorKind::Busy)),
+        SourceError { reason: "busy" }
+    );
+    assert_eq!(
+        read_err(&failing(DbErrorKind::Other)),
+        SourceError { reason: "io_error" }
+    );
+    assert_eq!(
+        read_err(&failing(DbErrorKind::NotADb)),
+        SourceError {
+            reason: "key_error"
+        }
+    );
+
+    let ok = plain_parts_source(Some(s(&db)), open_database);
+    assert!(ok.status()["lastReadAt"].is_null());
+    ok.read(count_history).unwrap();
+    let status = ok.status();
+    assert!(status["lastError"].is_null());
+    assert!(status["lastReadAt"].as_i64().unwrap() > 0);
+    assert_eq!(status["walPresent"], true);
+    // スキーマの不備は schema_error。成功すれば lastError は消える
+    let schema = |_: &rusqlite::Connection| -> Result<(), HistoryError> {
+        Err(HistoryError::Schema(SchemaError {
+            reason: "missing_table",
+        }))
+    };
+    assert_eq!(
+        ok.read(schema).unwrap_err(),
+        SourceError {
+            reason: "schema_error"
+        }
+    );
+    assert_eq!(ok.status()["lastError"], "schema_error");
+    ok.read(nothing).unwrap();
+    assert!(ok.status()["lastError"].is_null());
+}
+
+#[test]
+fn wrong_key_is_key_error_and_three_failures_restart_resolution() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let wrong = random_key();
+    let db = build_fixture(&dir.path().join("enc"), Some(&key));
+    let store = Arc::new(MemoryStore::default());
+    store.save(&key);
+    let option_calls = Arc::new(AtomicUsize::new(0));
+    // 解決には正しい鍵を使えるが、読むときは違う鍵で開く（鍵が変わった状況）
+    let source = DbSource::with_parts(
+        Some(s(&db)),
+        false,
+        store.clone(),
+        count_source_resolver(option_calls.clone()),
+        Box::new(move |path, _key| open_database(path, Some(&wrong))),
+    );
+    for round in 0..3 {
+        let err = source.read(count_history).unwrap_err();
+        assert_eq!(err.reason, "key_error", "{round}");
+        assert_eq!(source.status()["lastError"], "key_error");
+        // 保存済みの鍵（cache）で解決できているので、options は取り直さない
+        assert_eq!(option_calls.load(Ordering::SeqCst), 0, "{round}");
+        let expected = if round < 2 {
+            json!("cache")
+        } else {
+            Value::Null
+        };
+        assert_eq!(source.status()["keySource"], expected, "{round}");
+    }
+    // 3 回続いたので鍵を捨てた。次は取得からやり直す（保存済みの鍵も使わない）
+    let err = source.read(count_history).unwrap_err();
+    assert_eq!(err.reason, "key_unresolved");
+    assert_eq!(option_calls.load(Ordering::SeqCst), 1);
+    // 正しい鍵を入れても、読むときの鍵が違うので key_error のまま。鍵は戻り値に出ない
+    source.submit_key(&key);
+    assert_eq!(source.read(count_history).unwrap_err().reason, "key_error");
+    assert!(!source.status().to_string().contains(&key));
+}
+
+#[test]
+fn successful_read_resets_the_not_a_db_counter() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let db = build_fixture(&dir.path().join("enc"), Some(&key));
+    let store = Arc::new(MemoryStore::default());
+    store.save(&key);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    // 2 回失敗してから成功し、また 2 回失敗する（連続は 3 回に届かないので、鍵は捨てない）
+    let plan = [true, true, false, true, true];
+    let source = DbSource::with_parts(
+        Some(s(&db)),
+        false,
+        store,
+        count_source_resolver(Arc::new(AtomicUsize::new(0))),
+        Box::new(move |path, key| {
+            let index = counter.fetch_add(1, Ordering::SeqCst);
+            if plan.get(index).copied().unwrap_or(false) {
+                Err(DbError {
+                    kind: DbErrorKind::NotADb,
+                })
+            } else {
+                open_database(path, key)
+            }
+        }),
+    );
+    let reasons: Vec<&str> = (0..5)
+        .map(|_| match source.read(count_history) {
+            Ok(_) => "ok",
+            Err(err) => err.reason,
+        })
+        .collect();
+    assert_eq!(
+        reasons,
+        ["key_error", "key_error", "ok", "key_error", "key_error"]
+    );
+    // 数えなおしていなければ 4 回目で鍵を捨てて、keySource が null になる
+    assert_eq!(source.status()["keySource"], "cache");
+}
+
+#[test]
+fn encrypted_db_resolves_manual_key_and_never_returns_it() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let db = build_fixture(&dir.path().join("enc"), Some(&key));
+    let store = Arc::new(MemoryStore::default());
+    let source = DbSource::with_parts(
+        Some(s(&db)),
+        false,
+        store.clone(),
+        count_source_resolver(Arc::new(AtomicUsize::new(0))),
+        Box::new(open_database),
+    );
+    let err = source.read(count_history).unwrap_err();
+    assert_eq!(err.reason, "key_unresolved");
+    source.submit_key(&format!("  {key}\n"));
+    assert!(source.read(count_history).unwrap() > 0);
+    assert_eq!(store.value(), Some(key.clone()));
+    assert_eq!(source.status()["keySource"], "manual");
+    assert!(!source.status().to_string().contains(&key));
+    // 解決した鍵は覚えていて、2 回目以降は取り直さない
+    assert!(source.read(count_history).unwrap() > 0);
+}
+
+#[test]
+fn unreadable_db_is_not_reported_as_missing_key() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    // 鍵は合っているが、DB のパスがフォルダで読めない（鍵と関係なく判断できない）
+    let folder = dir.path().join("master.db");
+    fs::create_dir_all(&folder).unwrap();
+    let store = Arc::new(MemoryStore::default());
+    store.save(&key);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let source = DbSource::with_parts(
+        Some(s(&folder)),
+        false,
+        store.clone(),
+        count_source_resolver(calls.clone()),
+        Box::new(open_database),
+    );
+    let err = source.read(count_history).unwrap_err();
+    assert_eq!(err.reason, "db_unreadable");
+    assert_eq!(source.status()["lastError"], "db_unreadable");
+    // 判断できなかったので、保存済みの鍵を捨てて取り直したりしない
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(store.value(), Some(key.clone()));
+    // 手入力の鍵でも同じ（鍵の手入力へは誘導しない）
+    let manual = DbSource::with_parts(
+        Some(s(&folder)),
+        false,
+        Arc::new(MemoryStore::default()),
+        count_source_resolver(Arc::new(AtomicUsize::new(0))),
+        Box::new(open_database),
+    );
+    manual.submit_key(&key);
+    assert_eq!(
+        manual.read(count_history).unwrap_err().reason,
+        "db_unreadable"
+    );
+    assert!(!manual.status().to_string().contains(&key));
+}
+
+#[test]
+fn wrong_key_is_still_key_unresolved() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let wrong = random_key();
+    let db = build_fixture(&dir.path().join("enc"), Some(&key));
+    let store = Arc::new(MemoryStore::default());
+    store.save(&wrong);
+    let source = DbSource::with_parts(
+        Some(s(&db)),
+        false,
+        store,
+        count_source_resolver(Arc::new(AtomicUsize::new(0))),
+        Box::new(open_database),
+    );
+    assert_eq!(
+        source.read(count_history).unwrap_err().reason,
+        "key_unresolved"
+    );
+    source.submit_key(&wrong);
+    assert_eq!(
+        source.read(count_history).unwrap_err().reason,
+        "key_unresolved"
+    );
+    source.submit_key(&key);
+    assert!(source.read(count_history).unwrap() > 0);
+}
+
+#[test]
+fn status_tells_while_key_is_being_resolved() {
+    use std::sync::mpsc;
+    let dir = TempDir::new().unwrap();
+    let db = build_fixture(&dir.path().join("enc"), Some(&random_key()));
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let entered_tx = Mutex::new(entered_tx);
+    let release_rx = Mutex::new(release_rx);
+    // options の候補の取得（asar の読み込みなど）が終わらない間に status を読む
+    let resolver = KeyResolver::new(
+        Box::new(move || {
+            entered_tx.lock().unwrap().send(()).unwrap();
+            release_rx.lock().unwrap().recv().unwrap();
+            Vec::new()
+        }),
+        Box::new(|_| Vec::new()),
+        Vec::new(),
+        Box::new(now_ms),
+        None,
+    );
+    let source = Arc::new(DbSource::with_parts(
+        Some(s(&db)),
+        false,
+        Arc::new(MemoryStore::default()),
+        resolver,
+        Box::new(open_database),
+    ));
+    assert_eq!(source.status()["keyResolving"], false);
+    let reader = {
+        let source = source.clone();
+        std::thread::spawn(move || source.read(count_history).map_err(|e| e.reason))
+    };
+    entered_rx.recv().unwrap();
+    assert_eq!(source.status()["keyResolving"], true);
+    release_tx.send(()).unwrap();
+    assert_eq!(reader.join().unwrap(), Err("key_unresolved"));
+    assert_eq!(source.status()["keyResolving"], false);
+}
+
+#[test]
+fn source_serializes_reads_from_many_threads() {
+    let dir = TempDir::new().unwrap();
+    let db = build_fixture(&dir.path().join("fx"), None);
+    let active = Arc::new(AtomicUsize::new(0));
+    let source = Arc::new(plain_parts_source(Some(s(&db)), open_database));
+    let handles: Vec<_> = (0..4)
+        .map(|_| {
+            let (source, active) = (source.clone(), active.clone());
+            std::thread::spawn(move || {
+                for _ in 0..3 {
+                    source
+                        .read(|conn| {
+                            assert_eq!(active.fetch_add(1, Ordering::SeqCst), 0);
+                            let count = count_history(conn);
+                            active.fetch_sub(1, Ordering::SeqCst);
+                            count
+                        })
+                        .unwrap();
+                }
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().unwrap();
+    }
+}
+
+#[test]
+fn submit_key_rejects_bad_format() {
+    let env = Env::new();
+    assert_eq!(
+        env.app.submit_key(&json!("abc"))["reason"],
+        "bad_key_format"
+    );
+    assert_eq!(env.app.submit_key(&json!(5))["reason"], "bad_key_format");
+    assert_eq!(env.app.submit_key(&Value::Null)["reason"], "bad_key_format");
+    assert_eq!(
+        env.app.submit_key(&json!(format!(" {} ", random_key()))),
+        json!({"ok": true})
+    );
+}
+
+#[test]
+fn application_status_never_contains_key() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let root = dir.path();
+    let db = build_fixture(&root.join("enc"), Some(&key));
+    // 通信しないように、鍵の取得元 URL を空にしておく
+    let ud = root.join("ud");
+    fs::create_dir_all(&ud).unwrap();
+    fs::write(ud.join("settings.json"), r#"{"keySources": []}"#).unwrap();
+    let store = Arc::new(MemoryStore::default());
+    let host = FakeHost::new();
+    let app = Arc::new(Application::new(AppOptions {
+        user_data: ud,
+        dev_db_path: Some(s(&db)),
+        dev_plain: false,
+        host: host.clone(),
+        key_store: Some(store.clone()),
+        env: Some(fake_env(&root.join("appdata"))),
+        default_time_zone: "Asia/Tokyo".to_string(),
+    }));
+    // 起動時の解決（Now Playing の watcher と同じく画面の操作を待たない）
+    app.start();
+    app.list_sessions();
+    assert_eq!(app.get_status()["source"]["lastError"], "key_unresolved");
+    assert_eq!(app.list_sessions()["reason"], "key_unresolved");
+    assert_eq!(
+        app.get_status()["key"],
+        json!({"stored": false, "encryptionAvailable": true})
+    );
+    assert_eq!(app.submit_key(&json!(key))["ok"], true);
+    let sessions = app.list_sessions();
+    assert_eq!(sessions["ok"], true, "{sessions}");
+    for payload in [sessions, app.get_status(), app.get_settings()] {
+        assert!(!payload.to_string().contains(&key));
+    }
+    assert_eq!(store.value(), Some(key));
+    assert_eq!(app.get_status()["key"]["stored"], true);
+    assert_eq!(app.get_status()["source"]["keySource"], "manual");
+}
+
+#[test]
+fn stored_key_is_used_after_restart() {
+    let dir = TempDir::new().unwrap();
+    let key = random_key();
+    let root = dir.path();
+    let db = build_fixture(&root.join("enc"), Some(&key));
+    let ud = root.join("ud");
+    fs::create_dir_all(&ud).unwrap();
+    fs::write(ud.join("settings.json"), r#"{"keySources": []}"#).unwrap();
+    let store = Arc::new(MemoryStore::default());
+    store.save(&key);
+    let app = Arc::new(Application::new(AppOptions {
+        user_data: ud,
+        dev_db_path: Some(s(&db)),
+        dev_plain: false,
+        host: FakeHost::new(),
+        key_store: Some(store),
+        env: Some(fake_env(&root.join("appdata"))),
+        default_time_zone: "Asia/Tokyo".to_string(),
+    }));
+    assert_eq!(app.list_sessions()["ok"], true);
+    assert_eq!(app.get_status()["source"]["keySource"], "cache");
+}
+
+// ---- セトリ画像のウィンドウ ----
+
+fn clip_args() -> Value {
+    json!({"clip": {"x": 16, "y": 90, "width": 1080, "height": 400}, "scale": 2})
+}
+
+struct PreviewEnv {
+    env: Env,
+    tracks: Vec<Value>,
+}
+
+impl PreviewEnv {
+    fn new() -> PreviewEnv {
+        let env = Env::new();
+        let tracks = first_session_tracks(&env.app);
+        PreviewEnv { env, tracks }
+    }
+
+    fn app(&self) -> &Application {
+        &self.env.app
+    }
+
+    fn ids(&self) -> Value {
+        ids_json(&ids_of(&self.tracks))
+    }
+
+    fn open(&self) {
+        let result = self.app().open_preview(&self.ids(), &json!({}));
+        assert_eq!(result["ok"], true, "{result}");
+    }
+
+    fn set_open(&self, open: bool) {
+        self.env.host.with(|st| st.preview_open = open);
+    }
+}
+
+fn hidden_ids(data: &Value) -> HashSet<String> {
+    data["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["hidden"] == true)
+        .map(|c| str_of(c, "id").to_string())
+        .collect()
+}
+
+fn set_of(items: &[&str]) -> HashSet<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn open_preview_needs_selection_and_a_window() {
+    let p = PreviewEnv::new();
+    assert_eq!(p.app().get_preview(&json!({}))["reason"], "no_preview");
+    assert_eq!(
+        p.app().open_preview(&json!(["nope"]), &json!({}))["reason"],
+        "stale"
+    );
+    assert_eq!(
+        p.app().open_preview(&json!([]), &json!({}))["reason"],
+        "no_selection"
+    );
+    p.env.host.with(|st| st.open_preview_fails = true);
+    let ids = ids_json(&ids_of(&p.tracks[..1]));
+    assert_eq!(
+        p.app().open_preview(&ids, &json!({}))["reason"],
+        "no_window"
+    );
+}
+
+#[test]
+fn open_preview_opens_the_window_with_a_new_serial_each_time() {
+    let p = PreviewEnv::new();
+    let result = p.app().open_preview(&p.ids(), &json!({}));
+    assert_eq!(result, json!({"ok": true, "count": p.tracks.len()}));
+    p.app().open_preview(&p.ids(), &json!({}));
+    assert_eq!(p.env.host.with(|st| st.preview_serials.clone()), [1, 2]);
+    assert_eq!(
+        p.app().open_preview(&json!(["nope"]), &json!({}))["reason"],
+        "stale"
+    );
+    // 開いた内容は、一覧を読み直しても変えない
+    first_session_tracks(p.app());
+    assert_eq!(p.app().get_preview(&json!({}))["count"], p.tracks.len());
+}
+
+#[test]
+fn get_preview_switches_template_title_and_columns() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let first = app.get_preview(&json!({}));
+    assert_eq!(first["ok"], true, "{first}");
+    let keys: Vec<&String> = first.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "ok",
+            "html",
+            "width",
+            "columns",
+            "templates",
+            "rejectedTemplates",
+            "template",
+            "title",
+            "defaultTitle",
+            "count",
+            "keyNotation",
+            "columnWidths",
+            "resizable",
+            "warnings",
+            "saved"
+        ]
+    );
+    let templates: Vec<&str> = first["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap())
+        .collect();
+    assert!(["default", "rekordbox"]
+        .iter()
+        .all(|t| templates.contains(t)));
+    let mut sorted = templates.clone();
+    sorted.sort_unstable();
+    assert_eq!(templates, sorted);
+    assert!(str_of(&first, "defaultTitle").starts_with("Setlist "));
+    assert_eq!(first["title"], "");
+
+    let rb = app.get_preview(&json!({"template": "rekordbox", "title": "  VRCRD  "}));
+    assert_eq!(rb["template"], "rekordbox");
+    assert_eq!(rb["title"], "VRCRD");
+    assert_eq!(rb["width"], 1280);
+    let hidden = hidden_ids(&rb);
+    // 最初に見えるのは アート、アーティスト、アルバム、BPM、キー、時刻、経過
+    let all: HashSet<String> = rb["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| str_of(c, "id").to_string())
+        .collect();
+    let shown: HashSet<String> = all.difference(&hidden).cloned().collect();
+    assert_eq!(
+        shown,
+        set_of(&["artwork", "artist", "album", "bpm", "key", "start", "offset"])
+    );
+    for id in ["comment", "label", "my_tag", "play_count"] {
+        assert!(hidden.contains(id), "{id}");
+    }
+    assert_eq!(rb["resizable"], true);
+    assert_eq!(rb["keyNotation"], "alphanumeric");
+    assert!(str_of(&rb, "html").contains("VRCRD"));
+    // fixture の artwork.png は data URI で埋め込まれる
+    assert!(str_of(&rb, "html").contains("data:image/png;base64,"));
+
+    let shown = app.get_preview(&json!({"hiddenColumns": ["artwork", "bogus", "<x>"]}));
+    assert_eq!(hidden_ids(&shown), set_of(&["artwork"]));
+    assert!(str_of(&shown, "html").contains(r#"[data-col="artwork"]{display:none!important}"#));
+    // テンプレートごとの選択を覚えている
+    assert_eq!(
+        app.get_preview(&json!({"template": "default"}))["template"],
+        "default"
+    );
+    let again = app.get_preview(&json!({"template": "rekordbox"}));
+    assert_eq!(hidden_ids(&again), set_of(&["artwork"]));
+    // 長いタイトルは 200 文字まで、空白だけなら既定に戻る
+    let long = app.get_preview(&json!({"title": "あ".repeat(300)}));
+    assert_eq!(str_of(&long, "title").chars().count(), 200);
+    assert_eq!(app.get_preview(&json!({"title": "   "}))["title"], "");
+}
+
+#[test]
+fn preview_choices_persist_across_restart() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    app.get_preview(&json!({"template": "rekordbox", "hiddenColumns": ["album"]}));
+    let result = app.update_preview_layout(&json!({
+        "columnWidths": {"title": 420, "bogus-id": 50, "bpm": 5}, "keyNotation": "classic"
+    }));
+    assert_eq!(
+        result,
+        json!({"ok": true, "columnWidths": {"title": 420}, "saved": true})
+    );
+    assert_eq!(
+        app.update_preview_layout(&json!("x"))["reason"],
+        "bad_request"
+    );
+
+    let saved: Value =
+        serde_json::from_str(&fs::read_to_string(p.env.ud.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["previewTemplate"], "rekordbox");
+    assert_eq!(
+        saved["previewLayouts"]["rekordbox"],
+        json!({"hidden": ["album"], "widths": {"title": 420}, "keyNotation": "classic"})
+    );
+
+    // 作り直したアプリでも、テンプレート、隠した列、列幅、キー表記が残る
+    let again = p.env.restart();
+    first_session_tracks(&again);
+    again.open_preview(&p.ids(), &json!({}));
+    let restored = again.get_preview(&json!({}));
+    assert_eq!(restored["template"], "rekordbox");
+    assert_eq!(hidden_ids(&restored), set_of(&["album"]));
+    assert_eq!(restored["columnWidths"], json!({"title": 420}));
+    assert_eq!(restored["keyNotation"], "classic");
+
+    assert_eq!(
+        again.update_preview_layout(&json!({"reset": true}))["columnWidths"],
+        json!({})
+    );
+    assert_eq!(again.get_preview(&json!({}))["columnWidths"], json!({}));
+}
+
+#[test]
+fn update_preview_layout_needs_a_preview_and_merges_widths() {
+    let p = PreviewEnv::new();
+    assert_eq!(
+        p.app().update_preview_layout(&json!({}))["reason"],
+        "no_preview"
+    );
+    p.open();
+    let app = p.app();
+    app.get_preview(&json!({"template": "rekordbox"}));
+    app.update_preview_layout(&json!({"columnWidths": {"title": 420, "artist": 200}}));
+    let merged = app.update_preview_layout(&json!({"columnWidths": {"title": 500, "album": 100}}));
+    assert_eq!(
+        serde_json::to_string(&merged["columnWidths"]).unwrap(),
+        r#"{"title":500,"artist":200,"album":100}"#
+    );
+    // 小数や真偽値は捨てる。不正なキー表記は変えない
+    let result = app.update_preview_layout(&json!({
+        "columnWidths": {"bpm": 90.5, "key": true}, "keyNotation": "bogus"
+    }));
+    assert_eq!(
+        serde_json::to_string(&result["columnWidths"]).unwrap(),
+        r#"{"title":500,"artist":200,"album":100}"#
+    );
+    assert_eq!(app.get_preview(&json!({}))["keyNotation"], "alphanumeric");
+}
+
+#[test]
+fn emo_templates_are_not_resizable() {
+    let p = PreviewEnv::new();
+    p.open();
+    for name in ["emo-dark", "emo-light"] {
+        let data = p.app().get_preview(&json!({"template": name}));
+        assert_eq!(data["ok"], true, "{data}");
+        assert_eq!(data["template"], name);
+        assert_eq!(data["resizable"], false);
+        assert!(!data["columns"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn unknown_preview_template_falls_back_to_default() {
+    let p = PreviewEnv::new();
+    p.open();
+    let data = p.app().get_preview(&json!({"template": "nothing-here"}));
+    assert_eq!(data["template"], "default");
+    let saved = fs::read_to_string(p.env.ud.join("settings.json"));
+    // 存在しない名前は覚えない（設定ファイルを作っていないか、既定のまま）
+    if let Ok(text) = saved {
+        assert!(text.contains(r#""previewTemplate": "default""#), "{text}");
+    }
+}
+
+#[test]
+fn save_preview_image_writes_png() {
+    let p = PreviewEnv::new();
+    p.open();
+    let target = p.env.root.join("shot");
+    p.env.host.set_save_choice(Some(&target));
+    p.set_open(true);
+    let result = p.app().save_preview_image(&clip_args());
+    assert_eq!(result["ok"], true, "{result}");
+    let saved = PathBuf::from(str_of(&result, "path"));
+    assert_eq!(saved.extension().unwrap(), "png");
+    assert_eq!(fs::read(&saved).unwrap(), PNG_BYTES);
+    assert_eq!(result["warnings"], json!([]));
+    let calls = p.env.host.with(|st| st.save_calls.clone());
+    assert!(calls[0].file_name.ends_with(".png"));
+    assert_eq!(calls[0].window, WindowKind::Preview);
+    assert_eq!(calls[0].type_label, "PNG 画像");
+    let captures = p.env.host.with(|st| st.captures.clone());
+    assert_eq!(
+        captures,
+        [(
+            Clip {
+                x: 16.0,
+                y: 90.0,
+                width: 1080.0,
+                height: 400.0
+            },
+            2.0
+        )]
+    );
+}
+
+#[test]
+fn save_preview_image_validates_clip() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    assert_eq!(app.save_preview_image(&clip_args())["reason"], "no_preview");
+    p.set_open(true);
+    let reason = |options: Value| app.save_preview_image(&options)["reason"].clone();
+    let clip = |patch: Value, scale: Value| {
+        let mut base = clip_args()["clip"].clone();
+        for (key, value) in patch.as_object().unwrap() {
+            base[key] = value.clone();
+        }
+        json!({"clip": base, "scale": scale})
+    };
+    assert_eq!(reason(json!("x")), "bad_request");
+    assert_eq!(
+        reason(json!({"clip": clip_args()["clip"].clone(), "scale": 3})),
+        "bad_request"
+    );
+    assert_eq!(
+        reason(json!({"clip": clip_args()["clip"].clone(), "scale": 0})),
+        "bad_request"
+    );
+    assert_eq!(
+        reason(json!({"clip": clip_args()["clip"].clone(), "scale": "2"})),
+        "bad_request"
+    );
+    assert_eq!(
+        reason(json!({"clip": clip_args()["clip"].clone(), "scale": false})),
+        "bad_request"
+    );
+    assert_eq!(
+        reason(json!({"clip": clip_args()["clip"].clone()})),
+        "bad_request"
+    );
+    assert_eq!(reason(json!({"clip": [], "scale": 1})), "bad_request");
+    assert_eq!(
+        reason(clip(json!({"width": null}), json!(1))),
+        "bad_request"
+    );
+    assert_eq!(reason(clip(json!({"x": true}), json!(1))), "bad_request");
+    assert_eq!(reason(clip(json!({"x": "1"}), json!(1))), "bad_request");
+    assert_eq!(reason(clip(json!({"y": -1}), json!(1))), "bad_request");
+    assert_eq!(reason(clip(json!({"width": 0.5}), json!(1))), "bad_request");
+    assert_eq!(reason(clip(json!({"height": 0}), json!(1))), "bad_request");
+    assert_eq!(
+        reason(clip(json!({"height": 20000}), json!(2))),
+        "too_large"
+    );
+    assert_eq!(reason(clip(json!({"width": 4001}), json!(2))), "too_large");
+    assert!(p.env.host.with(|st| st.captures.is_empty()));
+    // 上限ちょうどは通る（撮影までは進み、保存先の取り消しで終わる）
+    assert_eq!(
+        reason(clip(json!({"width": 4000, "height": 16000}), json!(2))),
+        "cancelled"
+    );
+    assert_eq!(reason(clip_args()), "cancelled");
+    p.env.host.with(|st| st.fail_capture = true);
+    assert_eq!(reason(clip_args()), "capture_failed");
+}
+
+#[test]
+fn clip_scale_accepts_what_python_accepts() {
+    // Python の `scale in (1, 2)`：2.0 も 1.0 も True（= 1）も通る
+    let p = PreviewEnv::new();
+    p.open();
+    p.set_open(true);
+    let clip = clip_args()["clip"].clone();
+    for (scale, expected) in [
+        (json!(1), 1.0),
+        (json!(2), 2.0),
+        (json!(2.0), 2.0),
+        (json!(1.0), 1.0),
+        (json!(true), 1.0),
+    ] {
+        let result = p
+            .app()
+            .copy_preview_image(&json!({"clip": clip.clone(), "scale": scale}));
+        assert_eq!(result["ok"], true, "{scale}: {result}");
+        let last = p.env.host.with(|st| st.captures.last().copied()).unwrap();
+        assert_eq!(last.1, expected, "{scale}");
+    }
+    for scale in [json!(2.5), json!(1.5), json!(-1), json!(3), json!(null)] {
+        let result = p
+            .app()
+            .copy_preview_image(&json!({"clip": clip.clone(), "scale": scale}));
+        assert_eq!(result["reason"], "bad_request", "{scale}");
+    }
+}
+
+#[test]
+fn copy_preview_image_and_save_html() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let target = p.env.root.join("setlist.html");
+    p.env.host.set_save_choice(Some(&target));
+    p.set_open(true);
+    assert_eq!(app.copy_preview_image(&clip_args())["ok"], true);
+    assert_eq!(
+        p.env.host.with(|st| st.copied_images.clone()),
+        [PNG_BYTES.to_vec()]
+    );
+    app.get_preview(&json!({"template": "rekordbox", "hiddenColumns": []}));
+    let layout = json!({
+        "widths": {"title": 500, "bpm": true, "<x>": 40}, "tableWidth": 1900, "bodyWidth": 1910
+    });
+    let result = app.save_preview_html(&json!({"layout": layout}));
+    assert_eq!(result["ok"], true, "{result}");
+    let text = fs::read_to_string(&target).unwrap();
+    assert!(!text.contains("data-rsr-hidden"));
+    assert!(text.contains("data:image/png;base64,"));
+    // 画面で計算した列幅をそのまま固める。不正な値は捨てる
+    assert!(text.contains(r#"th[data-col="title"]{width:500px"#));
+    assert!(text.contains("table{width:1900px!important}"));
+    assert!(text.contains("body{width:1910px!important}"));
+    assert!(!text.contains(r#"data-col="bpm"]{width"#));
+    // layout がなければ固定しない
+    let plain = app.save_preview_html(&json!({}));
+    assert_eq!(plain["ok"], true, "{plain}");
+    assert!(!fs::read_to_string(&target)
+        .unwrap()
+        .contains("table{width:1900px"));
+}
+
+#[test]
+fn preview_actions_need_the_preview_window() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    p.env.host.set_save_choice(Some(&p.env.root.join("x")));
+    // ウィンドウが閉じていると、保存先を尋ねない
+    assert_eq!(app.save_preview_html(&json!({}))["reason"], "cancelled");
+    assert!(p.env.host.with(|st| st.save_calls.is_empty()));
+    assert_eq!(app.copy_preview_image(&clip_args())["reason"], "no_preview");
+    // プレビューを開いていなければ no_preview
+    let fresh = Env::new();
+    assert_eq!(
+        fresh.app.save_preview_html(&json!({}))["reason"],
+        "no_preview"
+    );
+}
+
+#[test]
+fn copy_mixcloud_cue_uses_dj_name() {
+    let env = Env::new();
+    env.app.set_settings(&json!({"djName": "Tokage"}));
+    let tracks = first_session_tracks(&env.app);
+    let result = env.app.copy_export(
+        &json!("mixcloud_cue"),
+        &ids_json(&ids_of(&tracks)),
+        &json!({}),
+    );
+    assert_eq!(result["ok"], true, "{result}");
+    let text = env.host.last_copied();
+    assert_eq!(text.lines().nth(3).unwrap(), r#"PERFORMER "Tokage""#);
+    assert!(text.contains("\tTRACK 01 AUDIO"));
+    assert!(!text.contains('\r'));
+}
+
+// ---- テンプレート ----
+
+fn bundled_default() -> String {
+    rsr::templates::bundled()
+        .into_iter()
+        .find(|(name, _)| *name == "default")
+        .map(|(_, text)| text)
+        .unwrap()
+}
+
+#[test]
+fn templates_lists_every_valid_file_in_user_folder() {
+    let env = Env::new();
+    let folder = env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    let bundled = bundled_default();
+    fs::write(folder.join("mine.html"), &bundled).unwrap();
+    fs::write(folder.join("Upper.HTML"), &bundled).unwrap();
+    fs::write(folder.join("broken.html"), "<p>no tracks block</p>").unwrap();
+    fs::write(
+        folder.join("two.html"),
+        "<!--tracks-->a<!--/tracks--><!--tracks-->b<!--/tracks-->",
+    )
+    .unwrap();
+    // cp932 の「曲」。UTF-8 として読めないので出さない
+    fs::write(
+        folder.join("sjis.html"),
+        b"<!--tracks-->\x8b\xc8<!--/tracks-->",
+    )
+    .unwrap();
+    fs::write(folder.join("notes.txt"), &bundled).unwrap();
+    fs::create_dir(folder.join("dir.html")).unwrap();
+    // 形式に合わない同名のファイルでは、同梱のものを隠さない
+    fs::write(folder.join("rekordbox.html"), "broken").unwrap();
+
+    let names: HashSet<String> = env.app.get_settings()["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap().to_string())
+        .collect();
+    for expected in [
+        "default",
+        "rekordbox",
+        "emo-dark",
+        "emo-light",
+        "mine",
+        "Upper",
+    ] {
+        assert!(names.contains(expected), "{expected}: {names:?}");
+    }
+    for unexpected in ["broken", "two", "sjis", "notes", "dir"] {
+        assert!(!names.contains(unexpected), "{unexpected}");
+    }
+
+    // 直したファイルは再起動せずに一覧へ出る
+    fs::write(folder.join("broken.html"), format!("{bundled}\n")).unwrap();
+    assert!(env.app.get_settings()["templates"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("broken")));
+}
+
+#[test]
+fn user_template_overrides_the_bundled_one_and_newlines_are_normalized() {
+    let env = Env::new();
+    let folder = env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    let marker = "<!-- USER-OVERRIDE -->";
+    let text = bundled_default().replacen("<!--tracks-->", &format!("{marker}<!--tracks-->"), 1);
+    // CRLF で置いても、出力は LF にそろう
+    fs::write(folder.join("default.html"), text.replace('\n', "\r\n")).unwrap();
+    let tracks = first_session_tracks(&env.app);
+    let result = env
+        .app
+        .copy_export(&json!("html"), &ids_json(&ids_of(&tracks[..2])), &json!({}));
+    assert_eq!(result["ok"], true, "{result}");
+    let copied = env.host.last_copied();
+    assert!(
+        copied.contains(marker),
+        "ユーザーのテンプレートが使われていない"
+    );
+    assert!(!copied.contains('\r'));
+    // 使うテンプレートの名前が一覧にないときは default に落ちる
+    env.app.set_settings(&json!({"htmlTemplate": "not-there"}));
+    let result = env
+        .app
+        .copy_export(&json!("html"), &ids_json(&ids_of(&tracks[..2])), &json!({}));
+    assert_eq!(result["ok"], true, "{result}");
+}
+
+#[test]
+fn oversized_template_is_not_listed() {
+    let env = Env::new();
+    let folder = env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    let big = format!("{}{}", bundled_default(), " ".repeat(1024 * 1024));
+    fs::write(folder.join("big.html"), big).unwrap();
+    let names = env.app.get_settings()["templates"].clone();
+    assert!(!names.as_array().unwrap().contains(&json!("big")));
+}
+
+#[test]
+fn open_templates_folder_creates_it() {
+    let env = Env::new();
+    assert_eq!(env.app.open_templates_folder(), json!({"ok": true}));
+    assert_eq!(
+        env.host.with(|st| st.opened_folders.clone()),
+        [s(&env.ud.join("templates"))]
+    );
+    assert!(env.ud.join("templates").is_dir());
+    env.host.with(|st| st.fail_open_folder = true);
+    assert_eq!(
+        env.app.open_templates_folder(),
+        json!({"ok": false, "reason": "open_failed"})
+    );
+    // フォルダを作れないときも open_failed（userData の場所がファイルになっている）
+    let blocked = Env::new();
+    fs::write(&blocked.ud, b"a file").unwrap();
+    assert_eq!(
+        blocked.app.open_templates_folder(),
+        json!({"ok": false, "reason": "open_failed"})
+    );
+    // どちらの窓からも呼べる
+    let env = Env::new();
+    assert_eq!(
+        env.app
+            .dispatch(WindowKind::Preview, "open_templates_folder", &[]),
+        Some(json!({"ok": true}))
+    );
+}
+
+// ---- 更新 ----
+
+#[test]
+fn update_is_downloaded_then_shown_and_applied() {
+    let env = Env::new();
+    // 新しい版がない（配布用のインストールでないときも同じ）
+    env.app.check_update();
+    assert_eq!(env.app.get_status()["update"], Value::Null);
+    assert_eq!(env.host.with(|s| s.update_calls.clone()), ["find"]);
+    assert_eq!(
+        env.app.apply_update(),
+        json!({"ok": false, "reason": "update_not_ready"})
+    );
+    assert_eq!(env.host.with(|s| s.update_calls.clone()), ["find"]);
+
+    // 見つかったらダウンロードまで済ませ、準備ができたことを出す
+    env.host.with(|s| {
+        s.update_version = Some("0.4.0".to_string());
+        s.update_calls.clear();
+    });
+    env.app.check_update();
+    assert_eq!(
+        env.app.get_status()["update"],
+        json!({"version": "0.4.0", "ready": true})
+    );
+    assert_eq!(
+        env.host.with(|s| s.update_calls.clone()),
+        ["find", "download"]
+    );
+    assert_eq!(
+        env.app.dispatch(WindowKind::Main, "apply_update", &[]),
+        Some(json!({"ok": true}))
+    );
+    // 始められなかったときは理由だけを返す
+    env.host.with(|s| s.fail_apply = true);
+    assert_eq!(
+        env.app.apply_update(),
+        json!({"ok": false, "reason": "update_failed"})
+    );
+    // セトリ画像の窓からは呼べない
+    assert_eq!(
+        env.app.dispatch(WindowKind::Preview, "apply_update", &[]),
+        None
+    );
+}
+
+#[test]
+fn failed_update_download_is_not_shown() {
+    let env = Env::new();
+    env.host.with(|s| {
+        s.update_version = Some("0.4.0".to_string());
+        s.fail_download = true;
+    });
+    env.app.check_update();
+    assert_eq!(env.app.get_status()["update"], Value::Null);
+    assert_eq!(
+        env.app.apply_update(),
+        json!({"ok": false, "reason": "update_not_ready"})
+    );
+    assert_eq!(
+        env.host.with(|s| s.update_calls.clone()),
+        ["find", "download"]
+    );
+}
+
+// ---- ロック ----
+
+#[test]
+fn host_calls_do_not_hold_application_locks() {
+    let p = PreviewEnv::new();
+    let weak: Weak<Application> = Arc::downgrade(&p.env.app);
+    let hook_calls = Arc::new(AtomicUsize::new(0));
+    let counter = hook_calls.clone();
+    let hook: Hook = Arc::new(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+        if let Some(app) = weak.upgrade() {
+            // ホストの中から、状態を使う関数と DB の読み取りを呼んでも固まらない
+            app.get_settings();
+            app.get_status();
+            app.list_sessions();
+            app.get_preview(&json!({}));
+            app.update_preview_layout(&json!({}));
+        }
+    });
+    *p.env.host.hook.lock().unwrap() = Some(hook);
+    p.env.host.set_save_choice(Some(&p.env.root.join("locked")));
+    p.set_open(true);
+    let ids = p.ids();
+    assert_eq!(
+        p.app().copy_export(&json!("csv"), &ids, &json!({}))["ok"],
+        true
+    );
+    assert_eq!(
+        p.app().save_export(&json!("csv"), &ids, &json!({}))["ok"],
+        true
+    );
+    assert_eq!(p.app().open_preview(&ids, &json!({}))["ok"], true);
+    assert_eq!(p.app().save_preview_image(&clip_args())["ok"], true);
+    assert_eq!(p.app().copy_preview_image(&clip_args())["ok"], true);
+    assert_eq!(p.app().save_preview_html(&json!({}))["ok"], true);
+    assert_eq!(p.app().open_templates_folder()["ok"], true);
+    p.env
+        .host
+        .with(|s| s.update_version = Some("0.4.0".to_string()));
+    p.app().check_update();
+    assert_eq!(p.app().apply_update()["ok"], true);
+    assert!(hook_calls.load(Ordering::SeqCst) >= 11);
+}
+
+#[test]
+fn unreadable_settings_are_not_overwritten_by_auto_save() {
+    let p = PreviewEnv::new();
+    let path = p.env.ud.join("settings.json");
+    // フォルダは読めない設定ファイルの代わり
+    fs::create_dir_all(&path).unwrap();
+    let app = p.env.restart();
+    assert_eq!(
+        app.get_status()["settingsNotice"],
+        json!({"kind": "unreadable"})
+    );
+    first_session_tracks(&app);
+    let opened = app.open_preview(&p.ids(), &json!({"template": "rekordbox"}));
+    assert_eq!(opened["ok"], true, "{opened}");
+    let result = app.update_preview_layout(&json!({"columnWidths": {"title": 420}}));
+    assert_eq!(result["ok"], true, "{result}");
+    // 自動の保存は何も書かない
+    assert!(path.is_dir());
+    // 設定の画面の保存は行う（書けるようになったら、以後の自動の保存も書く）
+    fs::remove_dir_all(&path).unwrap();
+    assert_eq!(app.set_settings(&json!({"djName": "a"}))["ok"], true);
+    app.update_preview_layout(&json!({"columnWidths": {"title": 430}}));
+    let saved: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["djName"], "a");
+    assert_eq!(saved["previewLayouts"]["default"]["widths"]["title"], 430);
+}
+
+#[test]
+fn broken_settings_are_recovered_and_reported() {
+    let p = PreviewEnv::new();
+    let path = p.env.ud.join("settings.json");
+    fs::create_dir_all(&p.env.ud).unwrap();
+    fs::write(&path, b"{ broken").unwrap();
+    let app = p.env.restart();
+    let notice = app.get_status()["settingsNotice"].clone();
+    assert_eq!(notice["kind"], "recovered");
+    let backup = notice["backup"].as_str().unwrap();
+    assert_eq!(fs::read(p.env.ud.join(backup)).unwrap(), b"{ broken");
+    assert!(!path.exists());
+}
+
+// ---- テンプレートの名前、保存の成否、使えないテンプレート ----
+
+fn read_saved_settings(ud: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(ud.join("settings.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn japanese_user_template_layout_is_saved_and_restored() {
+    let p = PreviewEnv::new();
+    let folder = p.env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("マイセトリ.html"), bundled_default()).unwrap();
+    fs::write(folder.join("my set.v2.html"), bundled_default()).unwrap();
+    p.open();
+    let app = p.app();
+    let data = app.get_preview(&json!({"template": "マイセトリ"}));
+    assert_eq!(data["template"], "マイセトリ", "{data}");
+    assert_eq!(data["saved"], true);
+    let result = app.update_preview_layout(&json!({
+        "columnWidths": {"title": 410}, "keyNotation": "classic"
+    }));
+    assert_eq!(result["saved"], true, "{result}");
+    let data = app.get_preview(&json!({"template": "my set.v2", "hiddenColumns": ["album"]}));
+    assert_eq!(data["template"], "my set.v2");
+    assert_eq!(data["saved"], true);
+
+    let saved = read_saved_settings(&p.env.ud);
+    assert_eq!(saved["previewTemplate"], "my set.v2");
+    assert_eq!(
+        saved["previewLayouts"]["マイセトリ"],
+        json!({"hidden": null, "widths": {"title": 410}, "keyNotation": "classic"})
+    );
+    assert_eq!(
+        saved["previewLayouts"]["my set.v2"]["hidden"],
+        json!(["album"])
+    );
+
+    // 作り直したアプリでも残る
+    let again = p.env.restart();
+    first_session_tracks(&again);
+    again.open_preview(&p.ids(), &json!({}));
+    let restored = again.get_preview(&json!({}));
+    assert_eq!(restored["template"], "my set.v2");
+    assert_eq!(hidden_ids(&restored), set_of(&["album"]));
+    let restored = again.get_preview(&json!({"template": "マイセトリ"}));
+    assert_eq!(restored["columnWidths"], json!({"title": 410}));
+    assert_eq!(restored["keyNotation"], "classic");
+}
+
+/// 指定した名前のテンプレートの設定で上限まで埋まった設定ファイルを置く
+fn write_full_layouts(ud: &Path, names: &[String]) {
+    fs::create_dir_all(ud).unwrap();
+    let mut layouts = serde_json::Map::new();
+    for name in names {
+        layouts.insert(
+            name.clone(),
+            json!({"hidden": null, "widths": {}, "keyNotation": "alphanumeric"}),
+        );
+    }
+    let text = serde_json::to_string(&json!({ "previewLayouts": layouts })).unwrap();
+    fs::write(ud.join("settings.json"), text).unwrap();
+}
+
+#[test]
+fn layout_limit_drops_layouts_of_missing_templates_first() {
+    let p = PreviewEnv::new();
+    let gone: Vec<String> = (0..50).map(|i| format!("gone{i}")).collect();
+    write_full_layouts(&p.env.ud, &gone);
+    let app = p.env.restart();
+    first_session_tracks(&app);
+    assert_eq!(app.open_preview(&p.ids(), &json!({}))["ok"], true);
+    app.get_preview(&json!({"template": "rekordbox"}));
+    let result = app.update_preview_layout(&json!({"columnWidths": {"title": 420}}));
+    assert_eq!(result["saved"], true, "{result}");
+    let saved = read_saved_settings(&p.env.ud);
+    let layouts = saved["previewLayouts"].as_object().unwrap();
+    assert_eq!(layouts.len(), 50);
+    assert_eq!(layouts["rekordbox"]["widths"], json!({"title": 420}));
+    // 古いものから 1 件だけ捨てる
+    assert!(!layouts.contains_key("gone0"));
+    assert!(layouts.contains_key("gone1"));
+    assert!(layouts.contains_key("gone49"));
+}
+
+#[test]
+fn layout_limit_keeps_existing_templates_and_reports_not_saved() {
+    let p = PreviewEnv::new();
+    let folder = p.env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    let names: Vec<String> = (0..50).map(|i| format!("t{i}")).collect();
+    for name in &names {
+        fs::write(folder.join(format!("{name}.html")), bundled_default()).unwrap();
+    }
+    write_full_layouts(&p.env.ud, &names);
+    let app = p.env.restart();
+    first_session_tracks(&app);
+    assert_eq!(app.open_preview(&p.ids(), &json!({}))["ok"], true);
+    app.get_preview(&json!({"template": "rekordbox"}));
+    // 今あるテンプレートの分は捨てないので、新しいものは入らず、保存できなかったと返す
+    let result = app.update_preview_layout(&json!({"columnWidths": {"title": 420}}));
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["saved"], false, "{result}");
+    let saved = read_saved_settings(&p.env.ud);
+    let layouts = saved["previewLayouts"].as_object().unwrap();
+    assert_eq!(layouts.len(), 50);
+    assert!(!layouts.contains_key("rekordbox"));
+    assert!(names.iter().all(|name| layouts.contains_key(name)));
+}
+
+#[test]
+fn unreadable_settings_report_not_saved() {
+    let p = PreviewEnv::new();
+    let path = p.env.ud.join("settings.json");
+    // フォルダは読めない設定ファイルの代わり
+    fs::create_dir_all(&path).unwrap();
+    let app = p.env.restart();
+    first_session_tracks(&app);
+    assert_eq!(app.open_preview(&p.ids(), &json!({}))["ok"], true);
+    // 何も保存しない呼び出しは true
+    assert_eq!(app.get_preview(&json!({}))["saved"], true);
+    // テンプレートの選択は書かない
+    let data = app.get_preview(&json!({"template": "rekordbox"}));
+    assert_eq!(data["ok"], true);
+    assert_eq!(data["saved"], false, "{data}");
+    let result = app.update_preview_layout(&json!({"columnWidths": {"title": 420}}));
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["saved"], false, "{result}");
+    assert!(path.is_dir());
+}
+
+#[test]
+fn missing_template_falls_back_with_a_warning() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let ids = ids_json(&ids_of(&tracks[..2]));
+    let result = env.app.copy_export(&json!("html"), &ids, &json!({}));
+    assert_eq!(result["warnings"], json!([]), "{result}");
+    let expected_text = env.host.last_copied();
+    env.app.set_settings(&json!({"htmlTemplate": "not-there"}));
+    let result = env.app.copy_export(&json!("html"), &ids, &json!({}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(
+        result["warnings"],
+        json!(["テンプレート「not-there」が見つからないため、default で書き出しました。"])
+    );
+    // 出力そのものは default のもの（先頭の行が同じ）
+    assert_eq!(
+        env.host.last_copied().lines().next(),
+        expected_text.lines().next()
+    );
+
+    // セトリ画像も、保存済みのテンプレートが無ければ default にして知らせる
+    let p = PreviewEnv::new();
+    fs::create_dir_all(&p.env.ud).unwrap();
+    fs::write(
+        p.env.ud.join("settings.json"),
+        r#"{"previewTemplate": "消したテンプレート"}"#,
+    )
+    .unwrap();
+    let app = p.env.restart();
+    first_session_tracks(&app);
+    assert_eq!(app.open_preview(&p.ids(), &json!({}))["ok"], true);
+    let data = app.get_preview(&json!({}));
+    assert_eq!(data["template"], "default");
+    assert!(
+        data["warnings"].as_array().unwrap().contains(&json!(
+            "テンプレート「消したテンプレート」が見つからないため、default で表示しています。"
+        )),
+        "{data}"
+    );
+}
+
+#[test]
+fn rejected_user_templates_are_reported_with_reasons() {
+    let p = PreviewEnv::new();
+    let folder = p.env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    let bundled = bundled_default();
+    fs::write(folder.join("good.html"), &bundled).unwrap();
+    fs::write(folder.join("broken.html"), "<p>no tracks block</p>").unwrap();
+    // cp932 の「曲」。UTF-8 として読めない
+    fs::write(
+        folder.join("sjis.html"),
+        b"<!--tracks-->\x8b\xc8<!--/tracks-->",
+    )
+    .unwrap();
+    let big = format!("{bundled}{}", " ".repeat(1024 * 1024));
+    fs::write(folder.join("big.html"), big).unwrap();
+    fs::write(folder.join(" lead.html"), &bundled).unwrap();
+    let long = format!("{}.html", "a".repeat(65));
+    fs::write(folder.join(&long), &bundled).unwrap();
+    // フォルダは出さない
+    fs::create_dir(folder.join("dir.html")).unwrap();
+
+    let reasons = |value: &Value| -> Vec<(String, String)> {
+        value["rejectedTemplates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    str_of(r, "name").to_string(),
+                    str_of(r, "reason").to_string(),
+                )
+            })
+            .collect()
+    };
+    let expected: Vec<(String, String)> = vec![
+        (" lead.html".into(), "名前に使えない文字がある".into()),
+        (long.clone(), "名前が長すぎる（64 文字まで）".into()),
+        ("big.html".into(), "1 MiB を超えている".into()),
+        (
+            "broken.html".into(),
+            "形式が違う：テンプレートには <!--tracks-->...<!--/tracks--> が 1 つだけ必要です"
+                .into(),
+        ),
+        ("sjis.html".into(), "UTF-8 ではない".into()),
+    ];
+    let settings = p.app().get_settings();
+    assert_eq!(reasons(&settings), expected);
+    let names = settings["templates"].as_array().unwrap();
+    assert!(names.contains(&json!("good")));
+    assert!(!names.contains(&json!(" lead")));
+
+    // 2 回目（覚えた結果）も同じ。セトリ画像の側にも出る
+    p.open();
+    let data = p.app().get_preview(&json!({}));
+    assert_eq!(reasons(&data), expected);
+
+    // 直したら一覧に移る
+    fs::write(folder.join("broken.html"), format!("{bundled}\n")).unwrap();
+    let after = reasons(&p.app().get_settings());
+    assert!(!after.iter().any(|(name, _)| name == "broken.html"));
+    assert_eq!(after.len(), 4);
+
+    // 何もなければ空
+    let env = Env::new();
+    assert_eq!(env.app.get_settings()["rejectedTemplates"], json!([]));
+}

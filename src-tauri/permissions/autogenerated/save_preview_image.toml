@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-preview-image"
+description = "Enables the save_preview_image command without any pre-configured scope."
+commands.allow = ["save_preview_image"]
+
+[[permission]]
+identifier = "deny-save-preview-image"
+description = "Denies the save_preview_image command without any pre-configured scope."
+commands.deny = ["save_preview_image"]

@@ -1,0 +1,25 @@
+REM DATE 2026-11-01 12:06 PM
+REM RECORDED_BY "rekordbox-setlist-recorder"
+TITLE "Setlist 2026-11-01"
+PERFORMER ""
+FILE "Setlist 2026-11-01.wav" WAVE
+	TRACK 01 AUDIO
+		TITLE "No Artist Song"
+		PERFORMER ""
+		INDEX 01 00:00:00
+	TRACK 02 AUDIO
+		TITLE "Quote ' and ' and <b>tag</b> {{artist}}"
+		PERFORMER "A'B"
+		INDEX 01 02:00:00
+	TRACK 03 AUDIO
+		TITLE "(不明な曲)"
+		PERFORMER "Someone"
+		INDEX 01 05:00:00
+	TRACK 04 AUDIO
+		TITLE "Classic F#m"
+		PERFORMER "Y"
+		INDEX 01 08:00:00
+	TRACK 05 AUDIO
+		TITLE "Last"
+		PERFORMER "Z"
+		INDEX 01 10:00:00

@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "メインの画面から呼べる関数（app.rs の MAIN_COMMANDS と一致させる）",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-get-status",
+    "allow-list-sessions",
+    "allow-list-tracks",
+    "allow-copy-export",
+    "allow-save-export",
+    "allow-submit-key",
+    "allow-get-settings",
+    "allow-set-settings",
+    "allow-open-preview",
+    "allow-open-templates-folder",
+    "allow-apply-update"
+  ]
+}

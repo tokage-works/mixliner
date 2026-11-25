@@ -1,0 +1,375 @@
+//! 出力形式のスナップショットの照合と、同梱テンプレートの決まりごと。
+//!
+//! - 期待値は Python 版から `tests/snapshots/generate.py` で作る（`expected/`）。
+//!   入力は `tests/snapshots/cases.json`。同じ入力から Rust 版の出力を作り、バイト単位で比べる。
+//! - 同梱テンプレートの決まりごとは、ファイルの後半で確かめる。
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+use rsr::export::{
+    parse_template_meta, render, template_problem, ExportRequest, ExportResult, Layout,
+};
+use rsr::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
+use rsr::timing::parse_created_at;
+use serde_json::Value;
+
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn snapshots_dir() -> PathBuf {
+    manifest_dir().join("tests").join("snapshots")
+}
+
+/// テンプレートを読む。Python の `read_text` と同じく改行は LF にそろえる
+/// （作業ツリーの改行の設定に左右されないため）。
+fn read_template(name: &str) -> String {
+    let path = manifest_dir()
+        .join("..")
+        .join("templates")
+        .join("setlist")
+        .join(format!("{name}.html"));
+    let raw = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+fn opt_string(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+fn opt_i64(value: &Value, key: &str) -> Option<i64> {
+    value.get(key).and_then(Value::as_i64)
+}
+
+fn opt_f64(value: &Value, key: &str) -> Option<f64> {
+    value.get(key).and_then(Value::as_f64)
+}
+
+fn build_track(raw: &Value) -> PlayedTrack {
+    let created = parse_created_at(raw["created_at"].as_str().expect("created_at"))
+        .expect("created_at が読めること");
+    let mut t = PlayedTrack::minimal(raw["id"].as_str().expect("id"), created);
+    t.rowid = opt_i64(raw, "rowid").unwrap_or(0);
+    t.history_id = opt_string(raw, "history_id");
+    t.track_no = opt_i64(raw, "track_no");
+    t.content_id = opt_string(raw, "content_id");
+    t.title = opt_string(raw, "title");
+    t.artist = opt_string(raw, "artist");
+    t.album = opt_string(raw, "album");
+    t.genre = opt_string(raw, "genre");
+    t.label = opt_string(raw, "label");
+    t.key = opt_string(raw, "key");
+    t.bpm = opt_f64(raw, "bpm");
+    t.length_seconds = opt_f64(raw, "length_seconds");
+    t.spotify_track_id = opt_string(raw, "spotify_track_id");
+    t.encrypted_fields = string_list(raw, "encrypted_fields");
+    t.image_path = opt_string(raw, "image_path");
+    t.rating = opt_i64(raw, "rating");
+    t.comment = opt_string(raw, "comment");
+    t.release_year = opt_i64(raw, "release_year");
+    t.play_count = opt_i64(raw, "play_count");
+    t.remixer = opt_string(raw, "remixer");
+    t.composer = opt_string(raw, "composer");
+    t.original_artist = opt_string(raw, "original_artist");
+    t.my_tags = string_list(raw, "my_tags");
+    t
+}
+
+fn string_list(value: &Value, key: &str) -> Vec<String> {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn source_of(name: &str) -> PlayedTimeSource {
+    match name {
+        "settings_file" => PlayedTimeSource::SettingsFile,
+        "manual" => PlayedTimeSource::Manual,
+        "fallback" => PlayedTimeSource::Fallback,
+        other => panic!("未知の source: {other}"),
+    }
+}
+
+/// generate.py の `artwork` と同じ規則
+fn artwork(path: Option<&str>) -> Option<String> {
+    match path {
+        None => None,
+        Some(p) if p.starts_with("/none") => None,
+        Some(p) => Some(format!("data:image/png;base64,{p}")),
+    }
+}
+
+fn build_layout(raw: &Value) -> Option<Layout> {
+    let object = raw.as_object()?;
+    let widths = object["widths"]
+        .as_object()?
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_i64().expect("幅は整数")))
+        .collect();
+    Some(Layout {
+        widths,
+        table_width: object["table_width"].as_i64(),
+        body_width: object["body_width"].as_i64(),
+    })
+}
+
+fn first_difference(actual: &[u8], expected: &[u8]) -> String {
+    let at = actual
+        .iter()
+        .zip(expected)
+        .position(|(a, b)| a != b)
+        .unwrap_or(actual.len().min(expected.len()));
+    let show = |bytes: &[u8]| {
+        let end = (at + 40).min(bytes.len());
+        String::from_utf8_lossy(&bytes[at.saturating_sub(20).min(end)..end]).into_owned()
+    };
+    format!(
+        "最初の違い: {at} バイト目（実際 {} バイト、期待 {} バイト）\n実際: {:?}\n期待: {:?}",
+        actual.len(),
+        expected.len(),
+        show(actual),
+        show(expected)
+    )
+}
+
+/// 1 件を照合する。比べた .out ファイルがあれば 1 を返す。
+fn check_case(case: &Value, cases: &Value, expected_dir: &Path) -> usize {
+    let id = case["id"].as_str().expect("id");
+    let tracks: Vec<PlayedTrack> = cases["tracksets"][case["trackset"].as_str().expect("trackset")]
+        .as_array()
+        .expect("tracks")
+        .iter()
+        .map(build_track)
+        .collect();
+    let played = &case["played_time"];
+    let hidden: Option<BTreeSet<String>> = case["hidden_columns"]
+        .as_array()
+        .map(|_| string_list(case, "hidden_columns").into_iter().collect());
+    let layout = build_layout(&case["layout"]);
+    let exported_at = parse_created_at(cases["exported_at_utc"].as_str().expect("exported_at_utc"))
+        .expect("exported_at_utc が読めること");
+    let tool_version = cases["tool_version"].as_str().expect("tool_version");
+    let zone = case["zone"].as_str().expect("zone");
+
+    let mut request = ExportRequest::new(
+        &tracks,
+        PlayedTime {
+            seconds: played["seconds"].as_i64().expect("seconds"),
+            source: source_of(played["source"].as_str().expect("source")),
+        },
+        zone,
+        exported_at,
+        tool_version,
+    );
+    request.base_index = case["base_index"].as_u64().expect("base_index") as usize;
+    request.title = case["title"].as_str();
+    request.dj_name = case["dj_name"].as_str().unwrap_or("");
+    request.hidden_columns = hidden.as_ref();
+    let loader = artwork;
+    if case["artwork"].as_bool() == Some(true) {
+        request.artwork = Some(&loader);
+    }
+    request.key_notation = case["key_notation"].as_str().expect("key_notation");
+    request.layout = layout.as_ref();
+
+    let template_text: Option<String> = match case["template"].as_str() {
+        Some(name) => Some(read_template(name)),
+        None => opt_string(case, "template_text"),
+    };
+    let result = render(
+        case["format"].as_str().expect("format"),
+        &request,
+        template_text.as_deref(),
+    );
+
+    let meta_path = expected_dir.join(format!("{id}.json"));
+    let meta: Value = serde_json::from_slice(
+        &fs::read(&meta_path).unwrap_or_else(|e| panic!("{}: {e}", meta_path.display())),
+    )
+    .expect("期待値のメタが JSON であること");
+    if let Some(message) = meta.get("error").and_then(Value::as_str) {
+        let error = result.expect_err(&format!("{id}: Python 版はエラーになる"));
+        assert_eq!(error.0, message, "{id}: エラーの文言");
+        assert!(!expected_dir.join(format!("{id}.out")).exists(), "{id}");
+        return 0;
+    }
+    let result: ExportResult = result.unwrap_or_else(|e| panic!("{id}: {}", e.0));
+    assert_eq!(
+        result.file_name,
+        meta["file_name"].as_str().unwrap_or(""),
+        "{id}: file_name"
+    );
+    assert_eq!(
+        result.encoding,
+        meta["encoding"].as_str().unwrap_or(""),
+        "{id}: encoding"
+    );
+    assert_eq!(
+        result.warnings,
+        string_list(&meta, "warnings"),
+        "{id}: warnings"
+    );
+    let out_path = expected_dir.join(format!("{id}.out"));
+    let expected = fs::read(&out_path).unwrap_or_else(|e| panic!("{}: {e}", out_path.display()));
+    let actual = result.encode();
+    assert!(
+        actual == expected,
+        "{id}: 出力が Python 版と一致しない\n{}",
+        first_difference(&actual, &expected)
+    );
+    1
+}
+
+#[test]
+fn all_outputs_match_python_snapshots() {
+    let dir = snapshots_dir();
+    let cases: Value = serde_json::from_slice(&fs::read(dir.join("cases.json")).unwrap()).unwrap();
+    let expected_dir = dir.join("expected");
+    let outputs = cases["outputs"].as_array().expect("outputs");
+    assert!(
+        outputs.len() >= 150,
+        "ケースが少なすぎる: {}",
+        outputs.len()
+    );
+
+    let mut compared = 0;
+    for case in outputs {
+        compared += check_case(case, &cases, &expected_dir);
+    }
+
+    // 期待値のフォルダに、ケースのないファイルが残っていない
+    let mut on_disk_out = 0;
+    let mut on_disk_json = 0;
+    for entry in fs::read_dir(&expected_dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if name.ends_with(".out") {
+            on_disk_out += 1;
+        } else if name.ends_with(".json") {
+            on_disk_json += 1;
+        }
+    }
+    assert_eq!(on_disk_json, outputs.len(), "メタのファイルの数");
+    assert_eq!(on_disk_out, compared, "比べた .out の数");
+    assert!(compared > 100);
+}
+
+#[test]
+fn snapshots_cover_every_format_and_template() {
+    let dir = snapshots_dir();
+    let cases: Value = serde_json::from_slice(&fs::read(dir.join("cases.json")).unwrap()).unwrap();
+    let outputs = cases["outputs"].as_array().expect("outputs");
+    let count = |fmt: &str| {
+        outputs
+            .iter()
+            .filter(|c| c["format"] == fmt && !c["id"].as_str().unwrap_or("").starts_with("err_"))
+            .count()
+    };
+    for fmt in ["youtube", "mixcloud_cue", "csv", "json", "html"] {
+        assert!(count(fmt) >= 15, "{fmt}: {}", count(fmt));
+    }
+    for template in ["default", "rekordbox", "emo-dark", "emo-light"] {
+        let n = outputs.iter().filter(|c| c["template"] == template).count();
+        assert!(n >= 10, "{template}: {n}");
+    }
+}
+
+// ---- 同梱テンプレートの決まりごと ----
+
+const TEMPLATE_NAMES: [&str; 4] = ["default", "rekordbox", "emo-dark", "emo-light"];
+
+#[test]
+fn bundled_templates_exist() {
+    let dir = manifest_dir().join("..").join("templates").join("setlist");
+    let mut stems: BTreeSet<String> = BTreeSet::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "html") {
+            stems.insert(path.file_stem().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    for name in TEMPLATE_NAMES {
+        assert!(stems.contains(name), "{name}");
+    }
+}
+
+#[test]
+fn template_rules() {
+    let data_col = Regex::new(r#"data-col="([a-z_]+)""#).unwrap();
+    let th = Regex::new(r"<th\b[^>]*>").unwrap();
+    for name in TEMPLATE_NAMES {
+        let text = read_template(name);
+        // 曲の繰り返しはちょうど 1 つ
+        assert_eq!(template_problem(&text), None, "{name}");
+        // 外部の資源とスクリプトを使わない
+        assert!(!text.to_lowercase().contains("http"), "{name}");
+        assert!(!text.to_lowercase().contains("<script"), "{name}");
+        let meta = parse_template_meta(&text);
+        assert!(!meta.columns.is_empty(), "{name}");
+        // 切り替えられる列は、どれもテンプレートのどこかに data-col がある
+        let used: BTreeSet<String> = data_col
+            .captures_iter(&text)
+            .map(|c| c[1].to_string())
+            .collect();
+        let column_ids: BTreeSet<String> = meta.columns.iter().map(|(id, _)| id.clone()).collect();
+        assert!(column_ids.is_subset(&used), "{name}");
+        assert!(meta.hidden.is_subset(&column_ids), "{name}");
+        // 切り替えの欄の名前は「開始時刻」
+        assert!(
+            meta.columns
+                .contains(&("start".to_string(), "開始時刻".to_string()))
+                || !used.contains("start"),
+            "{name}"
+        );
+        // 表のテンプレートは、見出しのセルすべてに data-col がある（列幅を変えるため）
+        assert!(
+            th.find_iter(&text)
+                .all(|m| m.as_str().contains("data-col=")),
+            "{name}"
+        );
+        // キーは数字の部分を揃えるための span を使う
+        if text.contains("{{key_num}}") {
+            assert!(text.contains(".kn") && text.contains(".kn:empty"), "{name}");
+        }
+    }
+}
+
+#[test]
+fn emo_templates_put_artwork_behind_card() {
+    let art = Regex::new(r"\.art\s*\{[^}]*position:\s*absolute;\s*inset:\s*0").unwrap();
+    let img = Regex::new(r"\.art img\s*\{[^}]*opacity:\s*\.\d").unwrap();
+    let card = Regex::new(r"\.card\s*\{[^}]*overflow:\s*hidden").unwrap();
+    for name in ["emo-dark", "emo-light"] {
+        let text = read_template(name);
+        // アートワークは左の小さな画像ではなく、カードの背景に薄く敷く
+        assert!(art.is_match(&text), "{name}");
+        assert!(img.is_match(&text), "{name}");
+        assert!(text.contains(".art::after"), "{name}");
+        assert!(card.is_match(&text), "{name}");
+    }
+}
+
+#[test]
+fn emo_templates_hide_empty_key_pill() {
+    for name in ["emo-dark", "emo-light"] {
+        let text = read_template(name);
+        // キーのない曲で、空の枠が残らない
+        assert!(
+            text.contains("<span class=\"kl\">{{key_letter}}</span>"),
+            "{name}"
+        );
+        assert!(
+            text.contains(".key:has(> .kl:empty) { display: none; }"),
+            "{name}"
+        );
+    }
+}

@@ -1,0 +1,20 @@
+0:00 Artist1 - bpm 0.0
+1:40 Artist2 - bpm 1e-07
+3:20 Artist3 - 　全角 空白
+5:00 tab	here - bpm 0.0001
+6:40 line1
+line2
+line3 line4xyz - T
+8:20 Artist6 - bpm 1.5
+10:00 Artist7 - bpm 100000.0
+11:40 Artist8 - bpm 1234567.0
+13:20 Artist9 - bpm 999999.5
+15:00 Artist10 - bpm 99.5
+16:40 Artist11 - bpm 127.5
+18:20 Artist12 - bpm 128.5
+20:00 Artist13 - bpm 174.0
+21:40 Artist14 - bpm 87.05
+23:20 Artist15 - bpm 1e+16
+25:00 Artist16 - bpm 123456.789
+26:40 Artist17 - bpm 0.30000000000000004
+28:20 Artist18 - bpm 2.675

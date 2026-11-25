@@ -1,0 +1,9 @@
+REM DATE 2026-11-01 01:30 PM
+REM RECORDED_BY "rekordbox-setlist-recorder"
+TITLE "Setlist 2026-11-01"
+PERFORMER ""
+FILE "Setlist 2026-11-01.wav" WAVE
+	TRACK 01 AUDIO
+		TITLE "Only"
+		PERFORMER "One"
+		INDEX 01 00:00:00

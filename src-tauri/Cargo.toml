@@ -1,0 +1,74 @@
+[package]
+name = "rekordbox-setlist-recorder"
+version = "0.3.0"
+edition = "2021"
+description = "Export setlists with start times from the rekordbox play history"
+license = "MIT"
+# 更新の取得元（GitHub の Releases）もこの値を使う（env!("CARGO_PKG_REPOSITORY")）
+repository = "https://github.com/khlizard/rekordbox-setlist-recorder"
+publish = false
+
+[lib]
+name = "rsr"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rekordbox-setlist-recorder"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# 保存ダイアログ（Rust 側からだけ呼ぶ。画面には権限を渡さない）
+tauri-plugin-dialog = "2"
+# master.db は SQLCipher で暗号化されている。OpenSSL は同梱してビルドする
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
+serde = { version = "1", features = ["derive"] }
+# settings.json のキーの順番を保つ
+serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.22"
+# 時刻帯の変換（Windows には IANA の時刻帯データがない）
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
+# 初回の表示の時刻帯を OS の設定にする（chrono の依存で既に Cargo.lock にある）
+iana-time-zone = "0.1"
+regex = "1"
+# 単一起動の mutex 名（user_data のパスのハッシュ）
+sha2 = "0.10"
+# 鍵の取得元 URL の取得（https のみ。証明書は OS の検証を使う）
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# 一時ファイル名の乱数
+getrandom = "0.3"
+# 撮った PNG をクリップボード用の画像（DIB）に直す
+png = "0.18"
+# インストール、アンインストール、更新（Velopack）。版はリリースで使う vpk と同じにする
+velopack = "=1.2.161"
+
+[target.'cfg(windows)'.dependencies]
+# Tauri（wry）が使っているものと同じ版にそろえる。セトリ画像の撮影で WebView2 を直接呼ぶ
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_System_Memory",
+  "Win32_System_DataExchange",
+  "Win32_System_Ole",
+  "Win32_System_Threading",
+  "Win32_System_Com",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_Storage_FileSystem",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# panic は abort にしない。画面からの呼び出しの中の想定外の失敗を、固定のエラーとして返すため

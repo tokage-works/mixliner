@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="15">
+<meta name="rsr:width" content="1280">
+<meta name="rsr:columns" content="artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="rsr:hidden" content="genre rating length label remixer composer original_artist year play_count my_tag comment">
+<title>Setlist 2026-11-01</title>
+<style>
+/* slop-ok: rekordbox のトラック一覧の配色（黒背景、黄緑の文字）に合わせている */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #000; }
+body { width: 1280px; margin: 0; background: #000; color: #8cd12f;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; }
+.band { padding: 6px 10px; background: #1c1c1c; color: #e8e8e8; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.band b { font-size: 15px; margin-right: 12px; }
+/* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
+.band .sub span:empty { display: none; }
+.band .sub span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th, td { height: 24px; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid #333; text-align: left; font-weight: 400; }
+th:first-child, td:first-child { border-left: 0; }
+th { background: #2e2e2e; color: #c8c8c8; border-left-color: #444; }
+tbody tr:nth-child(odd) td { background: #000; }
+tbody tr:nth-child(even) td { background: #151515; }
+td[data-col="index"] { text-align: right; }
+td.r, th[data-col="bpm"], th[data-col="play_count"] { text-align: right; }
+td.art { padding: 0; line-height: 0; }
+td.art img { width: 24px; height: 24px; object-fit: cover; display: block; margin: 0 auto; }
+img[src=""] { visibility: hidden; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+th[data-col="index"] { width: 44px; }
+th[data-col="artwork"] { width: 48px; }
+th[data-col="title"] { width: 344px; }
+th[data-col="artist"] { width: 240px; }
+th[data-col="album"] { width: 220px; }
+th[data-col="genre"] { width: 120px; }
+th[data-col="bpm"] { width: 56px; }
+th[data-col="key"] { width: 52px; }
+th[data-col="rating"] { width: 90px; }
+th[data-col="length"] { width: 64px; }
+th[data-col="start"] { width: 64px; }
+th[data-col="offset"] { width: 72px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="remixer"] { width: 140px; }
+th[data-col="composer"] { width: 140px; }
+th[data-col="original_artist"] { width: 160px; }
+th[data-col="year"] { width: 72px; }
+th[data-col="play_count"] { width: 64px; }
+th[data-col="my_tag"] { width: 220px; }
+th[data-col="comment"] { width: 240px; }
+</style>
+<style data-rsr-hidden>[data-col="comment"],[data-col="composer"],[data-col="genre"],[data-col="label"],[data-col="length"],[data-col="my_tag"],[data-col="original_artist"],[data-col="play_count"],[data-col="rating"],[data-col="remixer"],[data-col="year"]{display:none!important}</style></head>
+<body>
+<div class="band"><b>Setlist 2026-11-01</b><span class="sub"><span>2026-11-01</span><span></span><span>6 曲</span></span></div>
+<table>
+<thead>
+<tr><th data-col="index">#</th><th data-col="artwork">アート</th><th data-col="title">トラックタイトル</th><th data-col="artist">アーティスト</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="rating">評価</th><th data-col="length">時間</th><th data-col="start">時刻</th><th data-col="offset">経過</th><th data-col="label">レーベル</th><th data-col="remixer">リミキサー</th><th data-col="composer">作曲者</th><th data-col="original_artist">オリジナルアーティスト</th><th data-col="year">リリース年</th><th data-col="play_count">再生回数</th><th data-col="my_tag">マイタグ</th><th data-col="comment">コメント</th></tr>
+</thead>
+<tbody>
+
+<tr><td data-col="index">1</td><td class="art" data-col="artwork"><img src="" alt=""></td><td data-col="title">曲1</td><td data-col="artist">Artist1</td><td data-col="album"></td><td data-col="genre"></td><td class="r" data-col="bpm">125</td><td data-col="key"><span class="kn">1</span>A</td><td data-col="rating"></td><td data-col="length"></td><td data-col="start">12:00</td><td data-col="offset">0:00:00</td><td data-col="label"></td><td data-col="remixer"></td><td data-col="composer"></td><td data-col="original_artist"></td><td data-col="year"></td><td class="r" data-col="play_count"></td><td data-col="my_tag"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">2</td><td class="art" data-col="artwork"><img src="" alt=""></td><td data-col="title">曲2</td><td data-col="artist">Artist2</td><td data-col="album"></td><td data-col="genre"></td><td class="r" data-col="bpm">126</td><td data-col="key"><span class="kn">2</span>B</td><td data-col="rating"></td><td data-col="length">6:40</td><td data-col="start">12:20</td><td data-col="offset">0:20:00</td><td data-col="label"></td><td data-col="remixer"></td><td data-col="composer"></td><td data-col="original_artist"></td><td data-col="year"></td><td class="r" data-col="play_count"></td><td data-col="my_tag"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">3</td><td class="art" data-col="artwork"><img src="" alt=""></td><td data-col="title">曲3</td><td data-col="artist">Artist3</td><td data-col="album"></td><td data-col="genre"></td><td class="r" data-col="bpm">127</td><td data-col="key"><span class="kn">3</span>A</td><td data-col="rating"></td><td data-col="length"></td><td data-col="start">12:40</td><td data-col="offset">0:40:00</td><td data-col="label"></td><td data-col="remixer"></td><td data-col="composer"></td><td data-col="original_artist"></td><td data-col="year"></td><td class="r" data-col="play_count"></td><td data-col="my_tag"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">4</td><td class="art" data-col="artwork"><img src="" alt=""></td><td data-col="title">曲4</td><td data-col="artist">Artist4</td><td data-col="album"></td><td data-col="genre"></td><td class="r" data-col="bpm">128</td><td data-col="key"><span class="kn">4</span>B</td><td data-col="rating"></td><td data-col="length"></td><td data-col="start">12:59</td><td data-col="offset">0:59:59</td><td data-col="label"></td><td data-col="remixer"></td><td data-col="composer"></td><td data-col="original_artist"></td><td data-col="year"></td><td class="r" data-col="play_count"></td><td data-col="my_tag"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">5</td><td class="art" data-col="artwork"><img src="" alt=""></td><td data-col="title">曲5</td><td data-col="artist">Artist5</td><td data-col="album"></td><td data-col="genre"></td><td class="r" data-col="bpm">129</td><td data-col="key"><span class="kn">5</span>A</td><td data-col="rating"></td><td data-col="length">1:01:01</td><td data-col="start">13:01</td><td data-col="offset">1:01:00</td><td data-col="label"></td><td data-col="remixer"></td><td data-col="composer"></td><td data-col="original_artist"></td><td data-col="year"></td><td class="r" data-col="play_count"></td><td data-col="my_tag"></td><td data-col="comment"></td></tr>
+
+<tr><td data-col="index">6</td><td class="art" data-col="artwork"><img src="" alt=""></td><td data-col="title">曲6</td><td data-col="artist">Artist6</td><td data-col="album"></td><td data-col="genre"></td><td class="r" data-col="bpm">130</td><td data-col="key"><span class="kn">6</span>B</td><td data-col="rating"></td><td data-col="length"></td><td data-col="start">14:01</td><td data-col="offset">2:01:40</td><td data-col="label"></td><td data-col="remixer"></td><td data-col="composer"></td><td data-col="original_artist"></td><td data-col="year"></td><td class="r" data-col="play_count"></td><td data-col="my_tag"></td><td data-col="comment"></td></tr>
+
+</tbody>
+</table>
+</body>
+</html>

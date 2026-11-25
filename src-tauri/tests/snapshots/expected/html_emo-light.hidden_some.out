@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="15">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:columns" content="artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="rsr:hidden" content="album genre rating length label remixer composer original_artist year play_count my_tag comment">
+<title>Setlist 2026-11-01</title>
+<style>
+/* slop-ok: 作り手の判断：ユーザーがエモい系（AI slop と言われそうなぐらい）を指定（2026-11-08） */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #fdf0f6; }
+body { width: 1080px; margin: 0; padding: 40px 48px 28px; color: #3a2b4a;
+  background: /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+    radial-gradient(800px 600px at 0% 0%, rgba(255,182,213,.85), transparent 60%),
+    radial-gradient(800px 600px at 100% 15%, rgba(206,190,255,.80), transparent 60%),
+    radial-gradient(800px 700px at 0% 70%, rgba(255,214,186,.75), transparent 60%),
+    radial-gradient(800px 700px at 100% 100%, rgba(181,240,218,.80), transparent 60%),
+    #fdf0f6;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 20px; line-height: 1.3; }
+.cap { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 17px; color: #8a5aa6; letter-spacing: .08em; }
+h1 { margin: 2px 0 6px; font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif; font-size: 52px; line-height: 1.15; font-weight: 700; color: #4a2f63; overflow-wrap: anywhere; }
+.meta { margin: 0; padding-bottom: 12px; font-size: 17px; color: #6e5282; border-bottom: 1px solid rgba(122,95,143,.35); }
+.list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.card { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 8px 20px 8px 12px; border-radius: 18px;
+  background: rgba(255,255,255,.72); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 10px 30px rgba(160,110,190,.18), 0 2px 6px rgba(160,110,190,.10); }
+.no { flex: none; width: 64px; text-align: center; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 40px; line-height: 1;
+  background: linear-gradient(135deg, #f0709f, #8f6be0); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+/* アートワークはカードの背景に敷く。文字が読めるよう、薄くぼかして白い膜を重ねる（膜は文字の多い左右を濃くする） */
+.art { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .45; filter: blur(3px) saturate(1.2); transform: scale(1.08); }
+.art::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(255,250,253,.8) 0%, rgba(255,250,253,.55) 45%, rgba(255,250,253,.55) 70%, rgba(255,250,253,.8) 100%); }
+.title { font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", serif; font-size: 22px; font-weight: 700; color: #3a2b4a; }
+.artist { font-size: 16px; color: #7d4d9c; }
+.sub2 { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(122,95,143,.25); font-size: 14px; color: #5f4a72; }
+.side { font-size: 15px; color: #5f4a72; }
+.start { font-size: 22px; font-weight: 700; color: #b8346f; }
+.off { color: #6e5282; }
+.bpm, .key { padding: 1px 10px; border-radius: 999px; background: linear-gradient(135deg, #ffe0ee, #e6dcff); color: #5a3d78; font-size: 14px; }
+.bpm:empty, .key:empty { display: none; }
+/* キーがないときは中の span が残るので、文字側（キーがあれば必ず入る）が空なら枠ごと隠す */
+.key:has(> .kl:empty) { display: none; }
+footer { margin-top: 20px; font-size: 14px; color: #6e5282; text-align: center; }
+/* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
+img[src=""] { display: none; }
+.art:has(img[src=""]) { display: none; }
+.main { flex: 1; min-width: 0; }
+.title { overflow-wrap: anywhere; }
+.artist:empty { display: none; }
+.side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+.side span:empty { display: none; }
+.side-row { display: flex; align-items: center; gap: 8px; }
+.sub2 { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.sub2 span:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+<style data-rsr-hidden>[data-col="artwork"],[data-col="bpm"],[data-col="key"],[data-col="start"]{display:none!important}</style></head>
+<body>
+<header>
+<div class="cap">Setlist — tonight's journey</div>
+<h1>Setlist 2026-11-01</h1>
+<p class="meta"><span>2026-11-01</span><span></span><span>8 tracks</span></p>
+</header>
+<div class="list">
+
+<div class="card"><div class="no">1</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">Opening Theme</div><div class="artist" data-col="artist">Alice &amp; Bob</div><div class="sub2"><span data-col="album">Débüt &lt;EP&gt;</span><span data-col="genre">House</span><span data-col="label">Lbl &quot;X&quot;</span><span data-col="remixer">R&amp;R</span><span data-col="composer">C&#x27;o</span><span data-col="original_artist">O</span><span data-col="year">2020</span><span data-col="play_count">3</span><span data-col="rating">★★★★★</span><span data-col="length">6:12</span><span data-col="my_tag">Peak / Vocal</span><span data-col="comment">Line1,with comma Line2 &quot;quoted&quot;</span></div></div><div class="side"><span class="start" data-col="start">12:00</span><div class="side-row"><span class="off" data-col="offset">0:00</span><span class="bpm" data-col="bpm">128</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">8A</span></span></div></div></div>
+
+<div class="card"><div class="no">2</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">日本語のタイトル</div><div class="artist" data-col="artist">アーティスト</div><div class="sub2"><span data-col="album"></span><span data-col="genre">ハウス,テクノ</span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating">☆☆☆☆☆</span><span data-col="length"></span><span data-col="my_tag">夜</span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:02</span><div class="side-row"><span class="off" data-col="offset">2:00</span><span class="bpm" data-col="bpm">175</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">Am</span></span></div></div></div>
+
+<div class="card"><div class="no">3</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">(Spotify) sssssssssssssssssssss7</div><div class="artist" data-col="artist"></div><div class="sub2"><span data-col="album"></span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating"></span><span data-col="length"></span><span data-col="my_tag"></span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:03</span><div class="side-row"><span class="off" data-col="offset">3:55</span><span class="bpm" data-col="bpm">127</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">F♯m</span></span></div></div></div>
+
+<div class="card"><div class="no">4</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">No Artist Song</div><div class="artist" data-col="artist"></div><div class="sub2"><span data-col="album"></span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating">★★★☆☆</span><span data-col="length">1:02:05</span><span data-col="my_tag"></span><span data-col="comment">  trailing  </span></div></div><div class="side"><span class="start" data-col="start">12:06</span><div class="side-row"><span class="off" data-col="offset">6:25</span><span class="bpm" data-col="bpm">1</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">B♭</span></span></div></div></div>
+
+<div class="card"><div class="no">5</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">Quote &#x27; and &quot; and &lt;b&gt;tag&lt;/b&gt; {{artist}}</div><div class="artist" data-col="artist">A&quot;B</div><div class="sub2"><span data-col="album">a;b</span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating">★★★★☆</span><span data-col="length">1:00:00</span><span data-col="my_tag">x / y / z</span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:08</span><div class="side-row"><span class="off" data-col="offset">8:25</span><span class="bpm" data-col="bpm">3</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">weird key</span></span></div></div></div>
+
+<div class="card"><div class="no">6</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">(不明な曲)</div><div class="artist" data-col="artist">Someone</div><div class="sub2"><span data-col="album"></span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year">1999</span><span data-col="play_count">0</span><span data-col="rating">★★☆☆☆</span><span data-col="length"></span><span data-col="my_tag"></span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:11</span><div class="side-row"><span class="off" data-col="offset">11:25</span><span class="bpm" data-col="bpm"></span><span class="key" data-col="key"><span class="kn"></span><span class="kl"></span></span></div></div></div>
+
+<div class="card"><div class="no">7</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">Classic F#m</div><div class="artist" data-col="artist">Y</div><div class="sub2"><span data-col="album"></span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating">★☆☆☆☆</span><span data-col="length">1:01</span><span data-col="my_tag"></span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:14</span><div class="side-row"><span class="off" data-col="offset">14:25</span><span class="bpm" data-col="bpm">121</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">F#m</span></span></div></div></div>
+
+<div class="card"><div class="no">8</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">Last</div><div class="artist" data-col="artist">Z</div><div class="sub2"><span data-col="album"></span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating"></span><span data-col="length">0:59</span><span data-col="my_tag"></span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:16</span><div class="side-row"><span class="off" data-col="offset">16:25</span><span class="bpm" data-col="bpm">100</span><span class="key" data-col="key"><span class="kn"></span><span class="kl">12a</span></span></div></div></div>
+
+</div>
+<footer>開始時刻は再生時間設定 15 秒で補正 ・ rekordbox-setlist-recorder 0.1.0-snapshot</footer>
+</body>
+</html>

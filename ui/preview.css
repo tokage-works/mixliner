@@ -1,0 +1,142 @@
+/* セトリ画像のウィンドウ。トークンは styles.css（docs/DESIGN.md）のものだけを使う */
+
+/* ページ全体を縦に流す。枠を入れ子のスクロールに入れると、画面の外を撮れなくなる */
+html,
+body.preview {
+  height: auto;
+}
+
+body.preview {
+  display: block;
+  min-height: 100vh;
+}
+
+.pv-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* 撮影中は、上のバーを枠に重ねない */
+body.capturing .pv-bar {
+  position: static;
+}
+
+.pv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.pv-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.pv-field input,
+.pv-field select {
+  color: var(--fg);
+}
+
+.pv-title input {
+  width: 22em;
+}
+
+.pv-columns,
+.pv-scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pv-columns legend,
+.pv-scale legend {
+  float: left;
+  padding: 0;
+  color: var(--muted);
+}
+
+.pv-column-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.pv-columns label,
+.pv-scale label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pv-info {
+  margin: 0;
+  color: var(--muted);
+}
+
+.pv-stage {
+  padding: 16px;
+}
+
+.pv-canvas {
+  position: relative;
+  width: max-content;
+}
+
+.pv-resize-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 列の境界のつまみ（見出しの高さだけ） */
+.pv-grip {
+  position: absolute;
+  width: 7px;
+  margin-left: -3px;
+  cursor: col-resize;
+  pointer-events: auto;
+}
+
+.pv-grip::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+}
+
+.pv-grip:hover::after,
+.pv-grip.is-active::after {
+  background: var(--accent);
+}
+
+/* ドラッグ中はページ全体を col-resize にし、文字の選択を止める */
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.capturing .pv-resize-layer {
+  display: none;
+}
+
+#frame {
+  display: block;
+  border: 0;
+  /* 枠の外側に線を引く（outline は撮影の範囲に入らない） */
+  outline: 1px solid var(--line);
+  background: var(--surface);
+}

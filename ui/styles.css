@@ -1,0 +1,535 @@
+/* トークンは docs/DESIGN.md の値だけを使う */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f6;
+  --surface: #ffffff;
+  --fg: #1b1c1e;
+  --muted: #565a61;
+  --line: #d5d8dc;
+  --select: #dce6fa;
+  --accent: #2153c4;
+  --warn: #9a5a00;
+  --radius: 4px;
+  --font-ui: "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-num: "Cascadia Mono", Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16171a;
+    --surface: #1e2024;
+    --fg: #e4e6e9;
+    --muted: #a0a4ab;
+    --line: #31343a;
+    --select: #233a63;
+    --accent: #7ea6f5;
+    --warn: #e8a84a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* display を指定した要素でも hidden 属性で隠れるようにする */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 var(--font-ui);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--muted);
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="datetime-local"],
+select {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---- 上のバー ---- */
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.status {
+  margin: 0;
+  color: var(--muted);
+}
+
+.status strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.bar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.notice {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.notice p {
+  margin: 0 0 4px;
+  color: var(--warn);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0 0 8px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.manual-key {
+  display: grid;
+  gap: 4px;
+}
+
+.manual-key-row {
+  display: flex;
+  gap: 8px;
+}
+
+.manual-key-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-num);
+}
+
+textarea {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--fg);
+  font: 13px/1.4 var(--font-num);
+  resize: vertical;
+}
+
+/* ---- 本体 ---- */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: 0;
+}
+
+.sessions {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.range {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.range label {
+  display: grid;
+  grid-template-columns: 3em 1fr;
+  align-items: center;
+  color: var(--muted);
+}
+
+.session-list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.session-list button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.session-list button[aria-current="true"] {
+  background: var(--select);
+}
+
+.session-date {
+  font-weight: 600;
+}
+
+.session-count {
+  color: var(--muted);
+  font-family: var(--font-num);
+}
+
+.session-meta {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.session-empty {
+  padding: 12px;
+  color: var(--muted);
+}
+
+.tracks {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tracks-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 8px;
+}
+
+.tracks-head h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.selection-info {
+  margin: 0;
+  color: var(--muted);
+}
+
+.table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  user-select: none;
+}
+
+th,
+td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+td.title,
+td.artist {
+  max-width: 28em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.num,
+.time {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+th.num,
+td.num {
+  text-align: right;
+}
+
+tbody tr {
+  cursor: default;
+}
+
+tbody tr[aria-selected="true"] {
+  background: var(--select);
+}
+
+#track-body:focus-visible {
+  outline-offset: -2px;
+}
+
+/* キーボードで動かす位置 */
+#track-body:focus-within tr.cursor,
+#track-body:focus tr.cursor {
+  outline: 1px dotted var(--fg);
+  outline-offset: -1px;
+}
+
+/* 0:00 にした曲 */
+tr.base td.offset {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 60 秒未満の間隔（docs/DESIGN.md のシグネチャ） */
+td.short {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* 前の曲から 10 分以上空いた行。セットの切れ目として、ふつうの罫線と同じ色・太さの二重線にする
+   （double の 3px は 1px の線 2 本と 1px の隙間。border-collapse では太い方が勝つので下の罫線に重なる） */
+tbody tr.break td {
+  border-top: 3px double var(--line); /* slop-ok: 表の区切りの二重線。履歴の 10 分以上の空き（セットの切れ目）を示す。ユーザーの指定 */
+}
+
+td.dim {
+  color: var(--muted);
+}
+
+.hint {
+  margin: 0;
+  padding: 6px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---- 右クリックのメニュー ---- */
+.menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 260px;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+.menu-label {
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.menu-sep {
+  margin: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 4px 12px 4px 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  outline: none;
+  background: var(--select);
+}
+
+.menu button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* ---- 結果の表示 ---- */
+.toast {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 20;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+.toast.is-error p {
+  color: var(--warn);
+}
+
+.toast p {
+  margin: 0;
+}
+
+.toast ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  color: var(--warn);
+}
+
+/* ---- 設定 ---- */
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.dialog fieldset {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.choice input[type="number"] {
+  width: 6em;
+}
+
+.field {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+.field input,
+.field select {
+  color: var(--fg);
+}
+
+/* 入力欄の横にボタンを並べる */
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.error {
+  color: var(--warn);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .sessions {
+    max-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

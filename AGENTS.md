@@ -1,0 +1,134 @@
+# AGENTS.md
+
+## 概要
+
+rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
+
+- 履歴の一覧から曲を選び、右クリックで形式を選んで書き出すことを、簡単に軽く行える。
+- セトリ、キューシート、Mixcloud のキュー、YouTube のタイムスタンプなどを、rekordbox 側の手作業なしで作る。
+- OBS の録音ファイルと突き合わせ、録音内の各曲の位置を自動で出す。
+
+姉妹プロジェクト `rekordbox-nowplaying-viewer`（以下 Now Playing。Python）とは別のツール。DB の読み方と鍵の取得は Now Playing で実 DB のコピーを使って確認済みのものを流用し、Rust に移した。
+
+要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`。
+
+## 状態
+
+v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えていない）。
+
+- 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
+  - 起動時に 1 回、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
+  - Velopack でインストールしていない（debug、exe だけを置いた）ときは何もしない。更新の失敗は画面に出さず、ログに種類だけを残す。
+  - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
+
+- 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
+- 記録の持ち方：独自の保存先は持たず、毎回 `master.db` から読む。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
+- 出力形式：YouTube のタイムスタンプ、Mixcloud CUE、CSV、JSON、HTML セトリ（`templates/setlist/*.html`。`userData/templates/` に置いたもので足したり差し替えたりできる）。
+  - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
+  - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきで設定とセトリ画像の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
+  - テンプレートは読むときに改行を LF にそろえる（`templates::normalize_newlines`）。そろえないと、git の設定で CRLF になった環境で出力が変わる。
+  - 設定とセトリ画像の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
+- セトリ画像：右クリックの「セトリ画像…」で別ウィンドウ（`ui/preview.html`）を開く。テンプレートと列を選び、PNG の保存かクリップボードへのコピーをする。
+  - テンプレートは `default`、`rekordbox`、`emo-dark`、`emo-light`。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
+  - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
+  - テンプレート、隠した列、列幅、キー表記は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。
+  - キー表記と BPM の整数化はセトリだけに効かせる。メイン画面、CSV、JSON、CUE は元の値。
+  - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
+  - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
+- 未実装：OBS の録音との突き合わせ、ランダムダンスの集計用形式、Spotify の曲名の補完、自動の再読み込み。
+- 見た目の決定事項は `docs/DESIGN.md`。
+
+### 構成
+
+| 場所 | 内容 |
+|---|---|
+| `src-tauri/src/rb/` | DB を開く（`db.rs` が唯一の場所）、スキーマ、値の整形、パス、鍵の取得 |
+| `src-tauri/src/source.rs` | DB の場所、鍵の解決、読むたびに開いて閉じる。読み取り中に `-wal` ができたら読み直す |
+| `src-tauri/src/history.rs` | セッション（HistoryID ごと）と曲の一覧 |
+| `src-tauri/src/timing.rs` | 時刻の補正、時刻帯、相対時間の書式 |
+| `src-tauri/src/export/` | 出力形式（純粋関数） |
+| `src-tauri/src/artwork.rs` | アートワークを data URI にする |
+| `src-tauri/src/keys.rs` | キーの表記（Alphanumeric ⇔ Classic）。DB の `ScaleName` は 2 つの表記が混ざっている |
+| `src-tauri/src/capture.rs`、`clipboard.rs` | セトリ画像の撮影、文字列と画像のクリップボードへのコピー |
+| `src-tauri/src/app/` | 画面から呼ぶ処理（Tauri に依存しない。ウィンドウや OS の操作は `Host` トレイトで受ける） |
+| `src-tauri/src/main.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、画面からの呼び出しの受け口 |
+| `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 11 個、セトリ画像 6 個） |
+| `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
+| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ画像、`common.js` が両方で使う関数） |
+| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |
+| `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
+
+v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）と設定ファイル（settings.json、key.dpapi）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
+
+### 画面との境界
+
+- 画面は `window.__TAURI__.core.invoke(名前, { args: [...] })` で呼ぶ。引数は位置の配列のまま渡し、`app/mod.rs` の `dispatch` が名前ごとに受け取る。
+- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`main.rs` の `generate_handler!`、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS`、`capabilities/*.json`。
+- 画面には自作の関数だけを許す。Tauri やプラグインの権限（`core:` や `dialog:`）は渡さない。保存ダイアログは Rust 側から開く。
+- 想定内の失敗は `{ok: false, reason: ...}` で返す。想定外の失敗（panic）は固定のエラーに変え、中身を画面へ渡さない。
+- コマンドは UI スレッドの外で動かす（`#[tauri::command(async)]`）。DB の読み取りや保存ダイアログで画面を止めないため。撮影だけは `with_webview` で UI スレッドへ渡す。
+- `app/` は、ロックを持ったまま `Host` の関数や DB の読み取りを呼ばない。
+
+### WebView の設定（`main.rs`）
+
+- InPrivate。保存先は `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2` で、起動時と終了時に消す。
+- 同梱の画面（`http://tauri.localhost`）と `about:blank` 以外へは移動させない。新しいウィンドウとダウンロードは拒否する。
+- 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。F5 と右クリックは画面の側で受ける。
+- CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。
+- セトリの iframe は `sandbox="allow-same-origin"` で、テンプレートのスクリプトは動かない（コンソールに「Blocked script execution in 'about:srcdoc'」と出るのは、Tauri が差し込むスクリプトが止められているためで、正常）。
+
+### 鍵の取得
+
+1. 保存済みの鍵（DPAPI。`userData/key.dpapi`）
+2. `options.json` の `dp` を Blowfish で復号
+3. 設定の鍵の取得元 URL（https のみ。既定は `resources/default-key-sources.json`）
+4. 1〜3 がすべて失敗したときだけ、設定の「データベースの鍵」から手で入力する
+
+- 起動時に別スレッドで解決を始める。
+- 実 DB を開けた鍵だけを保存する。
+- `SQLITE_NOTADB` が 3 回続いたら、2 からやり直す。
+- DPAPI の entropy はこのツール専用で、Now Playing の `key.dpapi` とは共有しない。Python 版が保存した `key.dpapi` はそのまま読める。
+- Blowfish は自前の実装（`rb/key/blowfish.rs`）。鍵の長さの扱いが一般のクレートと合わないため。
+
+### コマンド
+
+手順（必要なもの、ビルド先、開発用の環境変数、架空の DB、アイコン、画面と exe の確かめ方）は `docs/development.md`。README は使う人向けで、開発の手順は書かずに `docs/development.md` へリンクする。ここには AI が守る決まりだけを書く。
+
+- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
+- `tauri dev` は使わない（「同梱の画面以外へ移動させない」制限に止められて何も出ない）。`ui/` を変えたら起動し直す。
+- `npm run build` は `%ProgramData%\rekordbox-setlist-recorder\target` でビルドする（OpenSSL がビルド先のパスを exe に埋め込むため）。できた exe にユーザー名を含むパスがあれば失敗する。
+- ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）を変えない。変わると全体のビルドのやり直しになる。
+- 実行した PC の rekordbox の設定を読む確認（`--test real_env -- --ignored`）は、ふだんは走らせない。
+- 開発用の環境変数 `RSR_DEV_*` を読むのは `runtime.rs` の `dev_env` だけ。release ビルドでは無視する。
+
+## 絶対に守ること
+
+Now Playing と同じ。
+
+- `master.db` は読み取り専用（`file:...?mode=ro`）で開く。書き込み系 SQL や PRAGMA（rekey・journal_mode・checkpoint）は使わない。
+- rekordbox のフォルダにファイルを作らない。`-wal` のない DB を `mode=ro` だけで開くと、`-wal` と `-shm` が作られて残る。
+  - そのため、`-wal` がないとき（rekordbox の終了後）は `mode=ro&immutable=1` で開く。WAL もロックも使わず、本体だけを読む。
+  - 読んでいる間に `-wal` ができたら（rekordbox が起動した）、その結果は捨てて読み直す（`source.rs`）。
+- 鍵をコード・ログ・画面・出力ファイルに出さない。
+- 実 DB での確認はコピーを使う。
+- `Pioneer/rekordbox6/rekordbox3.settings` は読むだけ。読むのは `playedTime` だけ。
+- `master.db` の隣の `share` のアートワークは読むだけ。`artwork.rs` で share の中にあること（実パス）、拡張子（jpg、png）、2 MiB 以下を確かめる。
+- HTTP サーバーを持つ場合は、既定で `127.0.0.1` のみに bind する。
+
+## 時刻の扱い（このツールの中心）
+
+- `djmdSongHistory.created_at` は UTC（`2026-11-01 03:27:19.630 +00:00` 形式、ミリ秒まで）。表示時に変換する。既定の表示は PC の時刻帯（取れなければ Asia/Tokyo）。
+- rekordbox は「再生時間設定」（例：15 秒）だけ再生してから履歴に行を追加する。再生開始時刻は `created_at - playedTime` で求める。**この式は未検証**（`docs/rekordbox-history.md` の「検証が必要な仮説」）。
+- 並べ替えは `created_at` で行う。rowid の順と `created_at` の順が逆転する行がある。
+- 補正に使った `playedTime` の値は、出力した履歴と一緒に保存する。設定は後から変わるため。
+
+## 規約
+
+- コメントは日本語、識別子は英語。
+- 依存を追加する場合は理由をコミットメッセージに書く。
+- 文字コードは常に明示する（日本語版 Windows の既定は cp932）。
+- ルートに置くファイルは、その場所でないと動かないものだけにする。設定ファイル（ツールの設定）は `config/` に置く。
+- `node_modules` や `.venv` を作ったら、中身を入れる前に、同期の対象から外す（Dropbox なら `com.dropbox.ignored` に `1` を設定する）。`src-tauri/target` はクラウド同期フォルダの中に作らない。
+- 画面から呼べる関数を足すときは、「画面との境界」の 4 か所をそろえる。
+- `src-tauri/src` に書き込み系の SQL、`println!`、鍵らしい値、鍵の取得元のホスト名を書かない（`tests/guards.rs` が検査する）。
