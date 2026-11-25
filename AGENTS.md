@@ -35,7 +35,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - キー表記と BPM の整数化はセトリだけに効かせる。メイン画面、CSV、JSON、CUE は元の値。
   - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
-- 未実装：OBS の録音との突き合わせ、ランダムダンスの集計用形式、Spotify の曲名の補完、自動の再読み込み。
+- 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
 - 見た目の決定事項は `docs/DESIGN.md`。
 
 ### 構成
@@ -60,6 +60,8 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
 v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）と設定ファイル（settings.json、key.dpapi）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
+
+- 例外：JSON は 2026-11-26 にキー（`meta.dj_name`、`tracks[].end_utc`）を足した（ランダムダンスの集計に使う。`docs/output-formats.md`）。既存のキーと値は同じ。期待値は行を足して直した。
 
 ### 画面との境界
 

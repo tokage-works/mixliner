@@ -33,6 +33,7 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
 3. 右の表で曲を選び（クリック、Shift、Ctrl、Ctrl+A）、右クリックで形式を選びます。
    - 「コピー」：YouTube タイムスタンプ、Mixcloud CUE、CSV、JSON
    - 「保存…」：上の形式と HTML セトリ
+   - JSON のときは DJ 名の入力欄が出ます。入れた名前が JSON の `meta.dj_name` に入ります（空なら `null`）。各曲の終わり（`end_utc`）は、一覧で次にある曲の開始時刻です
    - 「画像」→「セトリ画像…」：別のウィンドウでテンプレートと列を選び、PNG の保存かコピーをします
 4. 一覧は自動では読み直しません。「再読み込み」か F5 で読み直します。
 
@@ -55,7 +56,7 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 |---|---|
 | 再生時間設定 | 「rekordbox の設定を使う」（`rekordbox3.settings` の `playedTime`）か「手動で指定」（秒） |
 | 表示の時刻帯 | 既定は PC の時刻帯（取れなければ `Asia/Tokyo`） |
-| DJ 名 | Mixcloud CUE の `PERFORMER` と、セトリの見出しに入ります |
+| DJ 名 | Mixcloud CUE の `PERFORMER` と、セトリの見出しに入ります。JSON の入力欄の初期値にもなります |
 | HTML セトリのテンプレート | 同梱の 4 種（`default`、`rekordbox`、`emo-dark`、`emo-light`）か、自分で置いたもの |
 | master.db の場所 | 空なら `%APPDATA%\Pioneer\rekordbox\master.db` |
 | 鍵の取得元 URL | 1 行に 1 つ、https のみ（下の「通信」） |

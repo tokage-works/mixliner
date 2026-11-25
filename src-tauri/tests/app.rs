@@ -1802,6 +1802,70 @@ fn copy_mixcloud_cue_uses_dj_name() {
     assert!(!text.contains('\r'));
 }
 
+/// JSON をコピーして読む
+fn copy_json(env: &Env, ids: &[String], options: Value) -> Value {
+    let result = env
+        .app
+        .copy_export(&json!("json"), &ids_json(ids), &options);
+    assert_eq!(result["ok"], true, "{result}");
+    serde_json::from_str(&env.host.last_copied()).unwrap()
+}
+
+#[test]
+fn copy_json_end_utc_uses_next_track_in_list() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    assert!(tracks.len() >= 3, "架空の DB の曲が足りない");
+    let ids = ids_of(&tracks);
+    // 一覧のすべての曲の開始時刻
+    let all = copy_json(&env, &ids, json!({}));
+    let starts: Vec<Value> = all["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["start_utc"].clone())
+        .collect();
+    assert_eq!(starts.len(), ids.len());
+    let last = ids.len() - 1;
+    assert!(all["tracks"][last]["end_utc"].is_null());
+    // 1、3 曲目を選ぶ。1 曲目の終わりは、選んでいない 2 曲目の開始
+    let data = copy_json(&env, &[ids[0].clone(), ids[2].clone()], json!({}));
+    assert_eq!(data["tracks"][0]["end_utc"], starts[1]);
+    // 選んだ最後の曲でも、一覧に次の曲があればその開始
+    let expected = starts.get(3).cloned().unwrap_or(Value::Null);
+    assert_eq!(data["tracks"][1]["end_utc"], expected);
+    let data = copy_json(&env, &[ids[0].clone()], json!({}));
+    assert_eq!(data["tracks"][0]["end_utc"], starts[1]);
+    // 一覧の最後の曲を選ぶと null
+    let data = copy_json(&env, &[ids[last].clone()], json!({}));
+    assert!(data["tracks"][0]["end_utc"].is_null());
+    assert_eq!(data["tracks"][0]["start_utc"], starts[last]);
+}
+
+#[test]
+fn copy_json_dj_name_from_options() {
+    let env = Env::new();
+    env.app.set_settings(&json!({"djName": "Tokage"}));
+    let ids = ids_of(&first_session_tracks(&env.app));
+    // djName が無ければ設定の DJ 名
+    let data = copy_json(&env, &ids, json!({}));
+    assert_eq!(data["meta"]["dj_name"], "Tokage");
+    // options の djName が入る（前後の空白は除く）。設定は変わらない
+    let data = copy_json(&env, &ids, json!({"djName": "  DJ \"B\"  "}));
+    assert_eq!(data["meta"]["dj_name"], "DJ \"B\"");
+    assert_eq!(env.app.get_settings()["settings"]["djName"], "Tokage");
+    // 空、空白だけなら null
+    let data = copy_json(&env, &ids, json!({"djName": ""}));
+    assert!(data["meta"]["dj_name"].is_null());
+    let data = copy_json(&env, &ids, json!({"djName": " \u{3000} "}));
+    assert!(data["meta"]["dj_name"].is_null());
+    // 200 文字まで
+    let long = "あ".repeat(250);
+    let data = copy_json(&env, &ids, json!({"djName": long}));
+    assert_eq!(data["meta"]["dj_name"], "あ".repeat(200));
+    assert_eq!(env.app.get_settings()["settings"]["djName"], "Tokage");
+}
+
 // ---- テンプレート ----
 
 fn bundled_default() -> String {

@@ -21,6 +21,11 @@ use crate::timing::{is_known_zone, DEFAULT_TIME_ZONE};
 pub const PLAYED_TIME_MAX: i64 = 9999;
 /// DJ 名の最大の文字数（コードポイント数）
 pub const DJ_NAME_MAX: usize = 200;
+
+/// DJ 名を整える（前後の空白を除き、DJ_NAME_MAX 文字まで）。設定と JSON の書き出しで共通。
+pub fn clean_dj_name(text: &str) -> String {
+    py_strip(text).chars().take(DJ_NAME_MAX).collect()
+}
 pub const PREVIEW_LAYOUT_MAX_TEMPLATES: usize = 50;
 pub const PREVIEW_COLUMNS_MAX: usize = 64;
 pub const PREVIEW_WIDTH_MIN: i64 = 16;
@@ -299,7 +304,7 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
         }
     }
     if let Some(dj_name) = raw.get("djName").and_then(Value::as_str) {
-        result.dj_name = py_strip(dj_name).chars().take(DJ_NAME_MAX).collect();
+        result.dj_name = clean_dj_name(dj_name);
     }
     if let Some(name) = raw.get("previewTemplate").and_then(Value::as_str) {
         if is_template_name(name) {

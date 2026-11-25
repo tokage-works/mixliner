@@ -44,6 +44,9 @@ pub struct ExportRequest<'a> {
     pub key_notation: &'a str,
     /// 列幅などの固定。None なら固定しない
     pub layout: Option<&'a Layout>,
+    /// tracks の各曲の、履歴上の次の曲の created_at（tracks と同じ並び。次の曲が無ければ None）。
+    /// JSON の end_utc に使う。None なら tracks の中の次の曲を使う
+    pub next_created_at: Option<&'a [Option<DateTime<Utc>>]>,
 }
 
 impl<'a> ExportRequest<'a> {
@@ -68,6 +71,7 @@ impl<'a> ExportRequest<'a> {
             artwork: None,
             key_notation: "raw",
             layout: None,
+            next_created_at: None,
         }
     }
 }

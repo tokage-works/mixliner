@@ -7,7 +7,8 @@ use crate::export::common::{
     build_entries, make_file_name, py_float_repr, py_format_g, py_round3, Entry, ExportError,
     ExportRequest, ExportResult,
 };
-use crate::timing::{format_local, format_utc};
+use crate::jscompat::py_strip;
+use crate::timing::{format_local, format_utc, start_time};
 
 pub const CSV_COLUMNS: [&str; 16] = [
     "index",
@@ -201,13 +202,31 @@ fn write_json(value: &Json, level: usize, out: &mut String) {
     }
 }
 
-fn json_record(entry: &Entry, request: &ExportRequest) -> Json {
+/// 曲の終わり（end_utc）。履歴上の次の曲の開始時刻で、start_utc と同じく
+/// `created_at - played_time` で求め、同じ書式にする。次の曲が無ければ None。
+///
+/// `next_created_at` が無いとき（書き出す曲しか知らないとき）は、書き出す曲の並びの中の次の曲を使う。
+fn end_utc(entries: &[Entry], position: usize, request: &ExportRequest) -> Option<String> {
+    match request.next_created_at {
+        Some(next) => next
+            .get(position)
+            .copied()
+            .flatten()
+            .map(|created_at| format_utc(start_time(created_at, request.played_time.seconds))),
+        None => entries
+            .get(position + 1)
+            .map(|next| format_utc(next.start_utc)),
+    }
+}
+
+fn json_record(entry: &Entry, request: &ExportRequest, end_utc: Option<String>) -> Json {
     let rec = record(entry, request);
     let t = entry.track;
     Json::Object(vec![
         ("index", Json::Int(rec.index as i64)),
         ("start_local", Json::Str(rec.start_local.clone())),
         ("start_utc", Json::Str(rec.start_utc.clone())),
+        ("end_utc", end_utc.map_or(Json::Null, Json::Str)),
         ("created_at_utc", Json::Str(rec.created_at_utc.clone())),
         ("played_time_sec", Json::Int(rec.played_time_sec)),
         ("offset_sec", Json::Float(rec.offset_sec)),
@@ -241,7 +260,18 @@ fn json_record(entry: &Entry, request: &ExportRequest) -> Json {
 pub fn render_json(request: &ExportRequest) -> Result<ExportResult, ExportError> {
     let entries = build_entries(request)?;
     let base = &request.tracks[request.base_index];
-    let tracks: Vec<Json> = entries.iter().map(|e| json_record(e, request)).collect();
+    let tracks: Vec<Json> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| json_record(e, request, end_utc(&entries, i, request)))
+        .collect();
+    // 前後の空白を除いて空なら null
+    let dj_name = py_strip(request.dj_name);
+    let dj_name = if dj_name.is_empty() {
+        Json::Null
+    } else {
+        Json::Str(dj_name.to_string())
+    };
     let data = Json::Object(vec![
         (
             "meta",
@@ -266,6 +296,7 @@ pub fn render_json(request: &ExportRequest) -> Result<ExportResult, ExportError>
                     "start_formula",
                     Json::Str("created_at - played_time".to_string()),
                 ),
+                ("dj_name", dj_name),
             ]),
         ),
         ("tracks", Json::List(tracks)),

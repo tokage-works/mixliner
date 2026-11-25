@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use crate::artwork::ArtworkLoader;
@@ -35,7 +35,9 @@ use crate::rb::paths::{
     share_dir_of, PlatformEnv,
 };
 use crate::secure_store::{KeyStore, SecureStore};
-use crate::settings::{load_settings_detailed, normalize, save_settings, Settings, SettingsIssue};
+use crate::settings::{
+    clean_dj_name, load_settings_detailed, normalize, save_settings, Settings, SettingsIssue,
+};
 use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
 
@@ -153,6 +155,10 @@ struct Selected {
     tracks: Vec<PlayedTrack>,
     base_index: usize,
     title: Option<String>,
+    /// tracks の各曲の、一覧（選んでいない曲も含む）で次にある曲の created_at。最後の曲は None
+    next_created_at: Vec<Option<DateTime<Utc>>>,
+    /// options の djName（整えた値）。None なら設定の DJ 名を使う
+    dj_name: Option<String>,
 }
 
 pub struct Application {
@@ -628,18 +634,36 @@ impl Application {
         for item in list {
             wanted.push(item.as_str().ok_or("no_selection")?);
         }
-        let mut tracks: Vec<PlayedTrack> = {
+        // ロックの中では値を取り出すだけにする
+        let (mut tracks, mut listed): (Vec<PlayedTrack>, Vec<(DateTime<Utc>, i64)>) = {
             let state = lock(&self.state);
             if wanted.iter().any(|id| !state.tracks.contains_key(*id)) {
                 return Err("stale");
             }
             let unique: HashSet<&str> = wanted.iter().copied().collect();
-            unique
+            let tracks = unique
                 .into_iter()
                 .filter_map(|id| state.tracks.get(id).cloned())
-                .collect()
+                .collect();
+            let listed = state
+                .tracks
+                .values()
+                .map(|track| (track.created_at_utc, track.rowid))
+                .collect();
+            (tracks, listed)
         };
         tracks.sort_by_key(|track| (track.created_at_utc, track.rowid));
+        // 一覧の並び（history.rs と同じ (created_at_utc, rowid)）で、各曲の次の曲を求める
+        listed.sort_unstable();
+        let next_created_at = tracks
+            .iter()
+            .map(|track| {
+                let key = (track.created_at_utc, track.rowid);
+                let after = listed.partition_point(|item| *item <= key);
+                listed.get(after).map(|(created_at, _)| *created_at)
+            })
+            .collect();
+        let mut dj_name: Option<String> = None;
         let mut base_index = 0;
         let mut title: Option<String> = None;
         if let Some(options) = options.as_object() {
@@ -656,11 +680,17 @@ impl Application {
                     title = Some(trimmed.to_string());
                 }
             }
+            if let Some(raw_dj_name) = options.get("djName").and_then(Value::as_str) {
+                // 設定の DJ 名と同じ整え方。空でも残す（JSON では null になる）
+                dj_name = Some(clean_dj_name(raw_dj_name));
+            }
         }
         Ok(Selected {
             tracks,
             base_index,
             title,
+            next_created_at,
+            dj_name,
         })
     }
 
@@ -702,6 +732,10 @@ impl Application {
             selected.base_index,
             selected.title.as_deref(),
         );
+        if let Some(dj_name) = selected.dj_name.as_deref() {
+            request.dj_name = dj_name;
+        }
+        request.next_created_at = Some(&selected.next_created_at);
         let loader = |path: Option<&str>| artwork.as_ref().and_then(|a| a.data_uri(path));
         if artwork.is_some() {
             request.artwork = Some(&loader);

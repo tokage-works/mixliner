@@ -149,6 +149,21 @@
       </form>
     </dialog>
 
+    <dialog id="dj-dialog" class="dialog">
+      <form id="dj-form" method="dialog">
+        <h2>DJ 名</h2>
+        <label class="field">
+          この書き出しの DJ 名
+          <input type="text" id="dj-dialog-name" maxlength="200" spellcheck="false" />
+          <span class="note">JSON の meta.dj_name に入ります。空なら null。</span>
+        </label>
+        <div class="dialog-actions">
+          <button type="button" id="dj-cancel">キャンセル</button>
+          <button type="submit" id="dj-export" class="primary" value="export">書き出す</button>
+        </div>
+      </form>
+    </dialog>
+
     <script src="common.js"></script>
     <script src="app.js"></script>
   </body>

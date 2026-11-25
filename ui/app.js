@@ -580,6 +580,32 @@ for (const item of MENU.flatMap((g) => g.items).filter((i) => i.action !== "prev
   FORMAT_LABELS[item.format] ??= item.label.replace(/…$/, "");
 }
 
+// JSON の書き出しで前に入れた DJ 名（起動中だけ覚える）。null ならまだ入れていない
+let lastDjName = null;
+
+// JSON の書き出しの前に DJ 名を尋ねる。やめたら null を返す。設定は書き換えない
+async function askDjName() {
+  let initial = lastDjName;
+  if (initial === null) {
+    // まだ入れていなければ設定の DJ 名
+    const data = await call("get_settings");
+    initial = (data && data.ok !== false && data.settings && data.settings.djName) || "";
+  }
+  const dialog = $("dj-dialog");
+  const input = $("dj-dialog-name");
+  input.value = initial;
+  dialog.returnValue = "";
+  const closed = new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
+  dialog.showModal();
+  input.focus();
+  input.select();
+  await closed;
+  // Enter と「書き出す」は returnValue が export。Esc と「キャンセル」は空のまま
+  if (dialog.returnValue !== "export") return null;
+  lastDjName = input.value;
+  return input.value;
+}
+
 async function runExport(action, format) {
   if (state.busy) return;
   const ids = selectedIds();
@@ -589,6 +615,17 @@ async function runExport(action, format) {
   }
   const base = state.tracks[baseIndex()];
   const options = { baseId: state.selected.has(base.id) ? base.id : null };
+  if (format === "json" && action !== "preview") {
+    state.busy = true;
+    let djName;
+    try {
+      djName = await askDjName();
+    } finally {
+      state.busy = false;
+    }
+    if (djName === null) return;
+    options.djName = djName;
+  }
   state.busy = true;
   try {
     if (action === "preview") {
@@ -881,6 +918,7 @@ function bindEvents() {
   $("open-settings").addEventListener("click", openSettings);
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());
+  $("dj-cancel").addEventListener("click", () => $("dj-dialog").close());
   $("open-templates").addEventListener("click", openTemplatesFolder);
   window.addEventListener("focus", refreshTemplates);
   $("played-manual").addEventListener("focus", () => {

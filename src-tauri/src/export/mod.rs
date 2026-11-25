@@ -467,6 +467,122 @@ mod tests {
         assert!(res.text.ends_with("  ]\n}\n"));
     }
 
+    #[test]
+    fn json_end_utc_is_next_track_start() {
+        // 開始は 0, 120, 240 秒（created_at はその 15 秒後）
+        let tracks = spaced(3, 120.0);
+        let res = ok("json", &make_request(&tracks), None);
+        let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
+        let t = &data["tracks"];
+        assert_eq!(t[0]["end_utc"], t[1]["start_utc"]);
+        assert_eq!(t[1]["end_utc"], t[2]["start_utc"]);
+        assert_eq!(t[0]["end_utc"], "2026-11-01T03:02:00.000Z");
+        assert!(t[2]["end_utc"].is_null());
+        // 1 曲だけなら null
+        let single = vec![make_track(1, 15.0)];
+        let res = ok("json", &make_request(&single), None);
+        let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
+        assert!(data["tracks"][0]["end_utc"].is_null());
+    }
+
+    #[test]
+    fn json_end_utc_uses_next_created_at() {
+        let tracks = spaced(2, 120.0);
+        // 履歴上の次の曲（書き出す曲には無い）の created_at。開始はその 15 秒前
+        let next = [Some(base() + TimeDelta::milliseconds(75_500)), None];
+        let mut req = make_request(&tracks);
+        req.next_created_at = Some(&next);
+        let res = ok("json", &req, None);
+        let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
+        assert_eq!(data["tracks"][0]["end_utc"], "2026-11-01T03:01:00.500Z");
+        assert!(data["tracks"][1]["end_utc"].is_null());
+        // played_time に合わせて引く
+        let mut req = make_request(&tracks);
+        req.played_time.seconds = 0;
+        req.next_created_at = Some(&next);
+        let res = ok("json", &req, None);
+        let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
+        assert_eq!(data["tracks"][0]["end_utc"], "2026-11-01T03:01:15.500Z");
+    }
+
+    #[test]
+    fn json_dj_name() {
+        let tracks = vec![make_track(1, 15.0)];
+        let dj_name_of = |name: &str| {
+            let mut req = make_request(&tracks);
+            req.dj_name = name;
+            let res = ok("json", &req, None);
+            let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
+            (data["meta"]["dj_name"].clone(), res.text)
+        };
+        assert!(dj_name_of("").0.is_null());
+        assert!(dj_name_of(" \u{3000}\t").0.is_null());
+        let (value, text) = dj_name_of("DJ \"Q\" & <日本>");
+        assert_eq!(value, "DJ \"Q\" & <日本>");
+        assert!(text.contains("    \"dj_name\": \"DJ \\\"Q\\\" & <日本>\"\n  },"));
+    }
+
+    #[test]
+    fn json_key_order_keeps_existing_keys() {
+        let tracks = spaced(2, 120.0);
+        let mut req = make_request(&tracks);
+        req.dj_name = "DJ";
+        let res = ok("json", &req, None);
+        let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
+        // 書いた文字列の中の位置で順番を見る
+        let meta_keys = [
+            "tool",
+            "tool_version",
+            "exported_at_utc",
+            "time_zone",
+            "played_time_sec",
+            "played_time_source",
+            "base_song_history_id",
+            "start_formula",
+            "dj_name",
+        ];
+        let meta_text = &res.text[..res.text.find("\"tracks\"").unwrap()];
+        let positions: Vec<usize> = meta_keys
+            .iter()
+            .map(|key| meta_text.find(&format!("\n    \"{key}\": ")).unwrap())
+            .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(data["meta"].as_object().unwrap().len(), meta_keys.len());
+        let track_keys = [
+            "index",
+            "start_local",
+            "start_utc",
+            "end_utc",
+            "created_at_utc",
+            "played_time_sec",
+            "offset_sec",
+            "title",
+            "artist",
+            "album",
+            "genre",
+            "bpm",
+            "key",
+            "song_history_id",
+            "content_id",
+            "history_id",
+            "spotify_track_id",
+            "encrypted_fields",
+            "track_no",
+            "length_seconds",
+        ];
+        let first = &res.text[res.text.find("\"tracks\"").unwrap()..];
+        let first = &first[..first.find("\n    }").unwrap()];
+        let positions: Vec<usize> = track_keys
+            .iter()
+            .map(|key| first.find(&format!("\n      \"{key}\": ")).unwrap())
+            .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(
+            data["tracks"][0].as_object().unwrap().len(),
+            track_keys.len()
+        );
+    }
+
     fn default_template() -> String {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
