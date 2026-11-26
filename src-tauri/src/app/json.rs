@@ -4,6 +4,7 @@ use chrono::{DateTime, Datelike, Utc};
 use serde_json::{json, Map, Value};
 
 use super::input::session_key;
+use crate::keys::format_key;
 use crate::model::{display_title, PlayedTime, PlayedTrack, Session};
 use crate::timing::{format_clock, start_time, to_local};
 
@@ -95,6 +96,7 @@ pub(super) fn track_json(
     previous: Option<&PlayedTrack>,
     played: PlayedTime,
     zone: &str,
+    key_notation: &str,
 ) -> Value {
     let start = start_time(track.created_at_utc, played.seconds);
     let local = to_local(start, zone);
@@ -115,7 +117,8 @@ pub(super) fn track_json(
         "album": track.album,
         "genre": track.genre,
         "bpm": track.bpm,
-        "key": track.key,
+        // 設定の表記にそろえる。読めないキーは元の値のまま。キーが無ければ null
+        "key": track.key.as_deref().map(|key| format_key(Some(key), key_notation)),
         "spotify": track.spotify_track_id.is_some(),
         "unknown": track.title.is_none() && track.spotify_track_id.is_none(),
     })

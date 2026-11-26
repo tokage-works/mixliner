@@ -15,7 +15,6 @@
     "allow-get-settings",
     "allow-set-settings",
     "allow-open-preview",
-    "allow-open-templates-folder",
     "allow-apply-update"
   ]
 }

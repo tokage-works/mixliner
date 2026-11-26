@@ -1,4 +1,4 @@
-/* セトリ画像のウィンドウ。トークンは styles.css（docs/DESIGN.md）のものだけを使う */
+/* セトリ編集・画像化のウィンドウ。トークンは styles.css（docs/DESIGN.md）のものだけを使う */
 
 /* ページ全体を縦に流す。枠を入れ子のスクロールに入れると、画面の外を撮れなくなる */
 html,
@@ -50,6 +50,162 @@ body.capturing .pv-bar {
   width: 22em;
 }
 
+.pv-dj input {
+  width: 12em;
+}
+
+/* 編集と画像のタブ。選んでいる方を塗る */
+.pv-tabs {
+  display: flex;
+}
+
+.pv-tabs button {
+  border-radius: 0;
+}
+
+.pv-tabs button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.pv-tabs button:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.pv-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--select);
+  font-weight: 600;
+}
+
+/* テキストの形式の書き出しメニュー（ボタンの下に出す） */
+.pv-export {
+  position: relative;
+}
+
+.pv-export-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+}
+
+/* ---- 編集表 ---- */
+.pv-editor {
+  padding: 8px 16px 16px;
+}
+
+.pv-editor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.pv-editor-head .note {
+  margin: 0;
+}
+
+.pv-editor-head button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pv-editor-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.pv-edit-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pv-edit-table th {
+  position: sticky;
+  top: 0;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pv-edit-table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.pv-edit-table td.num,
+.pv-edit-table th.num {
+  text-align: right;
+}
+
+.pv-edit-table td.time {
+  font-family: var(--font-num);
+}
+
+/* 入力欄は枠を見せず、行に溶け込ませる。触ったときだけ枠を出す */
+.pv-edit-table input {
+  width: 100%;
+  min-width: 4em;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.pv-edit-table input:hover {
+  border-color: var(--line);
+}
+
+.pv-edit-table input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.pv-edit-table .field-title input {
+  min-width: 16em;
+}
+
+.pv-edit-table .field-artist input,
+.pv-edit-table .field-album input {
+  min-width: 10em;
+}
+
+.pv-edit-table .field-bpm input,
+.pv-edit-table .time input {
+  width: 6em;
+  min-width: 0;
+  font-family: var(--font-num);
+}
+
+.pv-edit-table .field-key input {
+  width: 5em;
+  min-width: 0;
+}
+
+/* 直した欄と、ずれた時刻は強調の色で示す */
+.pv-edit-table input.is-edited,
+.pv-edit-table td.is-shifted,
+.pv-edit-table td.is-shifted input {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pv-edit-table tr.base td:nth-child(2) {
+  color: var(--accent);
+}
+
+/* 0:00 の曲より前の曲は書き出しに入らない */
+.pv-edit-table tr.before-base td {
+  opacity: 0.5;
+}
+
 .pv-columns,
 .pv-scale {
   display: flex;
@@ -87,6 +243,14 @@ body.capturing .pv-bar {
 
 .pv-stage {
   padding: 16px;
+}
+
+/* 編集のタブの間も、枠は画面の外で描き続ける（大きさを測れるようにするため display:none にしない） */
+.pv-stage.is-offstage {
+  position: absolute;
+  top: 0;
+  left: -100000px;
+  visibility: hidden;
 }
 
 .pv-canvas {

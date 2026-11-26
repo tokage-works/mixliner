@@ -6,6 +6,7 @@
 //!
 //! ロック：状態の Mutex を持ったまま、`Host` の関数と DB の読み取りは呼ばない。
 
+mod edits;
 mod input;
 mod json;
 mod preview;
@@ -42,7 +43,7 @@ use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
 
 use input::has_extension;
-pub use input::{parse_local_input, parse_session_key, session_key};
+pub use input::{parse_elapsed, parse_local_input, parse_month, parse_session_key, session_key};
 pub use json::sanitize;
 use json::{json_strings, played_time_json, rejected_json, session_json, track_json};
 use preview::PreviewState;
@@ -70,14 +71,16 @@ pub const MAIN_COMMANDS: &[&str] = &[
     "get_settings",
     "set_settings",
     "open_preview",
-    "open_templates_folder",
     "apply_update",
 ];
 
-/// セトリ画像の画面から呼べる関数
+/// セトリ編集・画像化の画面から呼べる関数
 pub const PREVIEW_COMMANDS: &[&str] = &[
     "get_preview",
     "update_preview_layout",
+    "edit_preview",
+    "copy_preview_export",
+    "save_preview_export",
     "save_preview_image",
     "copy_preview_image",
     "save_preview_html",
@@ -361,6 +364,9 @@ impl Application {
             "save_preview_image" => self.save_preview_image(arg(0)),
             "copy_preview_image" => self.copy_preview_image(arg(0)),
             "save_preview_html" => self.save_preview_html(arg(0)),
+            "edit_preview" => self.edit_preview(arg(0)),
+            "copy_preview_export" => self.copy_preview_export(arg(0)),
+            "save_preview_export" => self.save_preview_export(arg(0)),
             _ => return None,
         };
         Some(value)
@@ -483,6 +489,16 @@ impl Application {
                 }
                 source.read(|db| list_tracks_in_range(db, start, end))
             }
+            Some("month") => {
+                // 開始時刻（記録時刻 − 再生時間設定）がその月に入る曲。セッションの日付と同じ基準
+                let Some((start, end)) =
+                    parse_month(query.get("month").unwrap_or(&Value::Null), zone)
+                else {
+                    return fail("bad_range");
+                };
+                let shift = chrono::TimeDelta::seconds(self.played_time(&settings).seconds);
+                source.read(|db| list_tracks_in_range(db, start + shift, end + shift))
+            }
             _ => return fail("bad_request"),
         };
         let tracks = match tracks {
@@ -497,7 +513,13 @@ impl Application {
         let mut rows = Vec::with_capacity(tracks.len());
         let mut previous: Option<&PlayedTrack> = None;
         for track in &tracks {
-            rows.push(track_json(track, previous, played, zone));
+            rows.push(track_json(
+                track,
+                previous,
+                played,
+                zone,
+                &settings.key_notation,
+            ));
             previous = Some(track);
         }
         json!({"ok": true, "tracks": rows, "playedTime": played_time_json(played)})

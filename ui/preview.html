@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>セトリ画像</title>
+    <title>セトリ編集・画像化</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="preview.css" />
   </head>
@@ -21,6 +21,10 @@
           タイトル
           <input type="text" id="title" maxlength="200" spellcheck="false" />
         </label>
+        <label class="pv-field pv-dj">
+          DJ 名
+          <input type="text" id="dj-name" maxlength="200" spellcheck="false" />
+        </label>
         <fieldset id="columns" class="pv-columns" hidden>
           <legend>表示する列</legend>
           <span id="column-list" class="pv-column-list"></span>
@@ -28,11 +32,10 @@
       </div>
       <p id="template-rejected" class="note" hidden></p>
       <div class="pv-row">
-        <fieldset class="pv-scale">
-          <legend>キー表記</legend>
-          <label><input type="radio" name="key-notation" value="alphanumeric" checked /> Alphanumeric</label>
-          <label><input type="radio" name="key-notation" value="classic" /> Classic</label>
-        </fieldset>
+        <div class="pv-tabs" role="tablist" aria-label="表示">
+          <button type="button" id="tab-edit" role="tab" aria-selected="false" aria-controls="editor">編集</button>
+          <button type="button" id="tab-image" role="tab" aria-selected="true" aria-controls="stage">画像</button>
+        </div>
         <fieldset class="pv-scale">
           <legend>倍率</legend>
           <label><input type="radio" name="scale" value="1" checked /> 1x</label>
@@ -44,11 +47,45 @@
         <button type="button" id="save-image" class="primary">画像を保存…</button>
         <button type="button" id="copy-image">画像をコピー</button>
         <button type="button" id="save-html">HTML を保存…</button>
+        <div class="pv-export">
+          <button type="button" id="export-button" aria-haspopup="true" aria-expanded="false">書き出し ▾</button>
+          <div id="export-menu" class="menu pv-export-menu" role="menu" hidden></div>
+        </div>
         <p id="info" class="pv-info"></p>
       </div>
     </header>
 
-    <main class="pv-stage">
+    <section id="editor" class="pv-editor" role="tabpanel" aria-labelledby="tab-edit" hidden>
+      <div class="pv-editor-head">
+        <p class="note">
+          文字と経過を直せます（Enter か、欄から離れたときに反映）。経過を変えると、後ろの曲もすべて同じだけずれます。
+          編集は rekordbox には書き戻さず、このウィンドウを開き直すと消えます。
+        </p>
+        <button type="button" id="reset-edits" disabled>編集をすべて戻す</button>
+      </div>
+      <div class="pv-editor-wrap">
+        <table class="pv-edit-table">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="time" title="0:00 の曲からの経過（M:SS か H:MM:SS）">経過</th>
+              <th class="time">開始</th>
+              <th>曲名</th>
+              <th>アーティスト</th>
+              <th>アルバム</th>
+              <th>ジャンル</th>
+              <th>レーベル</th>
+              <th>コメント</th>
+              <th class="num">BPM</th>
+              <th>キー</th>
+            </tr>
+          </thead>
+          <tbody id="edit-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <main id="stage" class="pv-stage" role="tabpanel" aria-labelledby="tab-image">
       <div class="pv-canvas">
         <!-- テンプレートのスクリプトは動かさない。この枠の範囲がそのまま画像になる -->
         <iframe id="frame" sandbox="allow-same-origin" title="セトリ"></iframe>

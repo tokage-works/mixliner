@@ -23,11 +23,26 @@
 
     <main class="layout">
       <aside class="sessions" aria-label="履歴">
-        <form id="range-form" class="range">
-          <label>開始 <input type="datetime-local" id="range-from" required /></label>
-          <label>終了 <input type="datetime-local" id="range-to" required /></label>
-          <button type="submit">範囲で表示</button>
-        </form>
+        <div class="month-bar">
+          <button type="button" id="month-prev" class="month-step" aria-label="前の月">◀</button>
+          <button
+            type="button"
+            id="month-label"
+            class="month-label"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="クリックで月を選ぶ"
+          ></button>
+          <button type="button" id="month-next" class="month-step" aria-label="次の月">▶</button>
+        </div>
+        <div id="month-picker" class="month-picker" hidden>
+          <div class="month-picker-head">
+            <button type="button" id="year-prev" class="month-step" aria-label="前の年">◀</button>
+            <span id="year-label" class="year-label"></span>
+            <button type="button" id="year-next" class="month-step" aria-label="次の年">▶</button>
+          </div>
+          <div id="month-grid" class="month-grid"></div>
+        </div>
         <ul id="session-list" class="session-list"></ul>
       </aside>
 
@@ -98,17 +113,18 @@
           DJ 名（Mixcloud CUE の PERFORMER、セトリの見出し）
           <input type="text" id="dj-name" maxlength="200" spellcheck="false" />
         </label>
-        <div class="field">
-          <label for="template">HTML セトリのテンプレート</label>
-          <span class="field-row">
-            <select id="template"></select>
-            <button type="button" id="open-templates">フォルダを開く</button>
-          </span>
-          <span class="note">
-            このフォルダに置いた .html のうち、テンプレートの形式に合うものがすべて一覧に出ます。
-          </span>
-          <span id="template-rejected" class="note" hidden></span>
-        </div>
+        <fieldset>
+          <legend>キーの表記（一覧とセトリ）</legend>
+          <label class="choice">
+            <input type="radio" name="key-notation" value="alphanumeric" />
+            数字（8A、12B）
+          </label>
+          <label class="choice">
+            <input type="radio" name="key-notation" value="classic" />
+            アルファベット（Am、F#）
+          </label>
+          <p class="note">CSV と JSON には rekordbox の値をそのまま書きます。</p>
+        </fieldset>
         <label class="field">
           master.db の場所（空なら自動）
           <input type="text" id="db-path" spellcheck="false" />

@@ -23,6 +23,9 @@ fn main() {
             "save_preview_image",
             "copy_preview_image",
             "save_preview_html",
+            "edit_preview",
+            "copy_preview_export",
+            "save_preview_export",
         ]));
     tauri_build::try_build(attributes).expect("tauri-build に失敗しました");
 }

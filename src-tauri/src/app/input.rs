@@ -154,7 +154,8 @@ fn parse_iso(text: &str) -> Option<(NaiveDateTime, Option<i64>)> {
     Some((naive, offset))
 }
 
-/// 画面の datetime-local（YYYY-MM-DDTHH:MM）を UTC にする。
+/// 日時の文字列（YYYY-MM-DDTHH:MM など）を、表示の時刻帯の時刻として UTC にする。
+/// `list_tracks` の `kind:"range"` と、年月（parse_month）の境目に使う。
 pub fn parse_local_input(text: &Value, zone_name: &str) -> Option<DateTime<Utc>> {
     let (naive, offset) = parse_iso(text.as_str()?)?;
     if let Some(seconds) = offset {
@@ -180,6 +181,56 @@ pub fn parse_local_input(text: &Value, zone_name: &str) -> Option<DateTime<Utc>>
             Some(DateTime::from_naive_utc_and_offset(utc, Utc))
         }
     }
+}
+
+/// 画面の年月（YYYY-MM）を、表示の時刻帯でその月の初めと翌月の初めの UTC にする。
+pub fn parse_month(text: &Value, zone_name: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let text = text.as_str()?;
+    let bytes = text.as_bytes();
+    if text.len() != 7 || !text.is_ascii() || bytes[4] != b'-' {
+        return None;
+    }
+    let year = i32::try_from(digits(&text[0..4])?).ok()?;
+    let month = digits(&text[5..7])?;
+    let first = NaiveDate::from_ymd_opt(year, month, 1)?;
+    let next = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)?
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)?
+    };
+    let to_utc = |date: NaiveDate| {
+        parse_local_input(
+            &Value::String(date.format("%Y-%m-%dT00:00").to_string()),
+            zone_name,
+        )
+    };
+    Some((to_utc(first)?, to_utc(next)?))
+}
+
+/// 曲の経過（M:SS、MM:SS、H:MM:SS）を秒にする。前後の空白は許す。分と秒は 0〜59（先頭の分は 0 以上）。
+pub fn parse_elapsed(text: &str) -> Option<i64> {
+    let parts: Vec<&str> = text.trim().split(':').collect();
+    let number = |part: &str| -> Option<i64> {
+        if part.is_empty() || part.len() > 6 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        part.parse().ok()
+    };
+    let (hours, minutes, seconds) = match parts.as_slice() {
+        [m, s] => (0, number(m)?, number(s)?),
+        [h, m, s] if m.len() == 2 => {
+            let minutes = number(m)?;
+            if minutes > 59 {
+                return None;
+            }
+            (number(h)?, minutes, number(s)?)
+        }
+        _ => return None,
+    };
+    if seconds > 59 || parts.last().is_some_and(|s| s.len() != 2) {
+        return None;
+    }
+    Some(hours * 3600 + minutes * 60 + seconds)
 }
 
 /// `os.path.splitext(path)[1]` が空でないか

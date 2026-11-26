@@ -1,44 +1,101 @@
-//! セトリ画像のウィンドウから呼ばれる処理（プレビューの描画、列の幅とキー表記、画像と HTML の保存）。
+//! セトリ編集・画像化のウィンドウから呼ばれる処理（プレビューの描画、列の幅、編集、画像と HTML と
+//! テキストの形式の書き出し）。
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
+use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use super::input::{int_or_none, number_of};
+use super::edits::{field_text, PreviewEdits, EDIT_FIELDS};
+use super::input::{int_or_none, number_of, parse_elapsed};
 use super::json::{json_strings, rejected_json, sanitize, widths_json};
 use super::templates::{sorted_names, template_fallback_warning};
-use super::{base_request, fail, persist_settings, write_output, Application, State, WindowKind};
+use super::{
+    base_request, fail, persist_settings, write_output, Application, Settings, State, WindowKind,
+};
 use crate::artwork::ArtworkLoader;
 use crate::capture::Clip;
 use crate::export::common::{make_file_name, ExportError, ExportResult, Layout};
-use crate::export::{parse_template_meta, render, TemplateMeta};
+use crate::export::{format_spec, parse_template_meta, render, TemplateMeta};
 use crate::jscompat::py_strip;
 use crate::logs;
-use crate::model::PlayedTrack;
+use crate::model::{PlayedTime, PlayedTrack};
 use crate::rb::paths::nt_dirname;
 use crate::settings::{
-    normalize, normalize_preview_layout, PreviewLayout, KEY_NOTATIONS, PREVIEW_LAYOUT_MAX_TEMPLATES,
+    clean_dj_name, normalize, normalize_preview_layout, PreviewLayout, PREVIEW_LAYOUT_MAX_TEMPLATES,
 };
 use crate::sync::lock;
-use crate::timing::{start_time, to_local};
+use crate::timing::{format_clock, format_offset, start_time, to_local};
 
 /// プレビューのタイトルの上限（文字数）
 const PREVIEW_TITLE_MAX: usize = 200;
 /// 撮影する範囲の上限（px、倍率をかけた後）。大きすぎると WebView2 が撮れない
 const MAX_CAPTURE_WIDTH: f64 = 8000.0;
 const MAX_CAPTURE_HEIGHT: f64 = 32000.0;
+/// このウィンドウから書き出せるテキストの形式（HTML は save_preview_html で書き出す）
+const TEXT_FORMATS: [&str; 4] = ["youtube", "mixcloud_cue", "csv", "json"];
 
-/// セトリ画像のウィンドウに出している内容。開いた時点の曲を持ち、一覧を読み直しても変えない。
+/// セトリ編集・画像化のウィンドウに出している内容。開いた時点の曲を持ち、一覧を読み直しても変えない。
 #[derive(Clone)]
 pub(super) struct PreviewState {
+    /// DB から読んだままの曲（編集は edits に持つ）
     tracks: Arc<Vec<PlayedTrack>>,
+    /// 各曲の、一覧（選んでいない曲も含む）で次にある曲の時刻
+    next_created_at: Arc<Vec<Option<DateTime<Utc>>>>,
     base_index: usize,
     title: Option<String>,
+    /// None なら設定の DJ 名
+    dj_name: Option<String>,
+    edits: PreviewEdits,
     artwork: Arc<ArtworkLoader>,
+}
+
+impl PreviewState {
+    /// 編集を当てた曲と、次の曲の時刻
+    fn edited(&self) -> (Vec<PlayedTrack>, Vec<Option<DateTime<Utc>>>) {
+        self.edits.apply(&self.tracks, &self.next_created_at)
+    }
+
+    fn dj_name<'a>(&'a self, settings: &'a Settings) -> &'a str {
+        self.dj_name.as_deref().unwrap_or(&settings.dj_name)
+    }
+
+    /// 編集表の行
+    fn rows(&self, played: PlayedTime, zone: &str) -> Vec<Value> {
+        let (edited, _) = self.edited();
+        let base = start_time(edited[self.base_index].created_at_utc, played.seconds);
+        let hours = edited.iter().any(|track| {
+            let start = start_time(track.created_at_utc, played.seconds);
+            (start - base).num_seconds() >= 3600
+        });
+        edited
+            .iter()
+            .enumerate()
+            .map(|(index, track)| {
+                let start = start_time(track.created_at_utc, played.seconds);
+                let offset = (start - base).num_microseconds().unwrap_or(0) as f64 / 1e6;
+                let mut values = Map::new();
+                for field in EDIT_FIELDS {
+                    values.insert(field.to_string(), Value::String(field_text(track, field)));
+                }
+                json!({
+                    "index": index,
+                    "offset": format_offset(offset, hours),
+                    "clock": format_clock(start, zone),
+                    "isBase": index == self.base_index,
+                    "beforeBase": index < self.base_index,
+                    "offsetEditable": index > self.base_index,
+                    "shifted": self.edits.is_shifted(index),
+                    "values": Value::Object(values),
+                    "edited": self.edits.edited_fields(index),
+                })
+            })
+            .collect()
+    }
 }
 
 /// プレビューの描画結果
@@ -151,8 +208,11 @@ impl Application {
             state.preview_serial += 1;
             state.preview = Some(PreviewState {
                 tracks: Arc::new(selected.tracks),
+                next_created_at: Arc::new(selected.next_created_at),
                 base_index: selected.base_index,
                 title: selected.title,
+                dj_name: selected.dj_name,
+                edits: PreviewEdits::default(),
                 artwork: Arc::new(self.artwork_loader()),
             });
             state.preview_serial
@@ -176,8 +236,9 @@ impl Application {
         let settings = self.settings();
         let played = self.played_time(&settings);
         let state = &rendered.state;
+        let (edited, _) = state.edited();
         let first = to_local(
-            start_time(state.tracks[0].created_at_utc, played.seconds),
+            start_time(edited[0].created_at_utc, played.seconds),
             &settings.display_time_zone,
         );
         let columns: Vec<Value> = rendered
@@ -204,7 +265,13 @@ impl Application {
             "title": state.title.clone().unwrap_or_default(),
             "defaultTitle": format!("Setlist {}", first.format("%Y-%m-%d")),
             "count": state.tracks.len(),
-            "keyNotation": rendered.layout.key_notation,
+            "djName": state.dj_name(&settings),
+            "tracks": state.rows(played, &settings.display_time_zone),
+            "edited": !state.edits.is_empty(),
+            "formats": TEXT_FORMATS
+                .iter()
+                .filter_map(|id| format_spec(id).map(|spec| json!({"id": id, "label": spec.label})))
+                .collect::<Vec<Value>>(),
             "columnWidths": widths_json(&rendered.layout.widths),
             // 見出しのセルに data-col がある表のテンプレートだけ、列幅を変えられる
             "resizable": resizable_regex().is_match(&rendered.template_text),
@@ -214,7 +281,7 @@ impl Application {
         })
     }
 
-    /// 列幅とキー表記を覚える（HTML は作り直さない）。reset で列幅を既定に戻す。
+    /// 列幅を覚える（HTML は作り直さない）。reset で列幅を既定に戻す。
     pub fn update_preview_layout(&self, options: &Value) -> Value {
         let Some(options) = options.as_object() else {
             return fail("bad_request");
@@ -244,11 +311,6 @@ impl Application {
             }
             let cleaned = normalize_preview_layout(Some(&json!({"widths": Value::Object(merged)})));
             layout.widths = cleaned.widths;
-        }
-        if let Some(notation) = options.get("keyNotation").and_then(Value::as_str) {
-            if KEY_NOTATIONS.contains(&notation) {
-                layout.key_notation = notation.to_string();
-            }
         }
         let widths = widths_json(&layout.widths);
         let saved = state.store_layout(
@@ -326,9 +388,126 @@ impl Application {
         json!({"ok": true, "path": path, "warnings": json_strings(&warnings)})
     }
 
-    /// プレビューの選択（テンプレート、タイトル、隠す列）を反映して HTML を作る。
+    /// 曲の文字か経過を編集する。`{index, field, value}`、`{index, offset}`、`{reset: true}`。
+    /// 返り値は編集表の行（HTML は get_preview で作り直す）。
+    pub fn edit_preview(&self, options: &Value) -> Value {
+        sanitize(self.edit_preview_impl(options))
+    }
+
+    fn edit_preview_impl(&self, options: &Value) -> Value {
+        let Some(options) = options.as_object() else {
+            return fail("bad_request");
+        };
+        let settings = self.settings();
+        let played = self.played_time(&settings);
+        let state = {
+            let mut guard = lock(&self.state);
+            let Some(preview) = guard.preview.as_mut() else {
+                return fail("no_preview");
+            };
+            let result = if options.get("reset") == Some(&Value::Bool(true)) {
+                preview.edits = PreviewEdits::default();
+                Ok(())
+            } else {
+                let index = options
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .and_then(|index| usize::try_from(index).ok());
+                let original = Arc::clone(&preview.tracks);
+                match (index, options.get("field"), options.get("offset")) {
+                    (Some(index), Some(field), None) => {
+                        match (field.as_str(), options.get("value").and_then(Value::as_str)) {
+                            (Some(field), Some(value)) => {
+                                preview.edits.set_text(&original, index, field, value)
+                            }
+                            _ => Err("bad_request"),
+                        }
+                    }
+                    (Some(index), None, Some(offset)) => {
+                        match offset.as_str().and_then(parse_elapsed) {
+                            Some(seconds) => {
+                                let base = preview.base_index;
+                                preview.edits.set_offset(&original, base, index, seconds)
+                            }
+                            None => Err("bad_offset"),
+                        }
+                    }
+                    _ => Err("bad_request"),
+                }
+            };
+            if let Err(reason) = result {
+                return fail(reason);
+            }
+            preview.clone()
+        };
+        json!({
+            "ok": true,
+            "tracks": state.rows(played, &settings.display_time_zone),
+            "edited": !state.edits.is_empty(),
+        })
+    }
+
+    /// 編集を当てた曲を、テキストの形式（TEXT_FORMATS）で書き出す。
+    fn build_preview_export(&self, format_id: &Value) -> Result<ExportResult, &'static str> {
+        let format_id = format_id
+            .as_str()
+            .filter(|id| TEXT_FORMATS.contains(id))
+            .ok_or("bad_format")?;
+        let state = lock(&self.state).preview.clone().ok_or("no_preview")?;
+        let settings = self.settings();
+        let played = self.played_time(&settings);
+        let (edited, next_created_at) = state.edited();
+        let mut request = base_request(
+            &settings,
+            played,
+            &edited,
+            state.base_index,
+            state.title.as_deref(),
+        );
+        request.dj_name = state.dj_name(&settings);
+        request.next_created_at = Some(&next_created_at);
+        render(format_id, &request, None).map_err(|_| {
+            logs::failure(&format!("preview.export.{format_id}"), Some("ValueError"));
+            "export_failed"
+        })
+    }
+
+    pub fn copy_preview_export(&self, format_id: &Value) -> Value {
+        let result = match self.build_preview_export(format_id) {
+            Ok(result) => result,
+            Err(reason) => return fail(reason),
+        };
+        if self.host.copy_text(&result.text).is_err() {
+            logs::failure("preview.copy", Some("OSError"));
+            return fail("clipboard");
+        }
+        json!({"ok": true, "warnings": json_strings(&result.warnings)})
+    }
+
+    pub fn save_preview_export(&self, format_id: &Value) -> Value {
+        let result = match self.build_preview_export(format_id) {
+            Ok(result) => result,
+            Err(reason) => return fail(reason),
+        };
+        // build_preview_export が形式を確かめている
+        let Some(spec) = format_id.as_str().and_then(format_spec) else {
+            return fail("bad_format");
+        };
+        let Some(path) = self.ask_save_path(WindowKind::Preview, &result.file_name, spec.extension)
+        else {
+            return fail("cancelled");
+        };
+        if write_output(&path, result.encode()).is_err() {
+            logs::failure("preview.save", Some("OSError"));
+            return fail("write_failed");
+        }
+        lock(&self.state).last_save_dir = nt_dirname(&path);
+        sanitize(json!({"ok": true, "path": path, "warnings": json_strings(&result.warnings)}))
+    }
+
+    /// プレビューの選択（テンプレート、タイトル、DJ 名、隠す列）と編集を反映して HTML を作る。
     ///
-    /// テンプレートと隠す列とキー表記は、テンプレートごとに設定へ保存する。
+    /// テンプレートと隠す列は、テンプレートごとに設定へ保存する。キー表記は設定の値を使う。
     fn render_preview(
         &self,
         options: &Value,
@@ -367,6 +546,11 @@ impl Application {
                     .collect();
                 if let Some(preview) = guard.preview.as_mut() {
                     preview.title = if title.is_empty() { None } else { Some(title) };
+                }
+            }
+            if let Some(raw_dj_name) = options.get("djName").and_then(Value::as_str) {
+                if let Some(preview) = guard.preview.as_mut() {
+                    preview.dj_name = Some(clean_dj_name(raw_dj_name));
                 }
             }
             let state = guard.preview.clone().ok_or("no_preview")?;
@@ -408,18 +592,21 @@ impl Application {
         };
         let settings = self.settings();
         let played = self.played_time(&settings);
+        let (edited, next_created_at) = state.edited();
         let mut request = base_request(
             &settings,
             played,
-            &state.tracks,
+            &edited,
             state.base_index,
             state.title.as_deref(),
         );
+        request.dj_name = state.dj_name(&settings);
+        request.next_created_at = Some(&next_created_at);
         request.hidden_columns = Some(&hidden);
         let artwork = Arc::clone(&state.artwork);
         let loader = move |path: Option<&str>| artwork.data_uri(path);
         request.artwork = Some(&loader);
-        request.key_notation = &chosen_layout.key_notation;
+        request.key_notation = &settings.key_notation;
         request.layout = layout;
         let result = match render("html", &request, Some(&template_text)) {
             Ok(result) => result,
@@ -491,10 +678,11 @@ impl Application {
         };
         let settings = self.settings();
         let played = self.played_time(&settings);
+        let (edited, _) = state.edited();
         let request = base_request(
             &settings,
             played,
-            &state.tracks,
+            &edited,
             state.base_index,
             state.title.as_deref(),
         );

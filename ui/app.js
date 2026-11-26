@@ -11,14 +11,14 @@ const REASONS = {
   schema_error: "DB の形式が想定と違うため読めません。",
   busy: "DB が使用中です。少し待ってから再読み込みしてください。",
   io_error: "DB を読めませんでした。",
-  bad_range: "範囲の指定が正しくありません（開始が終了より前になるようにしてください）。",
+  bad_range: "年月の指定が正しくありません。",
   stale: "一覧が古くなっています。再読み込みしてください。",
   template_missing: "HTML セトリのテンプレートが見つかりません。",
   export_failed: "書き出しに失敗しました。",
   no_selection: "曲を選んでください。",
   bad_format: "書き出しの形式が正しくありません。",
   bad_key_format: "鍵の形式が違います（16 進 64 文字）。",
-  no_window: "セトリ画像のウィンドウを開けませんでした。",
+  no_window: "セトリ編集・画像化のウィンドウを開けませんでした。",
 };
 
 // 鍵の取得元の表示名
@@ -53,20 +53,27 @@ const MENU = [
     label: "保存…",
     items: [
       { action: "save", format: "mixcloud_cue", label: "Mixcloud CUE…" },
-      { action: "save", format: "html", label: "HTML セトリ…" },
       { action: "save", format: "csv", label: "CSV…" },
       { action: "save", format: "json", label: "JSON…" },
       { action: "save", format: "youtube", label: "YouTube タイムスタンプ（テキスト）…" },
     ],
   },
   {
-    label: "画像",
-    items: [{ action: "preview", format: "html", label: "セトリ画像…" }],
+    // HTML セトリと画像は、このウィンドウで編集してから書き出す
+    label: "編集・画像",
+    items: [{ action: "preview", format: "html", label: "セトリ編集・画像化…" }],
   },
 ];
 
+// 「この月のすべて」を選んでいるときの sessionKey の頭
+const MONTH_KEY_PREFIX = "month:";
+
 const state = {
   sessions: [],
+  // 一覧に出している年月（YYYY-MM）。履歴が無ければ null
+  month: null,
+  // 月を選ぶカレンダーで出している年。閉じていれば null
+  pickerYear: null,
   sessionKey: null,
   // 一覧の見出し
   title: "",
@@ -271,32 +278,161 @@ async function loadSessions() {
   return true;
 }
 
+// ---- 年月 ----
+
+// セッションの年月。日付（開始時刻の日。YYYY-MM-DD（曜））の先頭 7 文字
+function monthOf(session) {
+  return session.date.slice(0, 7);
+}
+
+// 履歴のある年月（新しい順。sessions が新しい順に並んでいるため）
+function historyMonths() {
+  return [...new Set(state.sessions.map(monthOf))].sort().reverse();
+}
+
+function shiftMonth(month, delta) {
+  const [year, mon] = month.split("-").map(Number);
+  const index = year * 12 + (mon - 1) + delta;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+function monthText(month) {
+  const [year, mon] = month.split("-").map(Number);
+  return `${year}年${mon}月`;
+}
+
+// 年月を変える（状態を移すのはここだけ）。一覧の曲はそのままにする
+function setMonth(month) {
+  state.month = month;
+  state.pickerYear = null;
+  renderMonthBar();
+  renderSessions();
+}
+
+function stepMonth(delta) {
+  const months = historyMonths();
+  if (!state.month || !months.length) return;
+  const next = shiftMonth(state.month, delta);
+  // 履歴のある最も古い月より前と、最も新しい月より後へは動かない
+  if (next < months[months.length - 1] || next > months[0]) return;
+  setMonth(next);
+}
+
+function renderMonthBar() {
+  const months = historyMonths();
+  const label = $("month-label");
+  label.textContent = state.month ? monthText(state.month) : "履歴なし";
+  label.disabled = !state.month;
+  label.setAttribute("aria-expanded", String(state.pickerYear !== null));
+  $("month-prev").disabled = !state.month || state.month <= months[months.length - 1];
+  $("month-next").disabled = !state.month || state.month >= months[0];
+  renderMonthPicker();
+}
+
+// 月を選ぶカレンダー。履歴のある月だけ押せる
+function renderMonthPicker() {
+  const picker = $("month-picker");
+  if (state.pickerYear === null) {
+    picker.hidden = true;
+    return;
+  }
+  const months = new Set(historyMonths());
+  const years = [...months].map((m) => Number(m.slice(0, 4)));
+  const year = state.pickerYear;
+  $("year-label").textContent = `${year}年`;
+  $("year-prev").disabled = year <= Math.min(...years);
+  $("year-next").disabled = year >= Math.max(...years);
+  const grid = $("month-grid");
+  grid.textContent = "";
+  for (let mon = 1; mon <= 12; mon++) {
+    const value = `${year}-${String(mon).padStart(2, "0")}`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `${mon}月`;
+    button.disabled = !months.has(value);
+    button.setAttribute("aria-current", String(value === state.month));
+    button.addEventListener("click", () => setMonth(value));
+    grid.append(button);
+  }
+  picker.hidden = false;
+}
+
+function openMonthPicker() {
+  if (!state.month) return;
+  state.pickerYear = state.pickerYear === null ? Number(state.month.slice(0, 4)) : null;
+  renderMonthBar();
+  if (state.pickerYear !== null) $("month-grid").querySelector('[aria-current="true"]')?.focus();
+}
+
+function stepPickerYear(delta) {
+  if (state.pickerYear === null) return;
+  state.pickerYear += delta;
+  renderMonthPicker();
+}
+
+function closeMonthPicker() {
+  if (state.pickerYear === null) return;
+  state.pickerYear = null;
+  renderMonthBar();
+}
+
+function sessionButton(key, dateText, countText, metaText) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.key = key;
+  button.setAttribute("aria-current", String(key === state.sessionKey));
+  const date = document.createElement("span");
+  date.className = "session-date";
+  date.textContent = dateText;
+  const count = document.createElement("span");
+  count.className = "session-count";
+  count.textContent = countText;
+  const meta = document.createElement("span");
+  meta.className = "session-meta";
+  meta.textContent = metaText;
+  button.append(date, count, meta);
+  return button;
+}
+
 function renderSessions() {
   const list = $("session-list");
   list.textContent = "";
+  const empty = (text) => {
+    const item = document.createElement("li");
+    item.className = "session-empty";
+    item.textContent = text;
+    list.append(item);
+  };
   if (state.sessions.length === 0) {
-    const empty = document.createElement("li");
-    empty.className = "session-empty";
-    empty.textContent = "履歴がありません。";
-    list.append(empty);
+    empty("履歴がありません。");
     return;
   }
-  for (const session of state.sessions) {
+  const sessions = state.sessions.filter((s) => monthOf(s) === state.month);
+  if (sessions.length === 0) {
+    empty("この月の履歴はありません。");
+    return;
+  }
+  // 先頭は月のすべての曲（日をまたいだセットなどをまとめて選ぶため）
+  const total = sessions.reduce((sum, s) => sum + s.count, 0);
+  const all = document.createElement("li");
+  const allButton = sessionButton(
+    MONTH_KEY_PREFIX + state.month,
+    "この月のすべて",
+    `${total} 曲`,
+    `${sessions.length} 回の履歴`,
+  );
+  allButton.classList.add("session-all");
+  allButton.addEventListener("click", () => openMonth(state.month));
+  all.append(allButton);
+  list.append(all);
+  for (const session of sessions) {
     const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.key = session.key;
-    button.setAttribute("aria-current", String(session.key === state.sessionKey));
-    const date = document.createElement("span");
-    date.className = "session-date";
-    date.textContent = session.date;
-    const count = document.createElement("span");
-    count.className = "session-count";
-    count.textContent = `${session.count} 曲`;
-    const meta = document.createElement("span");
-    meta.className = "session-meta";
-    meta.textContent = `${session.timeRange} ・ ${session.label}`;
-    button.append(date, count, meta);
+    const button = sessionButton(
+      session.key,
+      session.date,
+      `${session.count} 曲`,
+      `${session.timeRange} ・ ${session.label}`,
+    );
     button.addEventListener("click", () => openSession(session.key));
     item.append(button);
     list.append(item);
@@ -312,6 +448,13 @@ async function openSession(key) {
   state.sessionKey = key;
   renderSessions();
   await loadTracks({ kind: "session", key }, sessionTitle(key));
+}
+
+// 月のすべての曲（開始時刻がその月の曲）を出す
+async function openMonth(month) {
+  state.sessionKey = MONTH_KEY_PREFIX + month;
+  renderSessions();
+  await loadTracks({ kind: "month", month }, `${monthText(month)}のすべて`);
 }
 
 // ---- 曲の一覧 ----
@@ -703,46 +846,15 @@ async function openSettings() {
   $("played-manual").value = manual ? String(s.playedTimeOverride) : String(data.filePlayedTime ?? 15);
   $("time-zone").value = s.displayTimeZone;
   $("dj-name").value = s.djName ?? "";
-  fillTemplates(data.templates, s.htmlTemplate);
-  renderRejectedTemplates(data.rejectedTemplates);
+  for (const radio of document.querySelectorAll('input[name="key-notation"]')) {
+    radio.checked = radio.value === s.keyNotation;
+  }
   $("db-path").value = s.dbPathOverride ?? "";
   $("db-path").placeholder = data.dbPath ?? "";
   $("key-sources").value = s.keySources.join("\n");
   $("settings-error").hidden = true;
   await renderKeyState();
   $("settings-dialog").showModal();
-}
-
-function fillTemplates(names, selected) {
-  const select = $("template");
-  select.textContent = "";
-  for (const name of names) {
-    const option = document.createElement("option");
-    option.value = name;
-    option.textContent = name;
-    option.selected = name === selected;
-    select.append(option);
-  }
-}
-
-// 形式や名前が合わず、一覧に出していないテンプレート。名前はユーザーが付けたものなので textContent で入れる
-function renderRejectedTemplates(rejected) {
-  const note = $("template-rejected");
-  const items = Array.isArray(rejected) ? rejected : [];
-  note.textContent = items.length
-    ? `使えないテンプレート：${items.map((r) => `${r.name}（${r.reason}）`).join("、")}`
-    : "";
-  note.hidden = items.length === 0;
-}
-
-// テンプレートのフォルダを開いた（common.js の openTemplatesFolder）後、戻ってきたときに一覧を読み直す（置いたファイルを出すため）
-async function refreshTemplates() {
-  if (!refreshTemplatesOnFocus || !$("settings-dialog").open) return;
-  refreshTemplatesOnFocus = false;
-  const data = await call("get_settings");
-  if (!data || !Array.isArray(data.templates)) return;
-  fillTemplates(data.templates, $("template").value);
-  renderRejectedTemplates(data.rejectedTemplates);
 }
 
 // 鍵の状態。値そのものは画面に出さず、読み戻す API もない
@@ -796,7 +908,7 @@ async function saveSettings(event) {
     playedTimeOverride: manual ? seconds : null,
     displayTimeZone: $("time-zone").value.trim(),
     djName: $("dj-name").value.trim(),
-    htmlTemplate: $("template").value,
+    keyNotation: document.querySelector('input[name="key-notation"]:checked')?.value ?? "alphanumeric",
     dbPathOverride: $("db-path").value.trim() || null,
     keySources,
   });
@@ -827,28 +939,31 @@ function isHttpsUrl(text) {
 
 async function reload() {
   const ok = await loadSessions();
-  if (!ok) return;
-  if (lastQuery && lastQuery.query.kind === "range") {
-    await loadTracks(lastQuery.query, lastQuery.title);
+  if (!ok) {
+    setMonth(null);
+    return;
+  }
+  // 年月は、履歴のある月を出していればそのまま、なければ最新の履歴の月にする
+  const months = historyMonths();
+  if (!months.includes(state.month)) {
+    const current = state.sessions.find((s) => s.key === state.sessionKey);
+    setMonth(current ? monthOf(current) : (months[0] ?? null));
+  } else {
+    renderMonthBar();
+  }
+  if (lastQuery && lastQuery.query.kind === "month") {
+    await openMonth(lastQuery.query.month);
     return;
   }
   const key =
     state.sessions.find((s) => s.key === state.sessionKey)?.key ?? state.sessions[0]?.key ?? null;
   if (key) {
     state.sessionKey = key;
+    const session = state.sessions.find((s) => s.key === key);
+    if (session && monthOf(session) !== state.month) setMonth(monthOf(session));
     renderSessions();
     await loadTracks({ kind: "session", key }, sessionTitle(key));
   }
-}
-
-async function submitRange(event) {
-  event.preventDefault();
-  const from = $("range-from").value;
-  const to = $("range-to").value;
-  if (!from || !to) return;
-  state.sessionKey = null;
-  renderSessions();
-  await loadTracks({ kind: "range", from, to }, `${from.replace("T", " ")} 〜 ${to.replace("T", " ")}`);
 }
 
 function isTyping(target) {
@@ -896,9 +1011,14 @@ function bindEvents() {
   });
   document.addEventListener("mousedown", (event) => {
     if (!$("menu").contains(event.target)) closeMenu();
+    const insidePicker = $("month-picker").contains(event.target) || $("month-label").contains(event.target);
+    if (!insidePicker) closeMonthPicker();
   });
   $("menu").addEventListener("keydown", menuKey);
-  window.addEventListener("blur", closeMenu);
+  window.addEventListener("blur", () => {
+    closeMenu();
+    closeMonthPicker();
+  });
   window.addEventListener("resize", closeMenu);
   document.addEventListener("keydown", (event) => {
     if (event.key === "F5") {
@@ -907,6 +1027,9 @@ function bindEvents() {
     } else if (event.key.toLowerCase() === "a" && event.ctrlKey && !isTyping(event.target)) {
       event.preventDefault();
       selectAll();
+    } else if (event.key === "Escape" && state.pickerYear !== null) {
+      closeMonthPicker();
+      $("month-label").focus();
     } else if (event.key === "Escape" && $("menu").hidden && !isTyping(event.target)) {
       state.selected.clear();
       updateRowStates();
@@ -919,13 +1042,15 @@ function bindEvents() {
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());
   $("dj-cancel").addEventListener("click", () => $("dj-dialog").close());
-  $("open-templates").addEventListener("click", openTemplatesFolder);
-  window.addEventListener("focus", refreshTemplates);
   $("played-manual").addEventListener("focus", () => {
     const manual = document.querySelector('input[name="played-mode"][value="manual"]');
     if (manual) manual.checked = true;
   });
-  $("range-form").addEventListener("submit", submitRange);
+  $("month-prev").addEventListener("click", () => stepMonth(-1));
+  $("month-next").addEventListener("click", () => stepMonth(1));
+  $("month-label").addEventListener("click", openMonthPicker);
+  $("year-prev").addEventListener("click", () => stepPickerYear(-1));
+  $("year-next").addEventListener("click", () => stepPickerYear(1));
   $("key-submit").addEventListener("click", submitManualKey);
   $("key-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {

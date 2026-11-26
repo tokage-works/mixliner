@@ -5,6 +5,7 @@
 rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
 
 - 履歴の一覧から曲を選び、右クリックで形式を選んで書き出すことを、簡単に軽く行える。
+- 書き出す前に、セトリ編集・画像化の画面で文字と経過を直せる（DB には書き戻さない）。
 - セトリ、キューシート、Mixcloud のキュー、YouTube のタイムスタンプなどを、rekordbox 側の手作業なしで作る。
 - OBS の録音ファイルと突き合わせ、録音内の各曲の位置を自動で出す。
 
@@ -14,7 +15,7 @@ rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再�
 
 ## 状態
 
-v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えていない）。
+v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
 - 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
   - 起動時に 1 回、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
@@ -25,14 +26,19 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 - 記録の持ち方：独自の保存先は持たず、毎回 `master.db` から読む。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
 - 出力形式：YouTube のタイムスタンプ、Mixcloud CUE、CSV、JSON、HTML セトリ（`templates/setlist/*.html`。`userData/templates/` に置いたもので足したり差し替えたりできる）。
   - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
-  - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきで設定とセトリ画像の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
+  - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきでセトリ編集・画像化の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
   - テンプレートは読むときに改行を LF にそろえる（`templates::normalize_newlines`）。そろえないと、git の設定で CRLF になった環境で出力が変わる。
-  - 設定とセトリ画像の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
-- セトリ画像：右クリックの「セトリ画像…」で別ウィンドウ（`ui/preview.html`）を開く。テンプレートと列を選び、PNG の保存かクリップボードへのコピーをする。
+  - セトリ編集・画像化の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
+- メイン画面の左上は年月のバー（◀ 年月 ▶、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
+- HTML セトリの保存はセトリ編集・画像化の画面だけ（メインの右クリックには無い）。設定の `htmlTemplate` は読み書きだけ残している。
+- セトリ編集・画像化：右クリックの「セトリ編集・画像化…」で別ウィンドウ（`ui/preview.html`）を開く。「編集」と「画像」のタブ。
+  - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
+  - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
+  - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、送り終えてから画像を作り直す。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
   - テンプレートは `default`、`rekordbox`、`emo-dark`、`emo-light`。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
-  - テンプレート、隠した列、列幅、キー表記は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。
-  - キー表記と BPM の整数化はセトリだけに効かせる。メイン画面、CSV、JSON、CUE は元の値。
+  - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
+  - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。
   - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
 - 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
@@ -53,13 +59,16 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/app/` | 画面から呼ぶ処理（Tauri に依存しない。ウィンドウや OS の操作は `Host` トレイトで受ける） |
 | `src-tauri/src/main.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、画面からの呼び出しの受け口 |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 11 個、セトリ画像 6 個） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 9 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
-| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ画像、`common.js` が両方で使う関数） |
+| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
-v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）と設定ファイル（settings.json、key.dpapi）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
+v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
+
+- settings.json は、2026-11-26 から Python 版と同じ形に保つことをやめた。前の版（Python 版を含む）が書いたファイルは読める（知らないキーは無視し、無いキーは既定値）が、ここで書いたファイルを前の版が読めることは求めない。
+- key.dpapi は、Python 版が保存したものをそのまま読める形のまま（変える理由が無いため）。
 
 - 例外：JSON は 2026-11-26 にキー（`meta.dj_name`、`tracks[].end_utc`）を足した（ランダムダンスの集計に使う。`docs/output-formats.md`）。既存のキーと値は同じ。期待値は行を足して直した。
 

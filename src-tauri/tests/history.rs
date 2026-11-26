@@ -9,7 +9,7 @@ use std::path::Path;
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
 use common::{
     build_closed_fixture, build_demo, build_fixture, build_odd_types, create_mini, memory_db,
-    random_key, run_sql, DAY1, DAY2, DEMO_DAY, UNKNOWN_HISTORY,
+    random_key, run_sql, DAY1, DAY2, DEMO_DAY, DEMO_PREVIOUS_MONTH, UNKNOWN_HISTORY,
 };
 use rsr::history::{list_sessions, list_tracks_in_range, list_tracks_in_session, HistoryError};
 use rsr::model::{PlayedTrack, Session};
@@ -90,11 +90,21 @@ fn demo_db_has_demo_session() {
     assert!(sessions
         .iter()
         .any(|s| s.history_id.as_deref() == Some(DAY1)));
+    // 前の月の回もある（月の切り替えの確かめ用）
+    let previous = sessions
+        .iter()
+        .find(|s| s.history_id.as_deref() == Some(DEMO_PREVIOUS_MONTH))
+        .unwrap();
+    assert_eq!(previous.name.as_deref(), Some("2026/10/12"));
+    assert_eq!(previous.track_count, 6);
     let tracks = list_tracks_in_session(&db, Some(DEMO_DAY)).unwrap();
     assert_eq!(tracks.len(), 10);
-    assert!(tracks
-        .windows(2)
-        .all(|w| w[0].created_at_utc < w[1].created_at_utc));
+    // 実際にかけた長さは 1〜2 分半で、曲そのものの長さより短い
+    for pair in tracks.windows(2) {
+        let gap = (pair[1].created_at_utc - pair[0].created_at_utc).num_seconds();
+        assert!((60..=150).contains(&gap), "{gap}");
+        assert!((gap as f64) < pair[0].length_seconds.unwrap());
+    }
     let share = path.parent().unwrap().join("share");
     for track in &tracks {
         assert!(track.title.is_some() && track.artist.is_some() && track.bpm.is_some());

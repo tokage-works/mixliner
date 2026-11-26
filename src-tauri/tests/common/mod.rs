@@ -567,8 +567,12 @@ pub fn make_fixture(root: &Path, key: Option<&str>) -> Fixture {
 
 // ---- rekordbox のない環境で画面を確かめるためのデモの DB（examples/demo_db.rs） ----
 
-/// デモの回の HistoryID（2026/11/26）
+/// デモの回の HistoryID（2026/11/26。10 曲）
 pub const DEMO_DAY: &str = "h-1126";
+/// 前の月のデモの回の HistoryID（2026/10/12。6 曲）。月の切り替えを確かめるため
+pub const DEMO_PREVIOUS_MONTH: &str = "h-1012";
+/// デモの回で、曲を実際にかけた長さ（秒、次の曲までの間隔）。曲そのものの長さより短い（1〜2 分半）
+pub const DEMO_GAPS: [i64; 9] = [92, 118, 75, 140, 104, 66, 131, 88, 147];
 
 /// デモの曲：曲名, アーティスト, アルバム, ジャンル, レーベル, キー, BPM, 長さ（秒）, アートワークの 2 色
 type DemoTrack = (
@@ -740,9 +744,53 @@ fn demo_artwork(from: [u8; 3], to: [u8; 3]) -> Vec<u8> {
     out
 }
 
+/// デモの回を 1 つ足す。曲は DEMO_TRACKS の番号（0 から）で選び、DEMO_GAPS の間隔で並べる。
+fn insert_demo_session(
+    db: &Connection,
+    history_id: &str,
+    name: &str,
+    parent: &str,
+    start: chrono::NaiveDateTime,
+    track_numbers: &[usize],
+) {
+    let date = start.format("%Y-%m-%d").to_string();
+    exec(
+        db,
+        "INSERT INTO djmdHistory (ID, Seq, Name, Attribute, ParentID, DateCreated, \
+         rb_local_deleted, created_at, updated_at) VALUES (?1, 9, ?2, 0, ?3, ?4, 0, \
+         ?4 || ' 00:00:00.000 +00:00', ?4 || ' 00:00:00.000 +00:00')",
+        &[&history_id, &name, &parent, &date],
+    );
+    let mut offset = 0i64;
+    for (position, number) in track_numbers.iter().enumerate() {
+        let created = (start + chrono::Duration::seconds(offset))
+            .format("%Y-%m-%d %H:%M:%S.000 +00:00")
+            .to_string();
+        exec(
+            db,
+            "INSERT INTO djmdSongHistory (ID, HistoryID, ContentID, TrackNo, \
+             rb_local_deleted, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)",
+            &[
+                &format!("{history_id}-{:02}", position + 1),
+                &history_id,
+                &format!("demo-{:02}", number + 1),
+                &(position as i64 + 1),
+                &created,
+            ],
+        );
+        offset += DEMO_GAPS[position % DEMO_GAPS.len()];
+    }
+}
+
+fn demo_start(year: i32, month: u32, day: u32, hour: u32) -> chrono::NaiveDateTime {
+    chrono::NaiveDate::from_ymd_opt(year, month, day)
+        .and_then(|date| date.and_hms_opt(hour, 0, 0))
+        .unwrap_or_else(|| panic!("日時"))
+}
+
 /// dest に、平文のデモの DB（master.db と share）を作る。-wal は残さない（rekordbox の終了後と同じ形）。
-/// 中身は固定の架空の DB（端の場合の確かめ用）に、アートワークつきの 10 曲の回（DEMO_DAY）を足したもの。
-/// master.db のパスを返す。
+/// 中身は固定の架空の DB（端の場合の確かめ用）に、アートワークつきのデモの回を 2 つ
+/// （DEMO_DAY と DEMO_PREVIOUS_MONTH）足したもの。master.db のパスを返す。
 pub fn build_demo(dest: &Path) -> PathBuf {
     fs::create_dir_all(dest).unwrap_or_else(|_| panic!("フォルダを作る"));
     let path = build_fixture(dest, None);
@@ -756,18 +804,6 @@ pub fn build_demo(dest: &Path) -> PathBuf {
         let db = Connection::open(&path).unwrap_or_else(|_| panic!("書き込み用に開く"));
         db.execute_batch("BEGIN")
             .unwrap_or_else(|_| panic!("BEGIN"));
-        exec(
-            &db,
-            "INSERT INTO djmdHistory (ID, Seq, Name, Attribute, ParentID, DateCreated, \
-             rb_local_deleted, created_at, updated_at) VALUES (?1, 6, '26', 0, 'h-11', '2026-11-26', 0, \
-             '2026-11-26 00:00:00.000 +00:00', '2026-11-26 00:00:00.000 +00:00')",
-            &[&DEMO_DAY],
-        );
-        // 2026-11-26 11:00 UTC（日本時間の 20:00）から、曲の長さより少し短い間隔で並べる
-        let start = chrono::NaiveDate::from_ymd_opt(2026, 11, 26)
-            .and_then(|date| date.and_hms_opt(11, 0, 0))
-            .unwrap_or_else(|| panic!("日時"));
-        let mut offset = 0i64;
         for (index, (title, artist, album, genre, label, key, bpm, length, from, to)) in
             DEMO_TRACKS.iter().enumerate()
         {
@@ -806,23 +842,25 @@ pub fn build_demo(dest: &Path) -> PathBuf {
                     &(number as i64),
                 ],
             );
-            let created = (start + chrono::Duration::seconds(offset))
-                .format("%Y-%m-%d %H:%M:%S.000 +00:00")
-                .to_string();
-            exec(
-                &db,
-                "INSERT INTO djmdSongHistory (ID, HistoryID, ContentID, TrackNo, \
-                 rb_local_deleted, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)",
-                &[
-                    &format!("demo-hist-{number:02}"),
-                    &DEMO_DAY,
-                    &content_id,
-                    &(number as i64),
-                    &created,
-                ],
-            );
-            offset += length - 60 - (index as i64 * 7) % 40;
         }
+        // 11 時 UTC は日本時間の 20 時、12 時 UTC は 21 時
+        let all: Vec<usize> = (0..DEMO_TRACKS.len()).collect();
+        insert_demo_session(
+            &db,
+            DEMO_DAY,
+            "26",
+            "h-11",
+            demo_start(2026, 11, 26, 11),
+            &all,
+        );
+        insert_demo_session(
+            &db,
+            DEMO_PREVIOUS_MONTH,
+            "12",
+            "h-10",
+            demo_start(2026, 10, 12, 12),
+            &[2, 4, 5, 6, 7, 8],
+        );
         db.execute_batch("COMMIT")
             .unwrap_or_else(|_| panic!("COMMIT"));
         // -wal を本体に書き戻して、WAL をやめる（-wal と -shm を残さない）

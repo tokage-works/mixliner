@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-preview-export"
+description = "Enables the save_preview_export command without any pre-configured scope."
+commands.allow = ["save_preview_export"]
+
+[[permission]]
+identifier = "deny-save-preview-export"
+description = "Denies the save_preview_export command without any pre-configured scope."
+commands.deny = ["save_preview_export"]

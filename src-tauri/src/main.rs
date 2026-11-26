@@ -30,7 +30,7 @@ use rsr::{clipboard, logs, shell};
 const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
 const MAIN_LABEL: &str = "main";
 const PREVIEW_LABEL: &str = "preview";
-const PREVIEW_TITLE: &str = "セトリ画像";
+const PREVIEW_TITLE: &str = "セトリ編集・画像化";
 /// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
@@ -323,6 +323,9 @@ commands!(
     save_preview_image,
     copy_preview_image,
     save_preview_html,
+    edit_preview,
+    copy_preview_export,
+    save_preview_export,
 );
 
 fn fail_startup(message: &str, code: i32) -> ! {
@@ -389,6 +392,9 @@ fn main() {
             save_preview_image,
             copy_preview_image,
             save_preview_html,
+            edit_preview,
+            copy_preview_export,
+            save_preview_export,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

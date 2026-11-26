@@ -1,5 +1,7 @@
-// セトリ画像のウィンドウ。Rust 側の関数は Tauri の invoke で呼ぶ（app.rs の PREVIEW_COMMANDS、capabilities/preview.json と一致させる）。
-// HTML は Rust 側でテンプレートから作る。ここでは選択の受け渡し、枠の表示、撮影する範囲だけを扱う。
+// セトリ編集・画像化のウィンドウ。Rust 側の関数は Tauri の invoke で呼ぶ（app.rs の PREVIEW_COMMANDS、
+// capabilities/preview.json と一致させる）。
+// HTML と編集の結果は Rust 側で作る。ここでは入力の受け渡し、表と枠の表示、撮影する範囲だけを扱う。
+// 表と枠は受け取った値を描くだけにし、状態（タブ、送信中の編集、書き出し中か）はこのファイルの state で持つ。
 "use strict";
 
 // common.js の COMMON_REASONS に、この画面だけの文を足す
@@ -10,12 +12,30 @@ const REASONS = {
   export_failed: "セトリを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
   too_large: "画像が大きすぎます。倍率を 1x にするか、曲を減らしてください。",
+  bad_offset: "経過は M:SS か H:MM:SS で、前の曲より後の時間にしてください。",
+  bad_value: "BPM は 0 より大きい数で入力してください。",
+  bad_format: "書き出しの形式が正しくありません。",
+  open_failed: "テンプレートのフォルダを開けませんでした。",
 };
 
+// 編集表の列（Rust の edits.rs の EDIT_FIELDS と同じ並び）
+const EDIT_FIELDS = ["title", "artist", "album", "genre", "label", "comment", "bpm", "key"];
+
 const state = {
+  // 書き出し（画像、HTML、テキスト）の最中なら true。その間は書き出しのボタンを止める
   busy: false,
   // 最後に受け取った要求の番号。古い応答は捨てる
   request: 0,
+  // "edit"（編集表）か "image"（画像）
+  tab: "image",
+  // 送る前の編集（順番に 1 つずつ送る）
+  editQueue: [],
+  // 編集を送っている途中なら、その完了（送り終えたら null）
+  editing: null,
+  // 最後に受け取った編集表の行
+  rows: [],
+  // テキストの形式（{id, label}）
+  formats: [],
 };
 
 // ---- 表示 ----
@@ -47,7 +67,9 @@ async function load(options, previous) {
   layout.templateWidth = data.width;
   layout.widths = data.columnWidths || {};
   trackCount = data.count;
+  state.formats = data.formats || [];
   renderControls(data);
+  renderEditor(data.tracks || [], data.edited);
   showFrame(data.html, data.width);
   const warnings = [...(data.warnings || [])];
   if (takeUnsaved(data) || (previous && takeUnsaved(previous))) warnings.push(UNSAVED_MESSAGE);
@@ -93,6 +115,8 @@ function renderControls(data) {
   const title = $("title");
   if (document.activeElement !== title) title.value = data.title;
   title.placeholder = data.defaultTitle;
+  const djName = $("dj-name");
+  if (document.activeElement !== djName) djName.value = data.djName ?? "";
 
   const list = $("column-list");
   list.textContent = "";
@@ -107,9 +131,6 @@ function renderControls(data) {
     list.append(label);
   }
   $("columns").hidden = data.columns.length === 0;
-  for (const radio of document.querySelectorAll('input[name="key-notation"]')) {
-    radio.checked = radio.value === data.keyNotation;
-  }
   $("reset-widths").hidden = !layout.resizable;
   $("reset-widths").disabled = Object.keys(layout.widths).length === 0;
 }
@@ -320,13 +341,158 @@ async function resetWidths() {
   await load({}, result);
 }
 
-async function changeKeyNotation(value) {
-  const result = await call("update_preview_layout", { keyNotation: value });
-  if (!result.ok) {
-    showToast(reasonText(result.reason), [], true);
+// ---- 編集表 ----
+
+function editInput(row, field, value, edited) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.spellcheck = false;
+  input.value = value;
+  input.dataset.index = String(row.index);
+  input.dataset.field = field;
+  input.dataset.original = value;
+  input.classList.toggle("is-edited", edited);
+  return input;
+}
+
+// 行の数が同じなら、入力欄を作り直さず値だけ書き換える（入力中の欄は触らない）
+function renderEditor(rows, edited) {
+  state.rows = rows;
+  $("reset-edits").disabled = !edited;
+  const body = $("edit-body");
+  if (body.rows.length !== rows.length) {
+    body.textContent = "";
+    for (const row of rows) body.append(buildEditRow(row));
     return;
   }
-  await load({}, result);
+  rows.forEach((row, i) => updateEditRow(body.rows[i], row));
+}
+
+function buildEditRow(row) {
+  const tr = document.createElement("tr");
+  const number = document.createElement("td");
+  number.className = "num";
+  number.textContent = String(row.index + 1);
+  const offset = document.createElement("td");
+  offset.className = "time";
+  const clock = document.createElement("td");
+  clock.className = "time clock";
+  tr.append(number, offset, clock);
+  for (const field of EDIT_FIELDS) {
+    const cell = document.createElement("td");
+    cell.className = `field-${field}`;
+    cell.append(editInput(row, field, row.values[field] ?? "", row.edited.includes(field)));
+    tr.append(cell);
+  }
+  updateEditRow(tr, row);
+  return tr;
+}
+
+function updateEditRow(tr, row) {
+  tr.classList.toggle("before-base", row.beforeBase);
+  tr.classList.toggle("base", row.isBase);
+  const offsetCell = tr.cells[1];
+  let offsetInput = offsetCell.querySelector("input");
+  if (row.offsetEditable && !offsetInput) {
+    offsetCell.textContent = "";
+    offsetInput = editInput(row, "offset", row.offset, false);
+    offsetCell.append(offsetInput);
+  } else if (!row.offsetEditable) {
+    offsetCell.textContent = row.isBase ? `${row.offset}（基準）` : row.offset;
+    offsetInput = null;
+  }
+  if (offsetInput && document.activeElement !== offsetInput) {
+    offsetInput.value = row.offset;
+    offsetInput.dataset.original = row.offset;
+  }
+  offsetCell.classList.toggle("is-shifted", row.shifted);
+  tr.cells[2].textContent = row.clock;
+  tr.cells[2].classList.toggle("is-shifted", row.shifted);
+  EDIT_FIELDS.forEach((field, i) => {
+    const input = tr.cells[3 + i].querySelector("input");
+    const value = row.values[field] ?? "";
+    if (document.activeElement !== input) input.value = value;
+    input.dataset.original = value;
+    input.classList.toggle("is-edited", row.edited.includes(field));
+  });
+}
+
+// 入力欄の値が変わったら、編集として送る列に入れる
+function onEditChange(event) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.dataset.field === undefined) return;
+  if (input.value === input.dataset.original) return;
+  const index = Number(input.dataset.index);
+  const field = input.dataset.field;
+  queueEdit(field === "offset" ? { index, offset: input.value } : { index, field, value: input.value });
+}
+
+function onEditKey(event) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.dataset.field === undefined) return;
+  if (event.key === "Enter") {
+    // 下の行の同じ列へ移る（離れたときに change が起きて反映される）
+    event.preventDefault();
+    const next = $("edit-body").querySelector(
+      `input[data-index="${Number(input.dataset.index) + 1}"][data-field="${input.dataset.field}"]`,
+    );
+    if (next) next.focus();
+    else input.blur();
+  } else if (event.key === "Escape") {
+    input.value = input.dataset.original;
+    input.blur();
+  }
+}
+
+function queueEdit(options) {
+  state.editQueue.push(options);
+  if (!state.editing) state.editing = sendEdits();
+}
+
+// 編集を 1 つずつ順に送る。送り終えたら画像を作り直す
+async function sendEdits() {
+  let changed = false;
+  try {
+    while (state.editQueue.length) {
+      const options = state.editQueue.shift();
+      const result = await call("edit_preview", options);
+      if (!result.ok) {
+        showToast(reasonText(result.reason), [], true);
+        // 受け付けられなかった入力は、最後に受け取った値に戻す
+        renderEditor(state.rows, !$("reset-edits").disabled);
+        continue;
+      }
+      changed = true;
+      renderEditor(result.tracks, result.edited);
+    }
+    if (changed) await load({});
+  } finally {
+    state.editing = null;
+  }
+}
+
+// 送っている途中の編集があれば、送り終えるまで待つ
+async function flushEdits() {
+  while (state.editing) await state.editing;
+}
+
+function resetEdits() {
+  queueEdit({ reset: true });
+}
+
+// ---- タブ ----
+
+// 画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測れるように display:none にはしない）
+function setTab(tab) {
+  state.tab = tab;
+  $("tab-edit").setAttribute("aria-selected", String(tab === "edit"));
+  $("tab-image").setAttribute("aria-selected", String(tab === "image"));
+  $("editor").hidden = tab !== "edit";
+  $("stage").classList.toggle("is-offstage", tab !== "image");
+  if (tab === "image") {
+    fitFrame();
+    drawGrips();
+  }
 }
 
 // ---- 書き出し ----
@@ -364,18 +530,29 @@ async function withClip(action) {
   }
 }
 
+const EXPORT_BUTTONS = ["save-image", "copy-image", "save-html", "export-button"];
+
 async function run(task) {
   if (state.busy) return;
   state.busy = true;
-  for (const id of ["save-image", "copy-image", "save-html"]) $(id).disabled = true;
+  for (const id of EXPORT_BUTTONS) $(id).disabled = true;
   try {
-    // 入力を待っているタイトルがあれば、先に反映してから保存する
-    await flushTitle();
+    // 入力中の欄があれば確定させ、送っている編集と、待っているタイトルと DJ 名を反映してから書き出す
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    await flushEdits();
+    await flushHeader();
     await task();
   } finally {
     state.busy = false;
-    for (const id of ["save-image", "copy-image", "save-html"]) $(id).disabled = false;
+    for (const id of EXPORT_BUTTONS) $(id).disabled = false;
   }
+}
+
+// 画像は画像のタブで撮る（編集のタブにいたら切り替えて、描き終えるのを待つ）
+async function showImageTab() {
+  if (state.tab !== "image") setTab("image");
+  await waitFrameLoaded();
+  await nextFrame();
 }
 
 function report(result, message) {
@@ -388,6 +565,7 @@ function report(result, message) {
 
 function saveImage() {
   return run(async () => {
+    await showImageTab();
     const result = await withClip((options) => call("save_preview_image", options));
     report(result, (r) => `画像を保存しました：${r.path}`);
   });
@@ -395,6 +573,7 @@ function saveImage() {
 
 function copyImage() {
   return run(async () => {
+    await showImageTab();
     const result = await withClip((options) => call("copy_preview_image", options));
     report(result, () => "画像をコピーしました。");
   });
@@ -414,6 +593,57 @@ function saveHtml() {
       : {};
     const result = await call("save_preview_html", options);
     report(result, (r) => `HTML を保存しました：${r.path}`);
+  });
+}
+
+// ---- テキストの形式の書き出し（編集を当てた曲） ----
+
+function openExportMenu() {
+  const menu = $("export-menu");
+  if (!menu.hidden) {
+    closeExportMenu();
+    return;
+  }
+  menu.textContent = "";
+  for (const [action, heading] of [
+    ["copy", "コピー"],
+    ["save", "保存…"],
+  ]) {
+    const label = document.createElement("div");
+    label.className = "menu-label";
+    label.textContent = heading;
+    menu.append(label);
+    for (const format of state.formats) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "menuitem");
+      button.textContent = action === "save" ? `${format.label}…` : format.label;
+      button.addEventListener("click", () => {
+        closeExportMenu();
+        exportText(action, format);
+      });
+      menu.append(button);
+    }
+  }
+  menu.hidden = false;
+  $("export-button").setAttribute("aria-expanded", "true");
+  menu.querySelector("button")?.focus();
+}
+
+function closeExportMenu() {
+  if ($("export-menu").hidden) return;
+  $("export-menu").hidden = true;
+  $("export-button").setAttribute("aria-expanded", "false");
+}
+
+function exportText(action, format) {
+  return run(async () => {
+    // 呼ぶ名前は tests/ui.rs が拾えるよう、call("名前") の形で書く
+    const result =
+      action === "copy" ? await call("copy_preview_export", format.id) : await call("save_preview_export", format.id);
+    report(result, (r) =>
+      action === "copy" ? `${format.label}をコピーしました。` : `${format.label}を保存しました：${r.path}`,
+    );
   });
 }
 
@@ -442,7 +672,19 @@ function showToast(message, warnings, isError) {
 
 // ---- テンプレートのフォルダ ----
 
-// フォルダを開いた（common.js の openTemplatesFolder）後、ウィンドウへ戻ってきたときに 1 回だけ一覧を読み直す（置いたファイルを出すため）
+// フォルダを開いたら、ウィンドウへ戻ってきたときに 1 回だけ一覧を読み直す（置いたファイルを出すため）
+let refreshTemplatesOnFocus = false;
+
+async function openTemplatesFolder() {
+  const result = await call("open_templates_folder");
+  if (!result.ok) {
+    showToast(reasonText(result.reason), [], true);
+    return;
+  }
+  refreshTemplatesOnFocus = true;
+}
+
+// フォルダを開いた（openTemplatesFolder）後、ウィンドウへ戻ってきたときに 1 回だけ一覧を読み直す（置いたファイルを出すため）
 function refreshTemplates() {
   if (!refreshTemplatesOnFocus) return;
   refreshTemplatesOnFocus = false;
@@ -451,46 +693,59 @@ function refreshTemplates() {
 
 // ---- 起動 ----
 
-let titleTimer = 0;
-// タイトルの入力を反映する前（400 ms 待っている間）なら true
-let titlePending = false;
-// 最後に始めたタイトルの反映（枠の読み込みまで）の完了
-let titleApplied = Promise.resolve();
+let headerTimer = 0;
+// タイトルか DJ 名の入力を反映する前（400 ms 待っている間）なら true
+let headerPending = false;
+// 最後に始めたタイトルと DJ 名の反映（枠の読み込みまで）の完了
+let headerApplied = Promise.resolve();
 let started = false;
 
-function applyTitle() {
-  titlePending = false;
-  titleApplied = load({ title: $("title").value }).then(waitFrameLoaded);
-  return titleApplied;
+function applyHeader() {
+  headerPending = false;
+  headerApplied = load({ title: $("title").value, djName: $("dj-name").value }).then(waitFrameLoaded);
+  return headerApplied;
 }
 
-// 待っているタイトルの反映があればすぐに行い、反映中のものも含めて枠の読み込みまで待つ
-async function flushTitle() {
-  if (titlePending) {
-    clearTimeout(titleTimer);
-    applyTitle();
+function scheduleHeader() {
+  clearTimeout(headerTimer);
+  headerPending = true;
+  headerTimer = setTimeout(applyHeader, 400);
+}
+
+// 待っている反映があればすぐに行い、反映中のものも含めて枠の読み込みまで待つ
+async function flushHeader() {
+  if (headerPending) {
+    clearTimeout(headerTimer);
+    applyHeader();
   }
-  await titleApplied;
+  await headerApplied;
 }
 
 function start() {
   if (started) return;
   started = true;
   $("template").addEventListener("change", () => load({ template: $("template").value }));
-  $("title").addEventListener("input", () => {
-    clearTimeout(titleTimer);
-    titlePending = true;
-    titleTimer = setTimeout(applyTitle, 400);
+  $("title").addEventListener("input", scheduleHeader);
+  $("dj-name").addEventListener("input", scheduleHeader);
+  $("tab-edit").addEventListener("click", () => setTab("edit"));
+  $("tab-image").addEventListener("click", () => setTab("image"));
+  $("edit-body").addEventListener("change", onEditChange);
+  $("edit-body").addEventListener("keydown", onEditKey);
+  $("reset-edits").addEventListener("click", resetEdits);
+  $("export-button").addEventListener("click", openExportMenu);
+  document.addEventListener("mousedown", (event) => {
+    if (!event.target.closest(".pv-export")) closeExportMenu();
   });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeExportMenu();
+  });
+  window.addEventListener("blur", closeExportMenu);
   $("save-image").addEventListener("click", saveImage);
   $("copy-image").addEventListener("click", copyImage);
   $("save-html").addEventListener("click", saveHtml);
   $("reset-widths").addEventListener("click", resetWidths);
   $("open-templates").addEventListener("click", openTemplatesFolder);
   window.addEventListener("focus", refreshTemplates);
-  for (const radio of document.querySelectorAll('input[name="key-notation"]')) {
-    radio.addEventListener("change", () => changeKeyNotation(radio.value));
-  }
   $("toast").addEventListener("click", () => ($("toast").hidden = true));
   load({});
 }

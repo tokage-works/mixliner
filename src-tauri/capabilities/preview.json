@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "preview",
-  "description": "セトリ画像の画面から呼べる関数（app.rs の PREVIEW_COMMANDS と一致させる）",
+  "description": "セトリ編集・画像化の画面から呼べる関数（app.rs の PREVIEW_COMMANDS と一致させる）",
   "windows": [
     "preview"
   ],
@@ -11,6 +11,9 @@
     "allow-save-preview-image",
     "allow-copy-preview-image",
     "allow-save-preview-html",
+    "allow-edit-preview",
+    "allow-copy-preview-export",
+    "allow-save-preview-export",
     "allow-open-templates-folder"
   ]
 }

@@ -98,7 +98,9 @@ npm run dev:demo -- --reset  # 設定も消してから起動する
 
 - `%LOCALAPPDATA%\rekordbox-setlist-recorder\demo\db` に平文のデモの DB（`master.db` と `share`）を毎回作り直し、`RSR_DEV_DB_PATH`、`RSR_DEV_PLAIN_DB=1`、`RSR_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
 - 実際の rekordbox のフォルダ、設定（`%APPDATA%\rekordbox-setlist-recorder`）、鍵には触れない。
-- 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきの 10 曲の回（2026/11/26）を足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
+- 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきのデモの回を 2 つ足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
+  - 2026/11/26 の 10 曲と、前の月の 2026/10/12 の 6 曲（月の切り替えの確かめ用）。
+  - 曲の長さは 4〜8 分のまま、実際にかけた長さ（次の曲までの間隔）は 1〜2 分半にしている。
 - rekordbox の「再生時間設定」は読めないので、補正は 0 秒になる。変えるときは設定の画面で指定する。
 
 ## 架空の DB

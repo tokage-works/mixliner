@@ -1,9 +1,10 @@
 //! アプリ設定（userData/settings.json）の読み書き。
 //!
 //! 既定値はコードに持ち、ファイルには変更した値だけでなく全体を保存する。
-//! v0.1.0（Python 版）が書いたファイルをそのまま読め、ここで書いたファイルを Python 版が同じ値として読める
-//! （キー名は camelCase、キーの順番、`json.dumps(ensure_ascii=False, indent=2) + "\n"` の書き方まで同じ）。
-//! 型の区別も Python と同じにする（int だけを受ける項目は、true や 15.0 を不正として base のままにする）。
+//! 前の版（v0.1.0 の Python 版を含む）が書いたファイルは読める。知らないキーは無視し、無いキーは既定値にする。
+//! ここで書いたファイルを前の版が読めることは求めない（2026-11-26 に Python 版との互換をやめた）。
+//! 書き方はキー名が camelCase、indent 2、末尾に改行。型は厳しく見る（int だけを受ける項目は、
+//! true や 15.0 を不正として base のままにする）。
 
 use std::fs;
 use std::io;
@@ -75,28 +76,16 @@ pub fn is_template_name(text: &str) -> bool {
         && !text.ends_with(is_space)
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PreviewLayout {
     /// 隠す列の id。None ならテンプレートの既定（rsr:hidden）を使う
     pub hidden: Option<Vec<String>>,
     /// 列の id -> 幅（px）。順番は保存した順
     pub widths: Vec<(String, i64)>,
-    /// "alphanumeric" か "classic"
-    pub key_notation: String,
-}
-
-impl Default for PreviewLayout {
-    fn default() -> Self {
-        PreviewLayout {
-            hidden: None,
-            widths: Vec::new(),
-            key_notation: "alphanumeric".to_string(),
-        }
-    }
 }
 
 impl PreviewLayout {
-    /// 画面へ渡す形と、settings.json に保存する形（キー名と順番は Python と同じ）。
+    /// 画面へ渡す形と、settings.json に保存する形。
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         let hidden = match &self.hidden {
@@ -109,10 +98,6 @@ impl PreviewLayout {
             widths.insert(id.clone(), Value::from(*width));
         }
         map.insert("widths".to_string(), Value::Object(widths));
-        map.insert(
-            "keyNotation".to_string(),
-            Value::String(self.key_notation.clone()),
-        );
         Value::Object(map)
     }
 }
@@ -135,10 +120,12 @@ pub struct Settings {
     pub preview_template: String,
     /// テンプレート名 -> プレビューの列の設定。順番は保存した順
     pub preview_layouts: Vec<(String, PreviewLayout)>,
+    /// キーの表記（"alphanumeric" = 8A、"classic" = Am）。メイン画面の一覧とセトリに使う
+    pub key_notation: String,
 }
 
 impl Settings {
-    /// 画面へ渡す形と、settings.json に保存する形（キー名と順番は Python と同じ）。
+    /// 画面へ渡す形と、settings.json に保存する形。
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
         let text = |value: &str| Value::String(value.to_string());
@@ -163,6 +150,7 @@ impl Settings {
             layouts.insert(name.clone(), layout.to_json());
         }
         map.insert("previewLayouts".to_string(), Value::Object(layouts));
+        map.insert("keyNotation".to_string(), text(&self.key_notation));
         Value::Object(map)
     }
 }
@@ -201,6 +189,7 @@ pub fn default_settings() -> Settings {
         dj_name: String::new(),
         preview_template: "default".to_string(),
         preview_layouts: Vec::new(),
+        key_notation: KEY_NOTATIONS[0].to_string(),
     }
 }
 
@@ -251,11 +240,7 @@ pub fn normalize_preview_layout(value: Option<&Value>) -> PreviewLayout {
         }
         result.widths = kept;
     }
-    if let Some(notation) = raw.get("keyNotation").and_then(Value::as_str) {
-        if KEY_NOTATIONS.contains(&notation) {
-            result.key_notation = notation.to_string();
-        }
-    }
+    // 前の版はテンプレートごとに keyNotation を持っていた。今は Settings::key_notation だけを使うので読まない
     result
 }
 
@@ -322,6 +307,11 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
             }
         }
         result.preview_layouts = cleaned;
+    }
+    if let Some(notation) = raw.get("keyNotation").and_then(Value::as_str) {
+        if KEY_NOTATIONS.contains(&notation) {
+            result.key_notation = notation.to_string();
+        }
     }
     result
 }
@@ -407,11 +397,10 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn layout(hidden: Option<&[&str]>, widths: &[(&str, i64)], notation: &str) -> PreviewLayout {
+    fn layout(hidden: Option<&[&str]>, widths: &[(&str, i64)]) -> PreviewLayout {
         PreviewLayout {
             hidden: hidden.map(|list| list.iter().map(|s| s.to_string()).collect()),
             widths: widths.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
-            key_notation: notation.to_string(),
         }
     }
 
@@ -429,6 +418,7 @@ mod tests {
         assert_eq!(d.dj_name, "");
         assert_eq!(d.preview_template, "default");
         assert!(d.preview_layouts.is_empty());
+        assert_eq!(d.key_notation, "alphanumeric");
         // Python 版が読む同梱ファイルと同じ内容（2 件の https）
         assert_eq!(d.key_sources.len(), 2);
         assert!(d.key_sources.iter().all(|url| is_https_url(url)));
@@ -661,15 +651,15 @@ mod tests {
         assert_eq!(names, vec!["default", "other"]);
         assert_eq!(
             layouts[0].1,
-            layout(Some(&["start", "rating"]), &[("title", 300)], "classic")
+            layout(Some(&["start", "rating"]), &[("title", 300)])
         );
-        assert_eq!(layouts[1].1, layout(None, &[], "alphanumeric"));
+        assert_eq!(layouts[1].1, layout(None, &[]));
     }
 
     #[test]
     fn preview_layouts_wrong_type_keeps_base() {
         let mut base = default_settings();
-        base.preview_layouts = vec![("keep".to_string(), layout(Some(&[]), &[], "alphanumeric"))];
+        base.preview_layouts = vec![("keep".to_string(), layout(Some(&[]), &[]))];
         for bad in [json!(null), json!([]), json!("x"), json!(1)] {
             let got = normalize(&json!({"previewLayouts": bad}), &base);
             assert_eq!(got.preview_layouts, base.preview_layouts);
@@ -702,6 +692,30 @@ mod tests {
     }
 
     #[test]
+    fn key_notation_accepts_known_values_only() {
+        assert_eq!(
+            norm(json!({"keyNotation": "classic"})).key_notation,
+            "classic"
+        );
+        let mut base = default_settings();
+        base.key_notation = "classic".to_string();
+        for bad in [
+            json!("raw"),
+            json!(""),
+            json!(null),
+            json!(1),
+            json!("Classic"),
+        ] {
+            let got = normalize(&json!({"keyNotation": bad}), &base);
+            assert_eq!(got.key_notation, "classic", "{bad}");
+        }
+        assert_eq!(
+            normalize(&json!({"keyNotation": "alphanumeric"}), &base).key_notation,
+            "alphanumeric"
+        );
+    }
+
+    #[test]
     fn load_uses_given_default_zone_only_when_unsaved() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -720,7 +734,7 @@ mod tests {
 
     #[test]
     fn normalize_preview_layout_defaults() {
-        let expected = layout(None, &[], "alphanumeric");
+        let expected = layout(None, &[]);
         for raw in [json!(null), json!(1), json!("x"), json!([]), json!({})] {
             assert_eq!(normalize_preview_layout(Some(&raw)), expected);
         }
@@ -733,7 +747,8 @@ mod tests {
         assert!(with(json!({"a": 15})).is_empty());
     }
 
-    // 期待値は Python 版で同じ値を json.dumps(ensure_ascii=False, indent=2) + "\n" した結果。
+    // 保存の形（キーの順番、indent 2、エスケープ、末尾の改行）が変わっていないか。
+    // 2026-11-26 までは Python 版の json.dumps(ensure_ascii=False, indent=2) + "\n" と同じにしていた。
     // @ はバックスラッシュ、<DEL> は U+007F、<LS> は U+2028 に置き換えて使う
     const EXPECTED_FULL: &str = r##"{
   "displayTimeZone": "Asia/Tokyo",
@@ -746,8 +761,7 @@ mod tests {
   "previewLayouts": {
     "default": {
       "hidden": [],
-      "widths": {},
-      "keyNotation": "classic"
+      "widths": {}
     },
     "emo-dark": {
       "hidden": [
@@ -757,15 +771,14 @@ mod tests {
       "widths": {
         "title": 300,
         "artist": 120
-      },
-      "keyNotation": "classic"
+      }
     },
     "n": {
       "hidden": null,
-      "widths": {},
-      "keyNotation": "alphanumeric"
+      "widths": {}
     }
-  }
+  },
+  "keyNotation": "classic"
 }
 "##;
 
@@ -782,14 +795,14 @@ mod tests {
         s.db_path_override = Some("C:\u{5c}Users\u{5c}x\u{5c}master.db".to_string());
         s.played_time_override = Some(15);
         s.key_sources = Vec::new();
+        s.key_notation = "classic".to_string();
         s.preview_layouts = vec![
-            ("default".to_string(), layout(Some(&[]), &[], "classic")),
+            ("default".to_string(), layout(Some(&[]), &[])),
             (
                 "emo-dark".to_string(),
                 layout(
                     Some(&["start", "rating"]),
                     &[("title", 300), ("artist", 120)],
-                    "classic",
                 ),
             ),
             ("n".to_string(), PreviewLayout::default()),
@@ -798,7 +811,7 @@ mod tests {
     }
 
     #[test]
-    fn saved_bytes_match_python() {
+    fn saved_bytes_are_stable() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
         save_settings(&path, &full_settings()).unwrap();
@@ -811,7 +824,7 @@ mod tests {
     }
 
     #[test]
-    fn default_settings_bytes_match_python() {
+    fn default_settings_bytes_are_stable() {
         let expected = r##"{
   "displayTimeZone": "Asia/Tokyo",
   "playedTimeOverride": null,
@@ -823,7 +836,8 @@ mod tests {
   ],
   "djName": "",
   "previewTemplate": "default",
-  "previewLayouts": {}
+  "previewLayouts": {},
+  "keyNotation": "alphanumeric"
 }
 "##;
         // 取得元の URL はソースに書かない決まりなので、同梱のファイルから差し込む
@@ -839,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn to_json_key_order_matches_python() {
+    fn to_json_key_order_is_stable() {
         let value = full_settings().to_json();
         let keys: Vec<&str> = value
             .as_object()
@@ -857,17 +871,18 @@ mod tests {
                 "keySources",
                 "djName",
                 "previewTemplate",
-                "previewLayouts"
+                "previewLayouts",
+                "keyNotation"
             ]
         );
-        let layout_json = layout(None, &[("b", 20), ("a", 30)], "classic").to_json();
+        let layout_json = layout(None, &[("b", 20), ("a", 30)]).to_json();
         let layout_keys: Vec<&str> = layout_json
             .as_object()
             .unwrap()
             .keys()
             .map(String::as_str)
             .collect();
-        assert_eq!(layout_keys, ["hidden", "widths", "keyNotation"]);
+        assert_eq!(layout_keys, ["hidden", "widths"]);
         // 幅の順番は挿入順のまま
         let width_keys: Vec<&str> = layout_json["widths"]
             .as_object()
@@ -879,7 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn load_reads_python_written_and_partial_files() {
+    fn load_reads_old_and_partial_files() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         // 存在しない、壊れている（退避される）ものは既定値。BOM つきは読める
@@ -901,6 +916,18 @@ mod tests {
         // 保存と読み込みで値が変わらない
         save_settings(&path, &loaded).unwrap();
         assert_eq!(load_settings(&path), loaded);
+        // 前の版が書いた previewLayouts の keyNotation と、知らないキーは無視する
+        std::fs::write(
+            &path,
+            r#"{"previewLayouts": {"default": {"widths": {"title": 300}, "keyNotation": "classic"}}, "unknown": 1}"#,
+        )
+        .unwrap();
+        let old = load_settings(&path);
+        assert_eq!(
+            old.preview_layouts,
+            vec![("default".to_string(), layout(None, &[("title", 300)]))]
+        );
+        assert_eq!(old.key_notation, "alphanumeric");
     }
 
     #[test]

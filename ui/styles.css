@@ -78,7 +78,6 @@ button.primary {
 input[type="text"],
 input[type="password"],
 input[type="number"],
-input[type="datetime-local"],
 select {
   padding: 4px 8px;
   border: 1px solid var(--line);
@@ -190,18 +189,84 @@ textarea {
   border-right: 1px solid var(--line);
 }
 
-.range {
+/* 年月のバー：◀ 2026年11月 ▶。年月を押すと、下に月を選ぶカレンダーを開く */
+.sessions {
+  position: relative;
+}
+
+.month-bar {
   display: grid;
+  grid-template-columns: auto 1fr auto;
   gap: 4px;
-  padding: 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--line);
 }
 
-.range label {
-  display: grid;
-  grid-template-columns: 3em 1fr;
-  align-items: center;
+.month-step {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.month-label {
+  font-weight: 600;
+}
+
+/* 端の月と年では矢印を押せない。押せないことが見て分かるよう薄くする */
+.month-step:disabled {
   color: var(--muted);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.month-label[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.month-picker {
+  position: absolute;
+  z-index: 5;
+  top: 46px;
+  left: 12px;
+  right: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+
+.month-picker-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.year-label {
+  font-weight: 600;
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.month-grid button {
+  padding: 6px 0;
+}
+
+.month-grid button:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+.month-grid button[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--select);
 }
 
 .session-list {
@@ -241,6 +306,10 @@ textarea {
   grid-column: 1 / -1;
   color: var(--muted);
   font-size: 13px;
+}
+
+.session-all .session-date {
+  font-weight: 400;
 }
 
 .session-empty {

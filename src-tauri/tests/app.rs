@@ -12,8 +12,8 @@ use common::{
     build_closed_fixture, build_fixture, file_names, make_fixture, random_key, write_pioneer,
 };
 use rsr::app::{
-    parse_local_input, parse_session_key, sanitize, session_key, AppOptions, Application, Host,
-    WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
+    parse_elapsed, parse_local_input, parse_month, parse_session_key, sanitize, session_key,
+    AppOptions, Application, Host, WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
 };
 use rsr::capture::{CaptureError, Clip};
 use rsr::jscompat::now_ms;
@@ -371,8 +371,8 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 #[test]
 fn dispatch_matches_command_lists() {
     let env = Env::new();
-    assert_eq!(MAIN_COMMANDS.len(), 11);
-    assert_eq!(PREVIEW_COMMANDS.len(), 6);
+    assert_eq!(MAIN_COMMANDS.len(), 10);
+    assert_eq!(PREVIEW_COMMANDS.len(), 9);
     for name in MAIN_COMMANDS {
         assert!(
             env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
@@ -401,7 +401,8 @@ fn dispatch_matches_command_lists() {
         .iter()
         .filter(|name| PREVIEW_COMMANDS.contains(name))
         .collect();
-    assert_eq!(shared, vec![&"open_templates_folder"]);
+    // 両方の窓で呼べる関数は無い（テンプレートのフォルダはセトリ編集・画像化の画面だけで開く）
+    assert!(shared.is_empty(), "{shared:?}");
     for name in ["", "nope", "handlers", "_source", "GET_STATUS"] {
         assert!(env.app.dispatch(WindowKind::Main, name, &[]).is_none());
         assert!(env.app.dispatch(WindowKind::Preview, name, &[]).is_none());
@@ -1449,7 +1450,10 @@ fn get_preview_switches_template_title_and_columns() {
             "title",
             "defaultTitle",
             "count",
-            "keyNotation",
+            "djName",
+            "tracks",
+            "edited",
+            "formats",
             "columnWidths",
             "resizable",
             "warnings",
@@ -1492,7 +1496,6 @@ fn get_preview_switches_template_title_and_columns() {
         assert!(hidden.contains(id), "{id}");
     }
     assert_eq!(rb["resizable"], true);
-    assert_eq!(rb["keyNotation"], "alphanumeric");
     assert!(str_of(&rb, "html").contains("VRCRD"));
     // fixture の artwork.png は data URI で埋め込まれる
     assert!(str_of(&rb, "html").contains("data:image/png;base64,"));
@@ -1520,7 +1523,7 @@ fn preview_choices_persist_across_restart() {
     let app = p.app();
     app.get_preview(&json!({"template": "rekordbox", "hiddenColumns": ["album"]}));
     let result = app.update_preview_layout(&json!({
-        "columnWidths": {"title": 420, "bogus-id": 50, "bpm": 5}, "keyNotation": "classic"
+        "columnWidths": {"title": 420, "bogus-id": 50, "bpm": 5}
     }));
     assert_eq!(
         result,
@@ -1536,10 +1539,10 @@ fn preview_choices_persist_across_restart() {
     assert_eq!(saved["previewTemplate"], "rekordbox");
     assert_eq!(
         saved["previewLayouts"]["rekordbox"],
-        json!({"hidden": ["album"], "widths": {"title": 420}, "keyNotation": "classic"})
+        json!({"hidden": ["album"], "widths": {"title": 420}})
     );
 
-    // 作り直したアプリでも、テンプレート、隠した列、列幅、キー表記が残る
+    // 作り直したアプリでも、テンプレート、隠した列、列幅が残る
     let again = p.env.restart();
     first_session_tracks(&again);
     again.open_preview(&p.ids(), &json!({}));
@@ -1547,7 +1550,6 @@ fn preview_choices_persist_across_restart() {
     assert_eq!(restored["template"], "rekordbox");
     assert_eq!(hidden_ids(&restored), set_of(&["album"]));
     assert_eq!(restored["columnWidths"], json!({"title": 420}));
-    assert_eq!(restored["keyNotation"], "classic");
 
     assert_eq!(
         again.update_preview_layout(&json!({"reset": true}))["columnWidths"],
@@ -1572,15 +1574,14 @@ fn update_preview_layout_needs_a_preview_and_merges_widths() {
         serde_json::to_string(&merged["columnWidths"]).unwrap(),
         r#"{"title":500,"artist":200,"album":100}"#
     );
-    // 小数や真偽値は捨てる。不正なキー表記は変えない
+    // 小数や真偽値は捨てる
     let result = app.update_preview_layout(&json!({
-        "columnWidths": {"bpm": 90.5, "key": true}, "keyNotation": "bogus"
+        "columnWidths": {"bpm": 90.5, "key": true}
     }));
     assert_eq!(
         serde_json::to_string(&result["columnWidths"]).unwrap(),
         r#"{"title":500,"artist":200,"album":100}"#
     );
-    assert_eq!(app.get_preview(&json!({}))["keyNotation"], "alphanumeric");
 }
 
 #[test]
@@ -2167,7 +2168,7 @@ fn japanese_user_template_layout_is_saved_and_restored() {
     assert_eq!(data["template"], "マイセトリ", "{data}");
     assert_eq!(data["saved"], true);
     let result = app.update_preview_layout(&json!({
-        "columnWidths": {"title": 410}, "keyNotation": "classic"
+        "columnWidths": {"title": 410}
     }));
     assert_eq!(result["saved"], true, "{result}");
     let data = app.get_preview(&json!({"template": "my set.v2", "hiddenColumns": ["album"]}));
@@ -2178,7 +2179,7 @@ fn japanese_user_template_layout_is_saved_and_restored() {
     assert_eq!(saved["previewTemplate"], "my set.v2");
     assert_eq!(
         saved["previewLayouts"]["マイセトリ"],
-        json!({"hidden": null, "widths": {"title": 410}, "keyNotation": "classic"})
+        json!({"hidden": null, "widths": {"title": 410}})
     );
     assert_eq!(
         saved["previewLayouts"]["my set.v2"]["hidden"],
@@ -2194,7 +2195,6 @@ fn japanese_user_template_layout_is_saved_and_restored() {
     assert_eq!(hidden_ids(&restored), set_of(&["album"]));
     let restored = again.get_preview(&json!({"template": "マイセトリ"}));
     assert_eq!(restored["columnWidths"], json!({"title": 410}));
-    assert_eq!(restored["keyNotation"], "classic");
 }
 
 /// 指定した名前のテンプレートの設定で上限まで埋まった設定ファイルを置く
@@ -2386,4 +2386,264 @@ fn rejected_user_templates_are_reported_with_reasons() {
     // 何もなければ空
     let env = Env::new();
     assert_eq!(env.app.get_settings()["rejectedTemplates"], json!([]));
+}
+
+// ---- セトリ編集・画像化の編集、年月の一覧、キー表記の設定 ----
+
+fn edit_rows(result: &Value) -> Vec<Value> {
+    assert_eq!(result["ok"], true, "{result}");
+    result["tracks"].as_array().unwrap().clone()
+}
+
+#[test]
+fn preview_text_edit_reaches_image_and_exports() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let rows = edit_rows(&app.get_preview(&json!({})));
+    assert_eq!(rows.len(), p.tracks.len());
+    assert_eq!(rows[0]["isBase"], true);
+    assert_eq!(rows[0]["offset"], "0:00");
+    let original_title = rows[0]["values"]["title"].as_str().unwrap().to_string();
+
+    let rows = edit_rows(
+        &app.edit_preview(&json!({"index": 0, "field": "title", "value": "  直した曲名  "})),
+    );
+    assert_eq!(rows[0]["values"]["title"], "直した曲名");
+    assert_eq!(rows[0]["edited"], json!(["title"]));
+    let data = app.get_preview(&json!({}));
+    assert_eq!(data["edited"], true);
+    assert!(str_of(&data, "html").contains("直した曲名"));
+    // テキストの形式にも反映される（DB は変えない）
+    assert_eq!(app.copy_preview_export(&json!("mixcloud_cue"))["ok"], true);
+    assert!(p.env.host.last_copied().contains("直した曲名"));
+    // 元の値に戻すと、編集の印が消える
+    let rows = edit_rows(
+        &app.edit_preview(&json!({"index": 0, "field": "title", "value": original_title})),
+    );
+    assert_eq!(rows[0]["edited"], json!([]));
+    // 不正な項目、範囲外、数でない BPM
+    let reason = |options: Value| app.edit_preview(&options)["reason"].clone();
+    assert_eq!(
+        reason(json!({"index": 0, "field": "rowid", "value": "x"})),
+        "bad_request"
+    );
+    assert_eq!(
+        reason(json!({"index": 99, "field": "title", "value": "x"})),
+        "bad_request"
+    );
+    assert_eq!(
+        reason(json!({"index": 0, "field": "bpm", "value": "fast"})),
+        "bad_value"
+    );
+    assert_eq!(reason(json!("x")), "bad_request");
+    // 一覧を読み直しても DB の曲名は元のまま
+    let listed = first_session_tracks(app);
+    assert_eq!(listed[0]["title"], original_title);
+}
+
+#[test]
+fn preview_offset_edit_shifts_following_tracks() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let before = edit_rows(&app.get_preview(&json!({})));
+    let offsets = |rows: &[Value]| -> Vec<String> {
+        rows.iter()
+            .map(|row| row["offset"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // 3 曲目（15:00）を 12:00 にすると、後ろの曲もすべて 3 分早まる
+    assert_eq!(before[2]["offset"], "15:00");
+    let after = edit_rows(&app.edit_preview(&json!({"index": 2, "offset": "12:00"})));
+    assert_eq!(after[2]["offset"], "12:00");
+    assert_eq!(after[3]["offset"], "17:00");
+    assert_eq!(after[1]["offset"], before[1]["offset"]);
+    assert_eq!(after[3]["shifted"], true);
+    assert_eq!(after[1]["shifted"], false);
+    let last = after.len() - 1;
+    assert_ne!(after[last]["offset"], before[last]["offset"]);
+
+    // 書き出しにも反映される。JSON の end_utc は次の曲の編集後の開始時刻
+    assert_eq!(app.copy_preview_export(&json!("json"))["ok"], true);
+    let exported: Value = serde_json::from_str(&p.env.host.last_copied()).unwrap();
+    let tracks = exported["tracks"].as_array().unwrap();
+    assert_eq!(tracks[1]["end_utc"], tracks[2]["start_utc"]);
+    assert_eq!(app.copy_preview_export(&json!("youtube"))["ok"], true);
+    assert!(p.env.host.last_copied().contains("12:00 "));
+
+    // 前の曲より前、基準の曲、読めない経過は断る
+    let reason = |options: Value| app.edit_preview(&options)["reason"].clone();
+    assert_eq!(reason(json!({"index": 2, "offset": "4:00"})), "bad_offset");
+    assert_eq!(reason(json!({"index": 0, "offset": "1:00"})), "bad_request");
+    assert_eq!(reason(json!({"index": 2, "offset": "1:2"})), "bad_offset");
+    assert_eq!(reason(json!({"index": 2, "offset": 720})), "bad_offset");
+
+    // すべて戻す
+    let reset = edit_rows(&app.edit_preview(&json!({"reset": true})));
+    assert_eq!(offsets(&reset), offsets(&before));
+    assert_eq!(app.get_preview(&json!({}))["edited"], false);
+}
+
+#[test]
+fn preview_edits_are_dropped_when_reopened() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    app.edit_preview(&json!({"index": 1, "field": "artist", "value": "別名"}));
+    assert_eq!(app.get_preview(&json!({}))["edited"], true);
+    p.open();
+    let data = app.get_preview(&json!({}));
+    assert_eq!(data["edited"], false);
+    assert_ne!(data["tracks"][1]["values"]["artist"], "別名");
+}
+
+#[test]
+fn preview_text_exports_and_dj_name() {
+    let p = PreviewEnv::new();
+    assert_eq!(
+        p.app().copy_preview_export(&json!("csv"))["reason"],
+        "no_preview"
+    );
+    p.open();
+    p.set_open(true);
+    let app = p.app();
+    let data = app.get_preview(&json!({}));
+    let formats: Vec<&str> = data["formats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|format| format["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(formats, ["youtube", "mixcloud_cue", "csv", "json"]);
+    // HTML は save_preview_html で書き出す
+    assert_eq!(
+        app.copy_preview_export(&json!("html"))["reason"],
+        "bad_format"
+    );
+    assert_eq!(
+        app.copy_preview_export(&json!("nope"))["reason"],
+        "bad_format"
+    );
+    // DJ 名はこの画面で決めたものを使う
+    let data = app.get_preview(&json!({"djName": "  DJ Preview  "}));
+    assert_eq!(data["djName"], "DJ Preview");
+    app.copy_preview_export(&json!("json"));
+    let exported: Value = serde_json::from_str(&p.env.host.last_copied()).unwrap();
+    assert_eq!(exported["meta"]["dj_name"], "DJ Preview");
+    // 保存
+    let out = p.env.root.join("out.cue");
+    p.env.host.set_save_choice(Some(&out));
+    let saved = app.save_preview_export(&json!("mixcloud_cue"));
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert!(fs::read_to_string(&out).unwrap().contains("TRACK 01"));
+}
+
+#[test]
+fn month_query_uses_start_time() {
+    let env = Env::new();
+    let ids = |result: Value| -> Vec<String> {
+        assert_eq!(result["ok"], true, "{result}");
+        result["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| str_of(t, "id").to_string())
+            .collect()
+    };
+    // hist-01 は 2026-10-31 15:00 UTC に記録され、開始（15 秒前）は日本時間の 10/31 23:59:45
+    let october = ids(env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-10"})));
+    assert_eq!(october, ["hist-01"]);
+    let november = ids(env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-11"})));
+    assert!(!november.contains(&"hist-01".to_string()));
+    assert!(november.contains(&"hist-02".to_string()));
+    assert!(november.contains(&"hist2-01".to_string()));
+    assert!(ids(env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-09"})))
+    .is_empty());
+    for bad in [
+        json!("2026-13"),
+        json!("2026-1"),
+        json!("x"),
+        json!(null),
+        json!(202611),
+    ] {
+        assert_eq!(
+            env.app.list_tracks(&json!({"kind": "month", "month": bad}))["reason"],
+            "bad_range",
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn key_notation_setting_applies_to_list_and_setlist() {
+    let p = PreviewEnv::new();
+    let app = p.app();
+    let key_of = |title: &str| -> Value {
+        first_session_tracks(app)
+            .into_iter()
+            .find(|t| t["title"] == title)
+            .unwrap()["key"]
+            .clone()
+    };
+    let long_title = "Fixture Track With A Very Long Title (Original Mix)";
+    // 既定は数字（DB の値は Em）
+    assert_eq!(
+        app.get_settings()["settings"]["keyNotation"],
+        "alphanumeric"
+    );
+    assert_eq!(key_of(long_title), "9A");
+    let result = app.set_settings(&json!({"keyNotation": "classic"}));
+    assert_eq!(result["settings"]["keyNotation"], "classic");
+    assert_eq!(key_of(long_title), "Em");
+    // セトリにも効く
+    p.open();
+    let html = app.get_preview(&json!({"template": "rekordbox"}));
+    assert!(str_of(&html, "html").contains(">Em<") || str_of(&html, "html").contains("Em</"));
+    // 不正な値は変えない
+    app.set_settings(&json!({"keyNotation": "raw"}));
+    assert_eq!(app.get_settings()["settings"]["keyNotation"], "classic");
+    let saved: Value =
+        serde_json::from_str(&fs::read_to_string(p.env.ud.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["keyNotation"], "classic");
+}
+
+#[test]
+fn elapsed_and_month_inputs() {
+    assert_eq!(parse_elapsed("0:00"), Some(0));
+    assert_eq!(parse_elapsed(" 12:05 "), Some(725));
+    assert_eq!(parse_elapsed("75:30"), Some(4530));
+    assert_eq!(parse_elapsed("1:02:03"), Some(3723));
+    for bad in [
+        "",
+        "5",
+        "1:2",
+        "1:60",
+        "1:5:00",
+        "1:60:00",
+        "a:00",
+        "-1:00",
+        "1:00:00:00",
+        "１:00",
+    ] {
+        assert_eq!(parse_elapsed(bad), None, "{bad:?}");
+    }
+    let (start, end) = parse_month(&json!("2026-12"), "Asia/Tokyo").unwrap();
+    assert_eq!(start.to_rfc3339(), "2026-11-30T15:00:00+00:00");
+    assert_eq!(end.to_rfc3339(), "2026-12-31T15:00:00+00:00");
+    for bad in [
+        json!("2026-00"),
+        json!("2026-13"),
+        json!("26-11"),
+        json!("2026/11"),
+        json!(null),
+    ] {
+        assert!(parse_month(&bad, "Asia/Tokyo").is_none(), "{bad}");
+    }
 }
