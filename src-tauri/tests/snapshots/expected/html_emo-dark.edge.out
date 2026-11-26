@@ -12,53 +12,58 @@
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
 html { background: #0b0822; }
-body { width: 1080px; margin: 0; padding: 40px 48px 28px; color: #f1ecff;
+/* 1 曲の高さは rekordbox（24px）の 1.5 倍以内（決定 2026-11-26） */
+body { width: 1080px; margin: 0; padding: 24px 28px 18px; color: #f1ecff;
   background: /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
     radial-gradient(900px 600px at 10% 0%, rgba(255,46,151,.40), transparent 60%),
     radial-gradient(800px 600px at 100% 20%, rgba(0,229,255,.28), transparent 60%),
     radial-gradient(900px 700px at 30% 100%, rgba(124,58,237,.45), transparent 60%),
     linear-gradient(160deg, #0a0a2e 0%, #1a0b3d 50%, #2b0a3d 100%);
-  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 20px; line-height: 1.3; }
-.cap { font-size: 14px; letter-spacing: .5em; color: #6ff3ff; text-shadow: 0 0 12px rgba(0,229,255,.8); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
-h1 { margin: 6px 0 6px; font-size: 56px; line-height: 1.1; font-weight: 800; letter-spacing: -.01em;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.3; }
+.cap { font-size: 11px; letter-spacing: .4em; color: #6ff3ff; text-shadow: 0 0 12px rgba(0,229,255,.8); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+h1 { margin: 2px 0 4px; font-size: 32px; line-height: 1.1; font-weight: 800; letter-spacing: -.01em;
   background: linear-gradient(90deg, #6ff3ff, #ff7ad9 55%, #c4a1ff); -webkit-background-clip: text; background-clip: text; color: transparent; /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
-  filter: drop-shadow(0 0 18px rgba(255,90,200,.55)); overflow-wrap: anywhere; }
-.meta { margin: 0 0 20px; font-size: 18px; color: #d9cffa; text-shadow: 0 0 10px rgba(196,161,255,.6); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
-.list { display: flex; flex-direction: column; gap: 8px; }
-.card { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 8px 20px 8px 12px; border-radius: 18px;
+  filter: drop-shadow(0 0 12px rgba(255,90,200,.55)); overflow-wrap: anywhere; }
+.meta { margin: 0 0 12px; font-size: 13px; color: #d9cffa; text-shadow: 0 0 10px rgba(196,161,255,.6); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.list { display: flex; flex-direction: column; gap: 4px; }
+.card { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 3px 14px 3px 6px; border-radius: 10px;
   background: rgba(255,255,255,.08); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
-  border: 1px solid rgba(255,255,255,.22); box-shadow: 0 10px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25); }
-.no { flex: none; width: 64px; text-align: center; font-size: 40px; font-weight: 800; line-height: 1; color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255,255,255,.85); text-shadow: 0 0 18px rgba(0,229,255,.7); font-variant-numeric: tabular-nums; } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+  border: 1px solid rgba(255,255,255,.22); box-shadow: 0 4px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25); }
+.no { flex: none; width: 32px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1; color: transparent;
+  -webkit-text-stroke: 1px rgba(255,255,255,.85); text-shadow: 0 0 10px rgba(0,229,255,.7); font-variant-numeric: tabular-nums; } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
 /* アートワークはカードの背景に敷く。文字が読めるよう、薄くぼかして暗い膜を重ねる（膜は文字の多い左右を濃くする） */
 .art { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
 .art img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .5; filter: blur(3px) saturate(1.3); transform: scale(1.08); }
 .art::after { content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, rgba(14,8,40,.72) 0%, rgba(14,8,40,.5) 45%, rgba(14,8,40,.5) 70%, rgba(14,8,40,.72) 100%); }
 .card:has(.art img:not([src=""])) :is(.title, .sub2, .side) { text-shadow: 0 1px 3px rgba(0,0,0,.7); }
-.title { font-size: 22px; font-weight: 700; color: #fff; }
-.artist { font-size: 16px; color: #ff9be4; text-shadow: 0 0 10px rgba(255,90,200,.5); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
-.sub2 { margin-top: 2px; font-size: 14px; color: #cfc4f0; }
-.side { font-size: 15px; color: #cfc4f0; }
-.start { font-size: 22px; font-weight: 700; color: #6ff3ff; text-shadow: 0 0 14px rgba(0,229,255,.8); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.title { font-size: 15px; font-weight: 700; color: #fff; }
+.artist { font-size: 13px; color: #ff9be4; text-shadow: 0 0 10px rgba(255,90,200,.5); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.sub2 { font-size: 12px; color: #cfc4f0; }
+.side { font-size: 13px; color: #cfc4f0; }
+.start { font-size: 15px; font-weight: 700; color: #6ff3ff; text-shadow: 0 0 14px rgba(0,229,255,.8); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
 .off { color: #d9cffa; }
-.bpm, .key { padding: 1px 10px; border-radius: 999px; border: 1px solid rgba(255,122,217,.7); color: #ffc2ee; font-size: 14px; }
+.bpm, .key { padding: 0 7px; border-radius: 999px; border: 1px solid rgba(255,122,217,.7); color: #ffc2ee; font-size: 12px; }
 .bpm:empty, .key:empty { display: none; }
 /* キーがないときは中の span が残るので、文字側（キーがあれば必ず入る）が空なら枠ごと隠す */
 .key:has(> .kl:empty) { display: none; }
-footer { margin-top: 20px; font-size: 14px; color: #b9aedf; text-align: center; }
+footer { margin-top: 12px; font-size: 12px; color: #b9aedf; text-align: center; }
 /* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
 .meta span:empty { display: none; }
 .meta span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
 img[src=""] { display: none; }
 .art:has(img[src=""]) { display: none; }
-.main { flex: 1; min-width: 0; }
-.title { overflow-wrap: anywhere; }
+/* 1 曲 1 行。曲名、アーティスト、ほかの列を横に並べ、はみ出したらほかの列、アーティストの順に詰める */
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; white-space: nowrap; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; }
+.artist { flex: 0 3 auto; }
+.sub2 { flex: 0 9 auto; }
 .artist:empty { display: none; }
-.side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+.side { flex: none; display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .side span:empty { display: none; }
 .side-row { display: flex; align-items: center; gap: 8px; }
-.sub2 { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.sub2 { display: flex; gap: 10px; }
 .sub2 span:empty { display: none; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
