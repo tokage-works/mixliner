@@ -1,4 +1,5 @@
-//! ウィンドウの外側の仕事：単一起動、エラーのダイアログ、WebView2 の一時データの後始末。
+//! ウィンドウの外側の仕事：単一起動、エラーのダイアログ、WebView2 の一時データの後始末、
+//! OS のテーマに合うウィンドウの地の色。
 //!
 //! ウィンドウそのものの組み立ては main.rs にある。
 
@@ -7,7 +8,10 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
+use windows::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, HANDLE,
+};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow, MB_ICONERROR,
@@ -25,6 +29,60 @@ const RETRY_INTERVAL: Duration = Duration::from_millis(200);
 pub const WEBVIEW_ERROR: &str = "画面を表示できませんでした。\n\n\
 Microsoft Edge WebView2 ランタイムが必要です。\
 インストールされていない場合は Microsoft の配布ページから入手してください。";
+
+/// ライトの地の色（ui/styles.css の :root の --bg。docs/DESIGN.md の bg）。
+/// どちらかを変えたら、もう一方もそろえる（tests/ui.rs が一致を確かめる）
+pub const BACKGROUND_LIGHT: (u8, u8, u8) = (0xF4, 0xF5, 0xF6);
+/// ダークの地の色（ui/styles.css の prefers-color-scheme: dark の --bg）。そろえ方はライトと同じ
+pub const BACKGROUND_DARK: (u8, u8, u8) = (0x16, 0x17, 0x1A);
+
+/// アプリのテーマの設定（HKCU の Personalize の AppsUseLightTheme）を読んだ結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeSetting {
+    /// 値がある。0 ならダーク、ほかはライト
+    Value(u32),
+    /// キーか値が無い。Windows の既定のライトとみなす
+    Missing,
+    /// 読めなかった（型が違う、権限がない など）
+    Unreadable,
+}
+
+/// テーマの設定に合う地の色。読めないときは、テーマを見る前と同じダークにする。
+pub fn background_for(setting: ThemeSetting) -> (u8, u8, u8) {
+    match setting {
+        ThemeSetting::Value(0) | ThemeSetting::Unreadable => BACKGROUND_DARK,
+        ThemeSetting::Value(_) | ThemeSetting::Missing => BACKGROUND_LIGHT,
+    }
+}
+
+/// アプリのテーマの設定を読む。WebView2 の prefers-color-scheme も同じ設定に従う。
+pub fn read_theme_setting() -> ThemeSetting {
+    let mut value: u32 = 0;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            &HSTRING::from("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    if status == ERROR_SUCCESS {
+        ThemeSetting::Value(value)
+    } else if status == ERROR_FILE_NOT_FOUND {
+        ThemeSetting::Missing
+    } else {
+        ThemeSetting::Unreadable
+    }
+}
+
+/// いまの OS のテーマに合うウィンドウの地の色。ウィンドウを作るたびに読む。
+pub fn window_background() -> (u8, u8, u8) {
+    background_for(read_theme_setting())
+}
 
 /// エラーのダイアログを出す。
 pub fn show_error(message: &str) {
@@ -184,6 +242,25 @@ mod tests {
         let lock: Option<u8> =
             wait_for_single_instance(|| None, || false, Duration::ZERO, std::thread::sleep);
         assert_eq!(lock, None);
+    }
+
+    #[test]
+    fn background_follows_apps_use_light_theme() {
+        assert_eq!(background_for(ThemeSetting::Value(0)), BACKGROUND_DARK);
+        assert_eq!(background_for(ThemeSetting::Value(1)), BACKGROUND_LIGHT);
+        // 1 以外の 0 でない値もライト
+        assert_eq!(background_for(ThemeSetting::Value(2)), BACKGROUND_LIGHT);
+        // 値が無いのは Windows の既定（ライト）
+        assert_eq!(background_for(ThemeSetting::Missing), BACKGROUND_LIGHT);
+        // 読めないときはテーマを見る前と同じダーク
+        assert_eq!(background_for(ThemeSetting::Unreadable), BACKGROUND_DARK);
+    }
+
+    #[test]
+    fn reading_theme_setting_does_not_fail() {
+        // 実行した PC の設定によって結果は変わる。落ちずに、どれかの色になることだけを見る
+        let color = window_background();
+        assert!(color == BACKGROUND_LIGHT || color == BACKGROUND_DARK);
     }
 
     #[test]

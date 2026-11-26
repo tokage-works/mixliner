@@ -77,6 +77,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - InPrivate。保存先は `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2` で、起動時と終了時に消す。
 - 同梱の画面（`http://tauri.localhost`）と `about:blank` 以外へは移動させない。新しいウィンドウとダウンロードは拒否する。
 - 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。F5 と右クリックは画面の側で受ける。
+- ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#f4f5f6`、ダーク `#16171a`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
 - CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。
 - セトリの iframe は `sandbox="allow-same-origin"` で、テンプレートのスクリプトは動かない（コンソールに「Blocked script execution in 'about:srcdoc'」と出るのは、Tauri が差し込むスクリプトが止められているためで、正常）。
 

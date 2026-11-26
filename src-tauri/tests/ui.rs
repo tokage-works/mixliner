@@ -2,6 +2,7 @@
 //!
 //! 含むもの：pywebview の名残がないこと、インラインの script とイベントハンドラーがないこと
 //! （CSP の script-src 'self' と合わせるため）。
+//! ウィンドウの地の色（shell.rs）が CSS の --bg と同じこと。
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -281,6 +282,40 @@ fn html_has_no_inline_script_or_handlers() {
         "CSP（script-src 'self'）で動かないインラインがあります:\n{}",
         found.join("\n")
     );
+}
+
+/// `--bg: #rrggbb` の色。
+fn bg_token(css: &str) -> Option<(u8, u8, u8)> {
+    let token =
+        Regex::new(r"--bg:\s*#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})\s*;").unwrap();
+    let c = token.captures(css)?;
+    let part = |i: usize| u8::from_str_radix(&c[i], 16).unwrap();
+    Some((part(1), part(2), part(3)))
+}
+
+#[test]
+fn window_background_matches_css_bg() {
+    // ウィンドウと WebView の地（shell.rs）は、読み込み後の CSS の地と同じ色にする
+    let css = read_ui("styles.css");
+    let dark_at = css
+        .find("@media (prefers-color-scheme: dark)")
+        .expect("styles.css にダークの指定");
+    assert_eq!(
+        bg_token(&css[..dark_at]),
+        Some(rsr::shell::BACKGROUND_LIGHT),
+        "styles.css のライトの --bg と shell.rs の BACKGROUND_LIGHT が違います"
+    );
+    assert_eq!(
+        bg_token(&css[dark_at..]),
+        Some(rsr::shell::BACKGROUND_DARK),
+        "styles.css のダークの --bg と shell.rs の BACKGROUND_DARK が違います"
+    );
+    // ほかの CSS（preview.css）は --bg を上書きしない（セトリ画像のウィンドウも同じ地の色を使う）
+    for (name, text) in ui_files("css") {
+        if name != "styles.css" {
+            assert_eq!(bg_token(&text), None, "{name} が --bg を上書きしています");
+        }
+    }
 }
 
 // 以下は、検査そのものが違反を見つけられることの確認

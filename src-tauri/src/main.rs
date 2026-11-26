@@ -31,8 +31,6 @@ const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログ
 const MAIN_LABEL: &str = "main";
 const PREVIEW_LABEL: &str = "preview";
 const PREVIEW_TITLE: &str = "セトリ画像";
-/// 画面の地の色（ui/styles.css の --bg）。読み込みの前に白く光らないようにする
-const BACKGROUND: Color = Color(0x16, 0x17, 0x1A, 0xFF);
 /// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
@@ -214,10 +212,13 @@ fn base_builder<'a>(
     url: WebviewUrl,
     storage: &std::path::Path,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    // 画面の地の色（ui/styles.css の --bg）を OS のテーマに合わせて選ぶ。
+    // 読み込みの前に、テーマと違う色（白や黒）が光らないようにする
+    let (red, green, blue) = shell::window_background();
     WebviewWindowBuilder::new(handle, label, url)
         // 最初の読み込みが終わってから見せる（白い画面がちらつかないように）
         .visible(false)
-        .background_color(BACKGROUND)
+        .background_color(Color(red, green, blue, 0xFF))
         // 履歴や Cookie を残さない。保存先は起動時と終了時に消す
         .incognito(true)
         .data_directory(storage.to_path_buf())
