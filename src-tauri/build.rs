@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 fn main() {
     embed_templates();
+    silence_openssl_pdb_warning();
     // 画面から呼べる関数を、ウィンドウごとの権限（capabilities）で制限できるように宣言する
     let attributes =
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
@@ -24,6 +25,15 @@ fn main() {
             "save_preview_html",
         ]));
     tauri_build::try_build(attributes).expect("tauri-build に失敗しました");
+}
+
+/// 同梱してビルドした OpenSSL のライブラリは、ビルド先に置かれないデバッグ情報（ossl_static.pdb）を
+/// 参照している。そのため MSVC のリンカーが、オブジェクトごとに LNK4099（PDB が見つからない）を出す。
+/// OpenSSL の中をデバッグすることはないので、この警告だけを止める（exe、例、試験のすべて）。
+fn silence_openssl_pdb_warning() {
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg=/ignore:4099");
+    }
 }
 
 /// 同梱のテンプレート（templates/setlist/*.html）をすべて exe に埋め込むための一覧を作る。
