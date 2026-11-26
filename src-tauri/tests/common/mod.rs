@@ -565,6 +565,279 @@ pub fn make_fixture(root: &Path, key: Option<&str>) -> Fixture {
     }
 }
 
+// ---- rekordbox のない環境で画面を確かめるためのデモの DB（examples/demo_db.rs） ----
+
+/// デモの回の HistoryID（2026/11/26）
+pub const DEMO_DAY: &str = "h-1126";
+
+/// デモの曲：曲名, アーティスト, アルバム, ジャンル, レーベル, キー, BPM, 長さ（秒）, アートワークの 2 色
+type DemoTrack = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    f64,
+    i64,
+    [u8; 3],
+    [u8; 3],
+);
+/// すべて架空の曲名と名前
+const DEMO_TRACKS: [DemoTrack; 10] = [
+    (
+        "Opening Lights",
+        "Aster Field",
+        "First Signals",
+        "Deep House",
+        "Quiet Harbor",
+        "8A",
+        120.0,
+        368,
+        [32, 64, 160],
+        [120, 200, 255],
+    ),
+    (
+        "真夜中のメトロノーム",
+        "ミナト灯台",
+        "夜行列車 EP",
+        "House",
+        "Quiet Harbor",
+        "Am",
+        122.0,
+        402,
+        [200, 60, 90],
+        [255, 190, 120],
+    ),
+    (
+        "Glass Garden (Extended Mix)",
+        "Nova Parcel",
+        "Greenhouse",
+        "Progressive House",
+        "Lumen Works",
+        "10B",
+        124.0,
+        455,
+        [20, 120, 90],
+        [200, 255, 170],
+    ),
+    (
+        "Paper Planets",
+        "Kite & Compass",
+        "Paper Planets",
+        "Tech House",
+        "Lumen Works",
+        "5A",
+        125.0,
+        331,
+        [90, 40, 160],
+        [255, 120, 220],
+    ),
+    (
+        "ネオンの坂道",
+        "白昼夢通信",
+        "ネオンの坂道",
+        "Techno",
+        "Signal Yard",
+        "F#m",
+        128.0,
+        389,
+        [10, 10, 40],
+        [0, 230, 255],
+    ),
+    (
+        "Undertow",
+        "Harbor Unit feat. 霧島ユウ",
+        "Tides",
+        "Techno",
+        "Signal Yard",
+        "2A",
+        130.0,
+        420,
+        [0, 40, 60],
+        [60, 160, 200],
+    ),
+    (
+        "Sunday Static (Club Edit)",
+        "Low Orbit Club",
+        "Static Days",
+        "Breaks",
+        "Pulse Kitchen",
+        "11B",
+        132.0,
+        298,
+        [240, 140, 20],
+        [255, 240, 150],
+    ),
+    (
+        "Afterglow Machine",
+        "Aster Field",
+        "First Signals",
+        "Progressive House",
+        "Quiet Harbor",
+        "Db",
+        126.5,
+        377,
+        [120, 20, 40],
+        [255, 100, 60],
+    ),
+    (
+        "Long Way Home Through The Sleeping City (Original Mix)",
+        "The Midnight Cartographers",
+        "Maps For Nobody",
+        "Melodic Techno",
+        "Pulse Kitchen",
+        "9A",
+        123.0,
+        512,
+        [30, 30, 30],
+        [180, 180, 200],
+    ),
+    (
+        "おやすみの合図",
+        "ミナト灯台",
+        "夜行列車 EP",
+        "Ambient",
+        "Quiet Harbor",
+        "C",
+        92.0,
+        264,
+        [250, 220, 230],
+        [140, 170, 255],
+    ),
+];
+
+/// 2 色のななめのグラデーションに円を重ねた画像（PNG）。ぼかしても色の違いが見えるように
+fn demo_artwork(from: [u8; 3], to: [u8; 3]) -> Vec<u8> {
+    const SIZE: u32 = 240;
+    let mut data = Vec::with_capacity((SIZE * SIZE * 3) as usize);
+    let center = SIZE as f64 * 0.62;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let t = (x + y) as f64 / (2 * (SIZE - 1)) as f64;
+            let dx = x as f64 - center;
+            let dy = y as f64 - center * 0.8;
+            let in_circle = (dx * dx + dy * dy).sqrt() < SIZE as f64 * 0.22;
+            for channel in 0..3 {
+                let base = from[channel] as f64 * (1.0 - t) + to[channel] as f64 * t;
+                let value = if in_circle { 255.0 - base * 0.5 } else { base };
+                data.push(value.round().clamp(0.0, 255.0) as u8);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, SIZE, SIZE);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .unwrap_or_else(|_| panic!("PNG のヘッダー"));
+        writer
+            .write_image_data(&data)
+            .unwrap_or_else(|_| panic!("PNG の画素"));
+    }
+    out
+}
+
+/// dest に、平文のデモの DB（master.db と share）を作る。-wal は残さない（rekordbox の終了後と同じ形）。
+/// 中身は固定の架空の DB（端の場合の確かめ用）に、アートワークつきの 10 曲の回（DEMO_DAY）を足したもの。
+/// master.db のパスを返す。
+pub fn build_demo(dest: &Path) -> PathBuf {
+    fs::create_dir_all(dest).unwrap_or_else(|_| panic!("フォルダを作る"));
+    let path = build_fixture(dest, None);
+    let art_dir = dest
+        .join("share")
+        .join("PIONEER")
+        .join("Artwork")
+        .join("demo");
+    fs::create_dir_all(&art_dir).unwrap_or_else(|_| panic!("フォルダを作る"));
+    {
+        let db = Connection::open(&path).unwrap_or_else(|_| panic!("書き込み用に開く"));
+        db.execute_batch("BEGIN")
+            .unwrap_or_else(|_| panic!("BEGIN"));
+        exec(
+            &db,
+            "INSERT INTO djmdHistory (ID, Seq, Name, Attribute, ParentID, DateCreated, \
+             rb_local_deleted, created_at, updated_at) VALUES (?1, 6, '26', 0, 'h-11', '2026-11-26', 0, \
+             '2026-11-26 00:00:00.000 +00:00', '2026-11-26 00:00:00.000 +00:00')",
+            &[&DEMO_DAY],
+        );
+        // 2026-11-26 11:00 UTC（日本時間の 20:00）から、曲の長さより少し短い間隔で並べる
+        let start = chrono::NaiveDate::from_ymd_opt(2026, 11, 26)
+            .and_then(|date| date.and_hms_opt(11, 0, 0))
+            .unwrap_or_else(|| panic!("日時"));
+        let mut offset = 0i64;
+        for (index, (title, artist, album, genre, label, key, bpm, length, from, to)) in
+            DEMO_TRACKS.iter().enumerate()
+        {
+            let number = index + 1;
+            let content_id = format!("demo-{number:02}");
+            let file = format!("demo-{number:02}.png");
+            fs::write(art_dir.join(&file), demo_artwork(*from, *to))
+                .unwrap_or_else(|_| panic!("png"));
+            let image = format!("/PIONEER/Artwork/demo/{file}");
+            let artist_id = put_name(&db, "djmdArtist", "Name", Some(artist));
+            let album_id = put_name(&db, "djmdAlbum", "Name", Some(album));
+            let genre_id = put_name(&db, "djmdGenre", "Name", Some(genre));
+            let label_id = put_name(&db, "djmdLabel", "Name", Some(label));
+            let key_id = put_name(&db, "djmdKey", "ScaleName", Some(key));
+            let bpm = (bpm * 100.0).round() as i64;
+            let folder = format!("C:/demo/{content_id}.mp3");
+            let year = 2020 + (index as i64 % 6);
+            exec(
+                &db,
+                "INSERT INTO djmdContent (ID, FolderPath, Title, ArtistID, AlbumID, GenreID, \
+                 LabelID, KeyID, BPM, Length, ImagePath, ReleaseYear, DJPlayCount) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                &[
+                    &content_id,
+                    &folder,
+                    title,
+                    &artist_id,
+                    &album_id,
+                    &genre_id,
+                    &label_id,
+                    &key_id,
+                    &bpm,
+                    length,
+                    &image,
+                    &year,
+                    &(number as i64),
+                ],
+            );
+            let created = (start + chrono::Duration::seconds(offset))
+                .format("%Y-%m-%d %H:%M:%S.000 +00:00")
+                .to_string();
+            exec(
+                &db,
+                "INSERT INTO djmdSongHistory (ID, HistoryID, ContentID, TrackNo, \
+                 rb_local_deleted, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)",
+                &[
+                    &format!("demo-hist-{number:02}"),
+                    &DEMO_DAY,
+                    &content_id,
+                    &(number as i64),
+                    &created,
+                ],
+            );
+            offset += length - 60 - (index as i64 * 7) % 40;
+        }
+        db.execute_batch("COMMIT")
+            .unwrap_or_else(|_| panic!("COMMIT"));
+        // -wal を本体に書き戻して、WAL をやめる（-wal と -shm を残さない）
+        db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE")
+            .unwrap_or_else(|_| panic!("書き戻し"));
+    }
+    for suffix in ["-wal", "-shm"] {
+        let side = PathBuf::from(format!("{}{suffix}", path.display()));
+        if side.exists() {
+            fs::remove_file(&side).unwrap_or_else(|_| panic!("副ファイルを消す"));
+        }
+    }
+    path
+}
+
 /// フォルダの直下のファイル名（並べ替え済み）
 pub fn file_names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)

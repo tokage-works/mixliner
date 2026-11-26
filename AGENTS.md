@@ -56,7 +56,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 11 個、セトリ画像 6 個） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ画像、`common.js` が両方で使う関数） |
-| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |
+| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
 v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）と設定ファイル（settings.json、key.dpapi）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
@@ -98,7 +98,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 
 手順（必要なもの、ビルド先、開発用の環境変数、架空の DB、アイコン、画面と exe の確かめ方）は `docs/development.md`。README は使う人向けで、開発の手順は書かずに `docs/development.md` へリンクする。ここには AI が守る決まりだけを書く。
 
-- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
+- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`dev:demo`（rekordbox のない環境でデモの DB を読んで起動する。ルートの `dev-demo.bat` からも呼べる）、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
 - `tauri dev` は使わない（「同梱の画面以外へ移動させない」制限に止められて何も出ない）。`ui/` を変えたら起動し直す。
 - `npm run build` は `%ProgramData%\rekordbox-setlist-recorder\target` でビルドする（OpenSSL がビルド先のパスを exe に埋め込むため）。できた exe にユーザー名を含むパスがあれば失敗する。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）を変えない。変わると全体のビルドのやり直しになる。

@@ -2,6 +2,8 @@
 # テンプレートや出力の期待値が、環境の git の設定で変わらないようにするため。
 # 出力の期待値（src-tauri/tests/snapshots/expected/）は、その中の .gitattributes でバイト列のまま扱う。
 * text=auto eol=lf
+# バッチファイルは LF だと cmd が行を読み違えることがあるので CRLF
+*.bat text eol=crlf
 
 *.ico binary
 *.png binary

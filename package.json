@@ -6,6 +6,7 @@
   "scripts": {
     "tauri": "node scripts/with-target.mjs tauri",
     "dev": "node scripts/with-target.mjs cargo run --manifest-path src-tauri/Cargo.toml",
+    "dev:demo": "node scripts/dev-demo.mjs",
     "build": "node scripts/build-release.mjs",
     "release:local": "node scripts/release-local.mjs",
     "test:rust": "node scripts/with-target.mjs cargo test --manifest-path src-tauri/Cargo.toml",

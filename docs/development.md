@@ -27,6 +27,7 @@ Tauri の CLI が `node_modules` に入る。クラウド同期のフォルダ�
 
 ```
 npm run dev                # debug 版をビルドして起動する
+npm run dev:demo           # rekordbox のない環境で、デモの DB を読む debug 版を起動する（下の「デモの DB で起動する」）
 npm run test:rust          # テスト
 npm run clippy             # lint（警告はエラー）
 npm run fmt:check          # 整形の確認（直すときは cargo fmt --manifest-path src-tauri/Cargo.toml）
@@ -83,6 +84,22 @@ debug 版だけが読む。`npm run build` で作った exe では無視する�
 | `RSR_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
 | `RSR_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
 | `RSR_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
+
+## デモの DB で起動する
+
+rekordbox の入っていない PC で画面やセトリ画像を確かめるとき：
+
+```
+npm run dev:demo           # デモの DB を作り直して起動する。設定は前回のものを使う
+npm run dev:demo -- --reset  # 設定も消してから起動する
+```
+
+ルートの `dev-demo.bat` をダブルクリックしても同じ（引数はそのまま渡す。ドライブ文字は大文字にそろえてから動かす）。
+
+- `%LOCALAPPDATA%\rekordbox-setlist-recorder\demo\db` に平文のデモの DB（`master.db` と `share`）を毎回作り直し、`RSR_DEV_DB_PATH`、`RSR_DEV_PLAIN_DB=1`、`RSR_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
+- 実際の rekordbox のフォルダ、設定（`%APPDATA%\rekordbox-setlist-recorder`）、鍵には触れない。
+- 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきの 10 曲の回（2026/11/26）を足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
+- rekordbox の「再生時間設定」は読めないので、補正は 0 秒になる。変えるときは設定の画面で指定する。
 
 ## 架空の DB
 

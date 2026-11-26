@@ -8,8 +8,8 @@ use std::path::Path;
 
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeZone, Utc};
 use common::{
-    build_closed_fixture, build_fixture, build_odd_types, create_mini, memory_db, random_key,
-    run_sql, DAY1, DAY2, UNKNOWN_HISTORY,
+    build_closed_fixture, build_demo, build_fixture, build_odd_types, create_mini, memory_db,
+    random_key, run_sql, DAY1, DAY2, DEMO_DAY, UNKNOWN_HISTORY,
 };
 use rsr::history::{list_sessions, list_tracks_in_range, list_tracks_in_session, HistoryError};
 use rsr::model::{PlayedTrack, Session};
@@ -68,6 +68,39 @@ fn sessions_are_named_counted_and_ordered() {
     assert_eq!(by_id(Some(DAY1)).last_utc, utc(2026, 10, 31, 15, 40, 0, 0));
     assert_eq!(by_id(Some(DAY2)).first_utc, utc(2026, 11, 1, 3, 0, 0, 0));
     assert_eq!(by_id(Some(DAY2)).last_utc, utc(2026, 11, 1, 3, 20, 0, 0));
+}
+
+/// npm run dev:demo の DB：-wal を残さず、デモの回がアートワークつきで読める
+#[test]
+fn demo_db_has_demo_session() {
+    let dir = TempDir::new().unwrap();
+    let path = build_demo(&dir.path().join("demo"));
+    for suffix in ["-wal", "-shm"] {
+        assert!(!Path::new(&format!("{}{suffix}", path.display())).exists());
+    }
+    let db = open(&path, None);
+    let sessions = list_sessions(&db).unwrap();
+    let demo = sessions
+        .iter()
+        .find(|s| s.history_id.as_deref() == Some(DEMO_DAY))
+        .unwrap();
+    assert_eq!(demo.name.as_deref(), Some("2026/11/26"));
+    assert_eq!(demo.track_count, 10);
+    // 固定の架空の DB の回もそのまま残る
+    assert!(sessions
+        .iter()
+        .any(|s| s.history_id.as_deref() == Some(DAY1)));
+    let tracks = list_tracks_in_session(&db, Some(DEMO_DAY)).unwrap();
+    assert_eq!(tracks.len(), 10);
+    assert!(tracks
+        .windows(2)
+        .all(|w| w[0].created_at_utc < w[1].created_at_utc));
+    let share = path.parent().unwrap().join("share");
+    for track in &tracks {
+        assert!(track.title.is_some() && track.artist.is_some() && track.bpm.is_some());
+        let image = track.image_path.as_deref().unwrap();
+        assert!(share.join(image.trim_start_matches('/')).is_file());
+    }
 }
 
 #[test]
