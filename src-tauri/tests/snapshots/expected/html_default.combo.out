@@ -43,7 +43,6 @@ td[data-col="bpm"] { text-align: right; }
 .artist:empty { display: none; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
-footer { margin-top: 10px; font-size: 12px; color: #8a8a8a; }
 </style>
 <style data-rsr-hidden>[data-col="album"],[data-col="comment"],[data-col="label"]{display:none!important}</style><style data-rsr-layout>th[data-col="title"]{width:300px!important;min-width:300px!important;max-width:300px!important}th[data-col="artist"]{width:220px!important;min-width:220px!important;max-width:220px!important}th[data-col="key"]{width:90px!important;min-width:90px!important;max-width:90px!important}th[data-col="bpm"]{width:16px!important;min-width:16px!important;max-width:16px!important}table{width:1400px!important}body{width:1500px!important}</style></head>
 <body>
@@ -73,6 +72,5 @@ footer { margin-top: 10px; font-size: 12px; color: #8a8a8a; }
 
 </tbody>
 </table>
-<footer>開始時刻は再生時間設定 15 秒で補正 ・ rekordbox-setlist-recorder 0.1.0-snapshot</footer>
 </body>
 </html>

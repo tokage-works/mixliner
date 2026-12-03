@@ -44,7 +44,6 @@ h1 { margin: 0 0 4px; font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho Pro
 .bpm:empty, .key:empty { display: none; }
 /* キーがないときは中の span が残るので、文字側（キーがあれば必ず入る）が空なら枠ごと隠す */
 .key:has(> .kl:empty) { display: none; }
-footer { margin-top: 12px; font-size: 12px; color: #6e5282; text-align: center; }
 /* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
 .meta span:empty { display: none; }
 .meta span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
@@ -91,6 +90,5 @@ img[src=""] { display: none; }
 <div class="card"><div class="no">8</div><div class="art" data-col="artwork"><img src="" alt=""></div><div class="main"><div class="title">Last</div><div class="artist" data-col="artist">Z</div><div class="sub2"><span data-col="album"></span><span data-col="genre"></span><span data-col="label"></span><span data-col="remixer"></span><span data-col="composer"></span><span data-col="original_artist"></span><span data-col="year"></span><span data-col="play_count"></span><span data-col="rating"></span><span data-col="length">0:59</span><span data-col="my_tag"></span><span data-col="comment"></span></div></div><div class="side"><span class="start" data-col="start">12:16</span><div class="side-row"><span class="off" data-col="offset">16:25</span><span class="bpm" data-col="bpm">100</span><span class="key" data-col="key"><span class="kn">12</span><span class="kl">A</span></span></div></div></div>
 
 </div>
-<footer>開始時刻は再生時間設定 15 秒で補正 ・ rekordbox-setlist-recorder 0.1.0-snapshot</footer>
 </body>
 </html>
