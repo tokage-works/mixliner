@@ -63,7 +63,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
-| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |
+| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
 v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。

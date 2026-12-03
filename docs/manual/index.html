@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rekordbox Setlist Recorder テスト版の使い方</title>
+<!--
+  テストユーザー向けの使い方。いまはランダムダンスの集計用の JSON を書き出してもらうことが目的。
+  画像は images/ に置き、配るときは npm run manual で 1 つの HTML にまとめる（dist/manual.html）。
+  色と書体はアプリと同じトークン（docs/DESIGN.md、ui/styles.css）だけを使う。
+  画面の写真は架空のデモの DB（npm run dev:demo）で撮ったもの。
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f6;
+  --surface: #ffffff;
+  --fg: #1b1c1e;
+  --muted: #565a61;
+  --line: #d5d8dc;
+  --accent: #2153c4;
+  --warn: #9a5a00;
+  --radius: 4px;
+  --font-ui: "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-num: "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16171a;
+    --surface: #1e2024;
+    --fg: #e4e6e9;
+    --muted: #a0a4ab;
+    --line: #31343a;
+    --accent: #7ea6f5;
+    --warn: #e8a84a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.75 var(--font-ui);
+}
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.35; }
+.lead { margin: 0 0 8px; }
+h2 {
+  margin: 44px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 20px;
+  line-height: 1.4;
+}
+p, ul, ol { margin: 0 0 12px; }
+li { margin: 2px 0; }
+kbd, code { font-family: var(--font-num); font-size: 0.92em; }
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.muted { color: var(--muted); }
+
+/* 手順。番号はアプリの強調の色 */
+.step { margin: 28px 0 0; }
+.step h3 { display: flex; gap: 10px; align-items: baseline; margin: 0 0 6px; font-size: 17px; }
+.step h3 b { color: var(--accent); font: 700 20px/1 var(--font-num); }
+
+/* 画面の写真。枠を付けて紙面と分ける */
+figure { margin: 10px 0 0; }
+figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+figcaption { margin-top: 6px; color: var(--muted); font-size: 13px; }
+
+/* 写真の上の印。本文の「①」と対応する */
+.callouts { position: relative; display: inline-block; max-width: 100%; }
+.mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  font: 700 14px/1 var(--font-num);
+}
+/* 押す項目を囲む枠 */
+.box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+}
+.ref {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  font: 700 12px/1 var(--font-num);
+  vertical-align: 1px;
+}
+
+/* 注意。warn はアプリで「気をつける行」に使う色 */
+.note {
+  margin: 16px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--warn);
+  background: var(--surface);
+}
+.note p:last-child { margin-bottom: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: var(--surface); }
+th, td { padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 400; white-space: nowrap; }
+
+footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 520px) {
+  body { font-size: 14px; }
+  h1 { font-size: 21px; }
+  .mark { width: 22px; height: 22px; font-size: 12px; border-width: 1px; }
+}
+@media print {
+  body { background: #fff; }
+  h2, .step h3 { break-after: avoid; }
+  figure, table { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>rekordbox Setlist Recorder テスト版の使い方</h1>
+<p class="lead">rekordbox の再生履歴から、かけた曲と開始時刻を書き出すツールです。今回は、VRChat のランダムダンスの集計に使う <strong>JSON ファイル</strong> を書き出してもらうために渡しています。</p>
+<p class="muted">rekordbox のデータは読むだけで、書き換えません。</p>
+
+<h2>1. 起動する</h2>
+<ol>
+  <li><code>rekordbox-setlist-recorder.exe</code> を好きなフォルダに置き、ダブルクリックします。インストールは要りません。</li>
+  <li>「Windows によって PC が保護されました」と出たら、「詳細情報」を押してから「実行」を押します。</li>
+</ol>
+<p class="muted">rekordbox は起動中でも終了後でもかまいません。Windows 10 / 11、rekordbox 6 か 7 で動きます。</p>
+
+<h2>2. JSON を書き出す</h2>
+
+<section class="step">
+  <h3><b>1</b>DJ をした日を選ぶ</h3>
+  <p>左の <span class="ref">1</span> の ◀ ▶ で月を選び、<span class="ref">2</span> の一覧から日を押します。右の <span class="ref">3</span> にその日の曲が出ます。</p>
+  <figure>
+    <div class="callouts">
+      <img src="images/main.png" width="1180" height="700" alt="メイン画面。左に年月と日ごとの履歴の一覧、右に選んだ日の曲の表">
+      <span class="mark" style="left:17.2%;top:10.3%">1</span>
+      <span class="mark" style="left:17.2%;top:24.6%">2</span>
+      <span class="mark" style="left:47.5%;top:15.3%">3</span>
+    </div>
+    <figcaption>写真の曲名とアーティストは架空のものです。</figcaption>
+  </figure>
+</section>
+
+<section class="step">
+  <h3><b>2</b>自分がかけた曲を選ぶ</h3>
+  <p>全部なら <kbd>Ctrl</kbd>+<kbd>A</kbd>。一部なら、最初の曲を押してから <kbd>Shift</kbd> を押しながら最後の曲を押します。</p>
+  <p class="muted">1 台の PC で何人かの DJ が回したときは、自分がかけた曲だけを選びます。</p>
+</section>
+
+<section class="step">
+  <h3><b>3</b>右クリックして「保存…」の「JSON…」を選ぶ</h3>
+  <figure>
+    <div class="callouts">
+      <img src="images/menu.png" width="550" height="629" alt="曲の表で右クリックしたときのメニュー。保存の下に JSON… がある">
+      <span class="box" style="left:51.5%;top:66.3%;width:43.5%;height:5%"></span>
+    </div>
+  </figure>
+</section>
+
+<section class="step">
+  <h3><b>4</b>DJ 名を入れて「書き出す」を押す</h3>
+  <figure>
+    <img src="images/dj-name.png" width="560" height="193" alt="DJ 名を入れるダイアログ。入力欄と、キャンセルと書き出すのボタン">
+  </figure>
+  <p>集計でだれの曲かを分けるのに使います。VRChat で名乗っている DJ 名を入れてください。</p>
+</section>
+
+<section class="step">
+  <h3><b>5</b>保存したファイルを送る</h3>
+  <p>保存先を選んで保存します。できた <code>.json</code> ファイルを、このツールを渡した人に送ってください。</p>
+</section>
+
+<div class="note">
+  <p>さっきかけた曲が出ないときは、右上の「再読み込み」（<kbd>F5</kbd>）を押します。一覧は自動では読み直しません。</p>
+</div>
+
+<h2>3. こんなこともできます</h2>
+<p>JSON のほかにも、右クリックのメニューから次のものを作れます。試してもらえるとうれしいですが、今回は必須ではありません。</p>
+<table>
+  <thead><tr><th>メニュー</th><th>できるもの</th></tr></thead>
+  <tbody>
+    <tr><td>YouTube タイムスタンプ</td><td>動画の概要欄に貼ると、曲ごとのチャプターになります。</td></tr>
+    <tr><td>Mixcloud CUE</td><td>Mixcloud にアップロードするときのトラックリスト。</td></tr>
+    <tr><td>CSV</td><td>Excel などで開ける表。</td></tr>
+    <tr><td>セトリ編集・画像化…</td><td>セトリの画像を作ります。曲名やかけた時間を直してから書き出すこともできます。</td></tr>
+  </tbody>
+</table>
+<figure>
+  <img src="images/setlist.png" width="1080" height="482" alt="セトリ画像の例。曲ごとにアートワークを背景に敷いたカードが並び、曲名、アーティスト、開始時刻、BPM、キーが出る">
+  <figcaption>セトリ画像の例。</figcaption>
+</figure>
+
+<h2>4. 困ったとき</h2>
+<table>
+  <thead><tr><th>こんなとき</th><th>こうします</th></tr></thead>
+  <tbody>
+    <tr><td>かけた曲が出ない</td><td>「再読み込み」（<kbd>F5</kbd>）を押します。すぐ止めた曲は、rekordbox の履歴に残らないため出ません。</td></tr>
+    <tr><td>「データベースの鍵」の表示が出る</td><td>表示を写して、渡した人に伝えてください。</td></tr>
+    <tr><td>起動しない、画面が真っ白</td><td>Windows の「Microsoft Edge WebView2 ランタイム」が要ります。Windows 11 には入っています。</td></tr>
+  </tbody>
+</table>
+<p>そのほか、迷ったところや、開始時刻が実際とずれていることに気づいたら、渡した人に伝えてください。</p>
+
+<h2>5. やめるとき</h2>
+<p>アプリを閉じて exe を消します。設定も消すときは、エクスプローラーのアドレス欄に <code>%APPDATA%\rekordbox-setlist-recorder</code> と入れて開き、そのフォルダを消します。</p>
+
+<footer>rekordbox Setlist Recorder テスト版。非公式のツールで、AlphaTheta（Pioneer DJ）とは関係ありません。</footer>
+</main>
+</body>
+</html>

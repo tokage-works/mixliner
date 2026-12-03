@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rekordbox Setlist Recorder 테스트판 사용법</title>
+<!--
+  index.html（日本語）の韓国語版。中身を変えたら両方をそろえる。
+  アプリの画面は日本語なので、画面の文字は「」に日本語のまま書き、意味を括弧で添える。
+  配るときは npm run manual で dist/manual-ko.html にまとめる。
+-->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f6;
+  --surface: #ffffff;
+  --fg: #1b1c1e;
+  --muted: #565a61;
+  --line: #d5d8dc;
+  --accent: #2153c4;
+  --warn: #9a5a00;
+  --radius: 4px;
+  --font-ui: "Segoe UI", "Malgun Gothic", "Yu Gothic UI", sans-serif;
+  --font-num: "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16171a;
+    --surface: #1e2024;
+    --fg: #e4e6e9;
+    --muted: #a0a4ab;
+    --line: #31343a;
+    --accent: #7ea6f5;
+    --warn: #e8a84a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.75 var(--font-ui);
+}
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.35; }
+.lead { margin: 0 0 8px; }
+h2 {
+  margin: 44px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 20px;
+  line-height: 1.4;
+}
+p, ul, ol { margin: 0 0 12px; }
+li { margin: 2px 0; }
+kbd, code { font-family: var(--font-num); font-size: 0.92em; }
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.muted { color: var(--muted); }
+/* 画面の日本語の文字は日本語の書体で出す（韓国語の書体だと仮名の間が空く） */
+:lang(ja) { font-family: "Yu Gothic UI", "Segoe UI", Meiryo, sans-serif; }
+/* 韓国語は語の途中で折り返さない */
+body { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 手順。番号はアプリの強調の色 */
+.step { margin: 28px 0 0; }
+.step h3 { display: flex; gap: 10px; align-items: baseline; margin: 0 0 6px; font-size: 17px; }
+.step h3 b { color: var(--accent); font: 700 20px/1 var(--font-num); }
+
+/* 画面の写真。枠を付けて紙面と分ける */
+figure { margin: 10px 0 0; }
+figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+figcaption { margin-top: 6px; color: var(--muted); font-size: 13px; }
+
+/* 写真の上の印。本文の「①」と対応する */
+.callouts { position: relative; display: inline-block; max-width: 100%; }
+.mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  font: 700 14px/1 var(--font-num);
+}
+/* 押す項目を囲む枠 */
+.box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+}
+.ref {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  font: 700 12px/1 var(--font-num);
+  vertical-align: 1px;
+}
+
+/* 注意。warn はアプリで「気をつける行」に使う色 */
+.note {
+  margin: 16px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--warn);
+  background: var(--surface);
+}
+.note p:last-child { margin-bottom: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: var(--surface); }
+th, td { padding: 6px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 400; white-space: nowrap; }
+
+footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 520px) {
+  body { font-size: 14px; }
+  h1 { font-size: 21px; }
+  .mark { width: 22px; height: 22px; font-size: 12px; border-width: 1px; }
+}
+@media print {
+  body { background: #fff; }
+  h2, .step h3 { break-after: avoid; }
+  figure, table { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>rekordbox Setlist Recorder 테스트판 사용법</h1>
+<p class="lead">rekordbox의 재생 기록에서 튼 곡과 시작 시각을 내보내는 도구입니다. 이번에는 VRChat 랜덤 댄스 집계에 쓰는 <strong>JSON 파일</strong>을 내보내 주셨으면 해서 전달드렸습니다.</p>
+<p class="muted">rekordbox의 데이터는 읽기만 하고 수정하지 않습니다.</p>
+<div class="note">
+  <p>앱 화면은 일본어입니다. 이 설명서에서는 화면의 글자를 「」 안에 일본어 그대로 적고, 뜻을 괄호 안에 적었습니다.</p>
+</div>
+
+<h2>1. 실행하기</h2>
+<ol>
+  <li><code>rekordbox-setlist-recorder.exe</code>를 원하는 폴더에 두고 더블클릭합니다. 설치는 필요 없습니다.</li>
+  <li>"Windows의 PC 보호" 화면이 나오면 "추가 정보"를 누른 다음 "실행"을 누릅니다.</li>
+</ol>
+<p class="muted">rekordbox는 실행 중이든 종료한 뒤든 상관없습니다. Windows 10 / 11, rekordbox 6 또는 7에서 동작합니다.</p>
+
+<h2>2. JSON 내보내기</h2>
+
+<section class="step">
+  <h3><b>1</b>DJ를 한 날 고르기</h3>
+  <p>왼쪽 <span class="ref">1</span>의 ◀ ▶로 월을 고르고, <span class="ref">2</span>의 목록에서 날짜를 누릅니다. 오른쪽 <span class="ref">3</span>에 그날 튼 곡이 나옵니다.</p>
+  <figure>
+    <div class="callouts">
+      <img src="images/main.png" width="1180" height="700" alt="메인 화면. 왼쪽에 연월과 날짜별 기록 목록, 오른쪽에 고른 날의 곡 표">
+      <span class="mark" style="left:17.2%;top:10.3%">1</span>
+      <span class="mark" style="left:17.2%;top:24.6%">2</span>
+      <span class="mark" style="left:47.5%;top:15.3%">3</span>
+    </div>
+    <figcaption>사진 속 곡명과 아티스트는 가상의 것입니다.</figcaption>
+  </figure>
+</section>
+
+<section class="step">
+  <h3><b>2</b>내가 튼 곡 고르기</h3>
+  <p>전부라면 <kbd>Ctrl</kbd>+<kbd>A</kbd>. 일부라면 첫 곡을 누른 뒤 <kbd>Shift</kbd>를 누른 채 마지막 곡을 누릅니다.</p>
+  <p class="muted">PC 한 대로 여러 DJ가 돌렸을 때는 내가 튼 곡만 고릅니다.</p>
+</section>
+
+<section class="step">
+  <h3><b>3</b>오른쪽 클릭 후 <span lang="ja">「保存…」</span>(저장)의 「JSON…」 고르기</h3>
+  <figure>
+    <div class="callouts">
+      <img src="images/menu.png" width="550" height="629" alt="곡 표에서 오른쪽 클릭했을 때의 메뉴. 저장 아래에 JSON… 이 있다">
+      <span class="box" style="left:51.5%;top:66.3%;width:43.5%;height:5%"></span>
+    </div>
+  </figure>
+</section>
+
+<section class="step">
+  <h3><b>4</b>DJ 이름을 넣고 <span lang="ja">「書き出す」</span>(내보내기) 누르기</h3>
+  <figure>
+    <img src="images/dj-name.png" width="560" height="193" alt="DJ 이름을 넣는 대화 상자. 입력란과 취소, 내보내기 버튼">
+  </figure>
+  <p>집계에서 누구의 곡인지 나누는 데 씁니다. VRChat에서 쓰는 DJ 이름을 넣어 주세요.</p>
+</section>
+
+<section class="step">
+  <h3><b>5</b>저장한 파일 보내기</h3>
+  <p>저장할 곳을 골라 저장합니다. 만들어진 <code>.json</code> 파일을 이 도구를 전달한 사람에게 보내 주세요.</p>
+</section>
+
+<div class="note">
+  <p>방금 튼 곡이 나오지 않으면 오른쪽 위의 <span lang="ja">「再読み込み」</span>(다시 읽기, <kbd>F5</kbd>)를 누릅니다. 목록은 자동으로 다시 읽지 않습니다.</p>
+</div>
+
+<h2>3. 이런 것도 할 수 있습니다</h2>
+<p>JSON 말고도 오른쪽 클릭 메뉴에서 다음을 만들 수 있습니다. 써 보시면 좋지만, 이번에는 필수가 아닙니다.</p>
+<table>
+  <thead><tr><th>메뉴</th><th>만들 수 있는 것</th></tr></thead>
+  <tbody>
+    <tr><td><span lang="ja">「YouTube タイムスタンプ」</span><br><span class="muted">(YouTube 타임스탬프)</span></td><td>동영상 설명란에 붙이면 곡별 챕터가 됩니다.</td></tr>
+    <tr><td>「Mixcloud CUE」</td><td>Mixcloud에 올릴 때 쓰는 트랙 리스트.</td></tr>
+    <tr><td>「CSV」</td><td>Excel 등에서 열 수 있는 표.</td></tr>
+    <tr><td><span lang="ja">「セトリ編集・画像化…」</span><br><span class="muted">(셋리스트 편집·이미지화)</span></td><td>셋리스트 이미지를 만듭니다. 곡명이나 튼 시간을 고친 뒤 내보낼 수도 있습니다.</td></tr>
+  </tbody>
+</table>
+<figure>
+  <img src="images/setlist.png" width="1080" height="482" alt="셋리스트 이미지의 예. 곡마다 아트워크를 배경에 깐 카드가 늘어서고, 곡명, 아티스트, 시작 시각, BPM, 키가 나온다">
+  <figcaption>셋리스트 이미지의 예.</figcaption>
+</figure>
+
+<h2>4. 문제가 있을 때</h2>
+<table>
+  <thead><tr><th>이럴 때</th><th>이렇게 합니다</th></tr></thead>
+  <tbody>
+    <tr><td>튼 곡이 나오지 않는다</td><td><span lang="ja">「再読み込み」</span>(다시 읽기, <kbd>F5</kbd>)를 누릅니다. 바로 멈춘 곡은 rekordbox 기록에 남지 않아서 나오지 않습니다.</td></tr>
+    <tr><td><span lang="ja">「データベースの鍵」</span>(데이터베이스 키)에 관한 표시가 나온다</td><td>화면을 찍어서 전달한 사람에게 알려 주세요.</td></tr>
+    <tr><td>실행되지 않는다, 화면이 하얗다</td><td>Windows의 "Microsoft Edge WebView2 런타임"이 필요합니다. Windows 11에는 들어 있습니다.</td></tr>
+  </tbody>
+</table>
+<p>그 밖에 헷갈린 곳이나, 시작 시각이 실제와 어긋난 것을 발견하면 전달한 사람에게 알려 주세요.</p>
+
+<h2>5. 그만 쓸 때</h2>
+<p>앱을 닫고 exe를 지웁니다. 설정도 지우려면 파일 탐색기의 주소 표시줄에 <code>%APPDATA%\ekordbox-setlist-recorder</code>를 입력해 열고, 그 폴더를 지웁니다.</p>
+
+<footer>rekordbox Setlist Recorder 테스트판. 비공식 도구이며 AlphaTheta(Pioneer DJ)와는 관계가 없습니다.</footer>
+</main>
+</body>
+</html>

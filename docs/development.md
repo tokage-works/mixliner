@@ -34,6 +34,7 @@ npm run fmt:check          # 整形の確認（直すときは cargo fmt --manif
 npm run build              # 配布用の exe を dist/ に作る
 npm run release:local      # npm run build の後、Velopack の配布物を dist/velopack/ に作る（アップロードしない）
 npm run notices            # 第三者のライセンスの一覧（THIRD-PARTY-NOTICES.md）を作り直す
+npm run manual             # テストユーザー向けの使い方を、画像を埋め込んだ HTML（dist/manual.html と韓国語版の dist/manual-ko.html）にする
 npm run cargo -- <引数>    # 任意の cargo のコマンド
 ```
 
@@ -102,6 +103,13 @@ npm run dev:demo -- --reset  # 設定も消してから起動する
   - 2026/11/26 の 10 曲と、前の月の 2026/10/12 の 6 曲（月の切り替えの確かめ用）。
   - 曲の長さは 4〜8 分のまま、実際にかけた長さ（次の曲までの間隔）は 1〜2 分半にしている。
 - rekordbox の「再生時間設定」は読めないので、補正は 0 秒になる。変えるときは設定の画面で指定する。
+
+## テストユーザー向けの使い方
+
+`docs/manual/index.html`（日本語）と `docs/manual/ko.html`（韓国語。アプリの画面は日本語なので、画面の文字は日本語のまま書いて意味を添える）。画像は `docs/manual/images/` で、2 つで共通。中身を変えたら両方をそろえる。exe と一緒に配るときは `npm run manual` で `dist/manual.html` と `dist/manual-ko.html` を作って渡す。
+
+- 画面の写真は、デモの DB（`npm run dev:demo`）で撮る。設定の画面の下の方（`master.db` の場所）は、撮った PC のユーザー名を含むパスが写るので入れない。
+- 画面を変えたら、写真と説明が今の画面と合っているか確かめる。
 
 ## 架空の DB
 
