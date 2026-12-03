@@ -10,6 +10,7 @@
     "allow-update-preview-layout",
     "allow-save-preview-image",
     "allow-copy-preview-image",
+    "allow-freeze-preview",
     "allow-save-preview-html",
     "allow-edit-preview",
     "allow-copy-preview-export",

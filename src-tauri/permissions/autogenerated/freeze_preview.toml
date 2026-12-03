@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-freeze-preview"
+description = "Enables the freeze_preview command without any pre-configured scope."
+commands.allow = ["freeze_preview"]
+
+[[permission]]
+identifier = "deny-freeze-preview"
+description = "Denies the freeze_preview command without any pre-configured scope."
+commands.deny = ["freeze_preview"]

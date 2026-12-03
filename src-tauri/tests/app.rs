@@ -48,6 +48,7 @@ struct HostState {
     preview_open: bool,
     preview_serials: Vec<u64>,
     captures: Vec<(Clip, f64)>,
+    freezes: Vec<bool>,
     fail_capture: bool,
     copied_images: Vec<Vec<u8>>,
     opened_folders: Vec<String>,
@@ -148,6 +149,11 @@ impl Host for FakeHost {
             s.captures.push((clip, scale));
             Ok(PNG_BYTES.to_vec())
         })
+    }
+
+    fn freeze_preview(&self, frozen: bool) {
+        self.run_hook();
+        self.with(|s| s.freezes.push(frozen));
     }
 
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
@@ -372,7 +378,7 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 fn dispatch_matches_command_lists() {
     let env = Env::new();
     assert_eq!(MAIN_COMMANDS.len(), 10);
-    assert_eq!(PREVIEW_COMMANDS.len(), 9);
+    assert_eq!(PREVIEW_COMMANDS.len(), 10);
     for name in MAIN_COMMANDS {
         assert!(
             env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
@@ -1640,6 +1646,27 @@ fn save_preview_image_writes_png() {
             2.0
         )]
     );
+}
+
+#[test]
+fn freeze_preview_passes_flag_to_host() {
+    let p = PreviewEnv::new();
+    let app = p.app();
+    assert_eq!(
+        app.dispatch(WindowKind::Preview, "freeze_preview", &[json!(true)]),
+        Some(json!({"ok": true}))
+    );
+    assert_eq!(
+        app.dispatch(WindowKind::Preview, "freeze_preview", &[json!(false)]),
+        Some(json!({"ok": true}))
+    );
+    assert_eq!(app.freeze_preview(&json!("yes"))["reason"], "bad_request");
+    assert_eq!(app.freeze_preview(&Value::Null)["reason"], "bad_request");
+    // メインの画面からは呼べない
+    assert!(app
+        .dispatch(WindowKind::Main, "freeze_preview", &[json!(true)])
+        .is_none());
+    assert_eq!(p.env.host.with(|st| st.freezes.clone()), vec![true, false]);
 }
 
 #[test]

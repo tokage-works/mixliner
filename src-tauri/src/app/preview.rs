@@ -351,6 +351,15 @@ impl Application {
         json!({"ok": true, "warnings": []})
     }
 
+    /// 撮影の前に見た目を止め（true）、撮影と後片付けの後に戻す（false）
+    pub fn freeze_preview(&self, frozen: &Value) -> Value {
+        let Some(frozen) = frozen.as_bool() else {
+            return fail("bad_request");
+        };
+        self.host.freeze_preview(frozen);
+        json!({"ok": true})
+    }
+
     pub fn save_preview_html(&self, options: &Value) -> Value {
         // 画面で計算した列幅、表の幅、本文の幅をそのまま固める（値は描画の側でも検査する）
         let raw = options.get("layout").and_then(Value::as_object);

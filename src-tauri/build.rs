@@ -22,6 +22,7 @@ fn main() {
             "update_preview_layout",
             "save_preview_image",
             "copy_preview_image",
+            "freeze_preview",
             "save_preview_html",
             "edit_preview",
             "copy_preview_export",

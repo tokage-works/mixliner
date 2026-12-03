@@ -83,6 +83,7 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
     "save_preview_export",
     "save_preview_image",
     "copy_preview_image",
+    "freeze_preview",
     "save_preview_html",
     "open_templates_folder",
 ];
@@ -110,6 +111,9 @@ pub trait Host: Send + Sync {
     /// セトリ画像のウィンドウが開いているか
     fn preview_is_open(&self) -> bool;
     fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError>;
+    /// セトリ編集・画像化のウィンドウの見た目を、今のまま止める（true）、戻す（false）。
+    /// 撮影の間、ウィンドウの中身が切り替わって見えないようにする
+    fn freeze_preview(&self, frozen: bool);
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()>;
     fn open_folder(&self, path: &str) -> std::io::Result<()>;
     /// 新しい版を探す（通信する）。見つかったら版の文字列。
@@ -363,6 +367,7 @@ impl Application {
             "update_preview_layout" => self.update_preview_layout(arg(0)),
             "save_preview_image" => self.save_preview_image(arg(0)),
             "copy_preview_image" => self.copy_preview_image(arg(0)),
+            "freeze_preview" => self.freeze_preview(arg(0)),
             "save_preview_html" => self.save_preview_html(arg(0)),
             "edit_preview" => self.edit_preview(arg(0)),
             "copy_preview_export" => self.copy_preview_export(arg(0)),

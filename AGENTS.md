@@ -40,6 +40,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
   - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。
   - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
+  - 撮影は WebView2 の表示を一時的に撮る範囲へ切り替えるので、ウィンドウの中身が一瞬変わって見える。画面の JS は撮る前に `freeze_preview(true)` で今の見た目の静止画をウィンドウに重ね（`freeze.rs`。クリックは素通し、UI スレッドで作って消す）、元の見た目に戻してから `freeze_preview(false)` で外す。保存ではダイアログを閉じるまで重ねたまま。読み直しとウィンドウを閉じたときにも外す。
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
 - 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
 - 見た目の決定事項は `docs/DESIGN.md`。
@@ -55,11 +56,11 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/export/` | 出力形式（純粋関数） |
 | `src-tauri/src/artwork.rs` | アートワークを data URI にする |
 | `src-tauri/src/keys.rs` | キーの表記（Alphanumeric ⇔ Classic）。DB の `ScaleName` は 2 つの表記が混ざっている |
-| `src-tauri/src/capture.rs`、`clipboard.rs` | セトリ画像の撮影、文字列と画像のクリップボードへのコピー |
+| `src-tauri/src/capture.rs`、`freeze.rs`、`clipboard.rs` | セトリ画像の撮影、撮影の間にウィンドウへ重ねる静止画、文字列と画像のクリップボードへのコピー |
 | `src-tauri/src/app/` | 画面から呼ぶ処理（Tauri に依存しない。ウィンドウや OS の操作は `Host` トレイトで受ける） |
 | `src-tauri/src/main.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、画面からの呼び出しの受け口 |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 9 個。両方で呼べるものは無い） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |

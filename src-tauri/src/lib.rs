@@ -5,6 +5,7 @@ pub mod artwork;
 pub mod capture;
 pub mod clipboard;
 pub mod export;
+pub mod freeze;
 pub mod history;
 pub mod jscompat;
 pub mod json_file;

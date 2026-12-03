@@ -505,10 +505,13 @@ function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
-// 枠のページ上の位置と大きさ。撮影の間は上のバーを流れの中に戻し、先頭まで戻す
+// 枠のページ上の位置と大きさ。撮影の間は上のバーを流れの中に戻し、先頭まで戻す。
+// 撮影はウィンドウの中身を一瞬切り替えるので、その前に今の見た目の静止画を重ね（freeze_preview）、
+// 元の見た目に戻してから外す。保存ではダイアログを閉じるまで重ねたままにする
 async function withClip(action) {
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
+  await call("freeze_preview", true);
   document.body.classList.add("capturing");
   window.scrollTo(0, 0);
   try {
@@ -527,6 +530,8 @@ async function withClip(action) {
   } finally {
     document.body.classList.remove("capturing");
     window.scrollTo(scrollX, scrollY);
+    await nextFrame();
+    await call("freeze_preview", false);
   }
 }
 

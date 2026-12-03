@@ -849,6 +849,7 @@ fn dev_inputs_are_read_only_through_dev_env() {
 const UNSAFE_FILES: &[&str] = &[
     "capture.rs",
     "clipboard.rs",
+    "freeze.rs",
     "main.rs",
     "secure_store.rs",
     "shell.rs",

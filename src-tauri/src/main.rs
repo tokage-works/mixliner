@@ -25,7 +25,7 @@ use rsr::app::{AppOptions, Application, Host, WindowKind};
 use rsr::capture::{self, CaptureError, Clip};
 use rsr::runtime::{self, WINDOW_TITLE};
 use rsr::update::{self, apply_pending_on_startup, Updater};
-use rsr::{clipboard, logs, shell};
+use rsr::{clipboard, freeze, logs, shell};
 
 const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
 const MAIN_LABEL: &str = "main";
@@ -36,6 +36,8 @@ const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
 /// 画面が出るまで待つ時間。過ぎたら WebView2 の案内を出して終わる
 const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// 撮影の前後に見た目を止める、戻すのを待つ時間
+const FREEZE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// ウィンドウや OS に関わる操作。
 struct TauriHost {
@@ -151,6 +153,25 @@ impl Host for TauriHost {
         capture::capture_png(&window, clip, scale)
     }
 
+    fn freeze_preview(&self, frozen: bool) {
+        let Some(window) = self.window(WindowKind::Preview) else {
+            return;
+        };
+        // 重ねる窓は UI スレッドで作って消す。画面が次に見た目を動かすのは、重ね終えてから
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let target = window.clone();
+        let posted = window.run_on_main_thread(move || {
+            match target.hwnd() {
+                Ok(owner) if frozen => freeze::show(owner),
+                _ => freeze::clear(),
+            }
+            let _ = sender.send(());
+        });
+        if posted.is_ok() {
+            let _ = receiver.recv_timeout(FREEZE_TIMEOUT);
+        }
+    }
+
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
         clipboard::copy_png(png)
     }
@@ -235,6 +256,8 @@ fn base_builder<'a>(
             let flag = if window.label() == MAIN_LABEL {
                 &host.main_loaded
             } else {
+                // 撮影の途中で読み直された（F5 など）ら、止めた見た目を戻す
+                let _ = window.run_on_main_thread(freeze::clear);
                 &host.preview_loaded
             };
             // loaded は移動のたびに来る。見せるのは最初の 1 回だけ
@@ -322,6 +345,7 @@ commands!(
     update_preview_layout,
     save_preview_image,
     copy_preview_image,
+    freeze_preview,
     save_preview_html,
     edit_preview,
     copy_preview_export,
@@ -391,6 +415,7 @@ fn main() {
             update_preview_layout,
             save_preview_image,
             copy_preview_image,
+            freeze_preview,
             save_preview_html,
             edit_preview,
             copy_preview_export,
@@ -420,6 +445,8 @@ fn main() {
             let host = window.state::<Arc<TauriHost>>();
             if window.label() == PREVIEW_LABEL {
                 host.preview_loaded.store(false, Ordering::SeqCst);
+                // 重ねていた窓はウィンドウと一緒に消えている。覚えている分を手放す
+                freeze::clear();
             } else if window.label() == MAIN_LABEL {
                 // メインを閉じたら、セトリ画像のウィンドウも閉じる
                 if let Some(preview) = window.app_handle().get_webview_window(PREVIEW_LABEL) {
