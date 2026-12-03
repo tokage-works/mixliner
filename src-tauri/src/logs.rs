@@ -82,9 +82,7 @@ pub fn setup(user_data: &Path) {
     let Ok((file, size)) = open_append(&path) else {
         return;
     };
-    if let Ok(mut guard) = state().lock() {
-        *guard = Some(LogFile { path, file, size });
-    }
+    *crate::sync::lock(state()) = Some(LogFile { path, file, size });
 }
 
 /// `YYYY-MM-DD HH:MM:SS,mmm LEVEL message`（ローカル時刻）の 1 行にする。
@@ -95,10 +93,8 @@ fn format_line(level: &str, message: &str) -> String {
 
 fn write(level: &str, message: &str) {
     let line = format_line(level, message);
-    if let Ok(mut guard) = state().lock() {
-        if let Some(log) = guard.as_mut() {
-            log.write_line(&line);
-        }
+    if let Some(log) = crate::sync::lock(state()).as_mut() {
+        log.write_line(&line);
     }
 }
 
@@ -112,9 +108,71 @@ pub fn failure(name: &str, err_kind: Option<&str>) {
     write("WARNING", &format!("{name} {}", err_kind.unwrap_or("-")));
 }
 
+/// crash.log の上限。これを超えていたら書かない（めったに書かれないのでローテーションはしない）
+const CRASH_MAX_BYTES: u64 = 1024 * 1024;
+
+/// crash.log の 1 行。`日時 版 スレッド名 file:line`。
+/// panic の中身（メッセージ）は引数に取らない。パスや鍵が混ざりうるため。バックトレースも書かない。
+fn crash_line(
+    now: chrono::DateTime<chrono::Local>,
+    version: &str,
+    thread: &str,
+    file: &str,
+    line: u32,
+) -> String {
+    let stamp = now.format("%Y-%m-%d %H:%M:%S,%3f");
+    format!("{stamp} {version} {thread} {file}:{line}{LINE_END}")
+}
+
+/// panic の記録を `<user_data>/crash.log` に追記し、前のフックも呼ぶ。
+/// 書くのは日時、版、スレッド名、発生場所だけ。
+pub fn install_panic_hook(user_data: &Path) {
+    let path = user_data.join("crash.log");
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let (file, line) = info.location().map_or(("unknown", 0), |location| {
+            (location.file(), location.line())
+        });
+        let text = crash_line(
+            chrono::Local::now(),
+            crate::VERSION,
+            thread.name().unwrap_or("unnamed"),
+            file,
+            line,
+        );
+        let small = fs::metadata(&path).map_or(true, |meta| meta.len() <= CRASH_MAX_BYTES);
+        if small {
+            if let Ok(mut crash) = OpenOptions::new().create(true).append(true).open(&path) {
+                let _ = crash.write_all(text.as_bytes());
+            }
+        }
+        // ログの書き込み中に panic したときに同じスレッドで固まらないよう、待たずに取れたときだけ書く
+        if let Ok(mut guard) = state().try_lock() {
+            if let Some(log) = guard.as_mut() {
+                log.write_line(&format_line("WARNING", "panic -"));
+            }
+        }
+        previous(info);
+    }));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crash_line_has_only_fixed_fields() {
+        use chrono::TimeZone;
+        let now = chrono::Local
+            .with_ymd_and_hms(2026, 12, 4, 9, 8, 7)
+            .unwrap();
+        let text = crash_line(now, "0.3.1", "update-check", "src/update.rs", 42);
+        assert_eq!(
+            text,
+            format!("2026-12-04 09:08:07,000 0.3.1 update-check src/update.rs:42{LINE_END}")
+        );
+    }
 
     // グローバルな状態を使うので、試験は 1 つにまとめて順に確かめる
     #[test]

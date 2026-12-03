@@ -547,7 +547,7 @@ function renderTracks() {
       gapCell.classList.add("short");
       gapCell.title = "前の曲から 60 秒未満です（読み込み直しや、すぐ切り替えた曲の可能性があります）";
     }
-    // 前の曲から 10 分以上空いたら、行の上の線を太くしてセットの切れ目を見せる
+    // 前の曲から 10 分以上空いたら、行の上に muted 色の 2px の線を引いてセットの切れ目を見せる
     if (track.gapSec !== null && track.gapSec >= LONG_GAP_SEC) {
       row.classList.add("break");
       gapCell.title = "前の曲から 10 分以上空いています（別のセットの始まりの可能性があります）";
@@ -640,35 +640,39 @@ function openMenu(x, y, rowIndex) {
   const menu = $("menu");
   menu.textContent = "";
   const count = state.selected.size;
-  const head = document.createElement("div");
-  head.className = "menu-label";
-  head.textContent = count ? `${count} 曲を書き出す` : "曲を選んでください";
-  menu.append(head);
+  menu.append(menuLabel(count ? `${count} 曲を書き出す` : "曲を選んでください"));
   for (const group of MENU) {
     const sep = document.createElement("div");
     sep.className = "menu-sep";
-    const label = document.createElement("div");
-    label.className = "menu-label";
-    label.textContent = group.label;
-    menu.append(sep, label);
+    menu.append(sep, menuLabel(group.label));
     for (const item of group.items) {
-      menu.append(menuButton(item.label, count === 0, () => runExport(item.action, item.format)));
+      menu.append(menuButton(item.label, count === 0, () => runExport(item.action, item.format), closeMenu));
     }
   }
   const sep = document.createElement("div");
   sep.className = "menu-sep";
   menu.append(sep);
   menu.append(
-    menuButton("この曲を 0:00 にする", rowIndex < 0, () => {
-      state.baseId = state.tracks[rowIndex].id;
-      renderTracks();
-    }),
+    menuButton(
+      "この曲を 0:00 にする",
+      rowIndex < 0,
+      () => {
+        state.baseId = state.tracks[rowIndex].id;
+        renderTracks();
+      },
+      closeMenu,
+    ),
   );
   menu.append(
-    menuButton("0:00 の指定を解除", state.baseId === null, () => {
-      state.baseId = null;
-      renderTracks();
-    }),
+    menuButton(
+      "0:00 の指定を解除",
+      state.baseId === null,
+      () => {
+        state.baseId = null;
+        renderTracks();
+      },
+      closeMenu,
+    ),
   );
   menu.hidden = false;
   // 画面からはみ出さない位置に置く
@@ -678,19 +682,6 @@ function openMenu(x, y, rowIndex) {
   menu.style.left = `${Math.max(4, left)}px`;
   menu.style.top = `${Math.max(4, top)}px`;
   menu.querySelector("button:not(:disabled)")?.focus();
-}
-
-function menuButton(label, disabled, onClick) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.setAttribute("role", "menuitem");
-  button.textContent = label;
-  button.disabled = disabled;
-  button.addEventListener("click", () => {
-    closeMenu();
-    onClick();
-  });
-  return button;
 }
 
 function closeMenu() {
@@ -778,52 +769,15 @@ async function runExport(action, format) {
       return;
     }
     const result = await call(action === "copy" ? "copy_export" : "save_export", format, ids, options);
-    if (!result.ok) {
-      if (result.reason !== "cancelled") showToast(reasonText(result.reason), [], true);
-      return;
-    }
     const label = FORMAT_LABELS[format] || format;
-    const message =
+    report(result, (r) =>
       action === "copy"
-        ? `${label}を ${result.count} 曲分コピーしました。`
-        : `${label}を ${result.count} 曲分保存しました：${result.path}`;
-    showToast(message, result.warnings || [], false);
+        ? `${label}を ${r.count} 曲分コピーしました。`
+        : `${label}を ${r.count} 曲分保存しました：${r.path}`,
+    );
   } finally {
     state.busy = false;
   }
-}
-
-let toastTimer = 0;
-
-// トーストに箇条書きで出す警告の数
-const TOAST_WARNING_LIMIT = 10;
-
-function showToast(message, warnings, isError) {
-  const toast = $("toast");
-  toast.textContent = "";
-  toast.classList.toggle("is-error", Boolean(isError));
-  const p = document.createElement("p");
-  p.textContent = message;
-  toast.append(p);
-  if (warnings.length) {
-    const list = document.createElement("ul");
-    // 多いときは先頭の数件だけ出し、残りは件数にまとめる
-    for (const warning of warnings.slice(0, TOAST_WARNING_LIMIT)) {
-      const item = document.createElement("li");
-      item.textContent = warning;
-      list.append(item);
-    }
-    if (warnings.length > TOAST_WARNING_LIMIT) {
-      const item = document.createElement("li");
-      item.textContent = `ほか ${warnings.length - TOAST_WARNING_LIMIT} 件`;
-      list.append(item);
-    }
-    toast.append(list);
-  }
-  toast.hidden = false;
-  clearTimeout(toastTimer);
-  // 警告があるときは読む時間を長くとる。クリックでも閉じる
-  toastTimer = setTimeout(() => (toast.hidden = true), warnings.length || isError ? 12000 : 4000);
 }
 
 // ---- 設定 ----
@@ -1035,7 +989,7 @@ function bindEvents() {
       updateRowStates();
     }
   });
-  $("toast").addEventListener("click", () => ($("toast").hidden = true));
+  bindToast();
   $("reload").addEventListener("click", reload);
   $("apply-update").addEventListener("click", applyUpdate);
   $("open-settings").addEventListener("click", openSettings);
@@ -1053,6 +1007,7 @@ function bindEvents() {
   $("year-next").addEventListener("click", () => stepPickerYear(1));
   $("key-submit").addEventListener("click", submitManualKey);
   $("key-input").addEventListener("keydown", (event) => {
+    if (isImeKey(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       submitManualKey();
@@ -1060,8 +1015,6 @@ function bindEvents() {
   });
   $("notice-settings").addEventListener("click", openSettings);
 }
-
-let started = false;
 
 // PC の時刻帯が候補の一覧に無ければ先頭に足す
 function addSystemZone() {
@@ -1080,16 +1033,11 @@ function addSystemZone() {
 }
 
 function start() {
-  if (started) return;
-  started = true;
+  guardBrowserBehavior();
   addSystemZone();
   bindEvents();
   reload();
   watchUpdate();
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", start);
-} else {
-  start();
-}
+onReady(start);

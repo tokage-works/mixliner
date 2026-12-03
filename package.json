@@ -9,6 +9,7 @@
     "dev:demo": "node scripts/dev-demo.mjs",
     "build": "node scripts/build-release.mjs",
     "release:local": "node scripts/release-local.mjs",
+    "dist:dev": "node scripts/dist-dev.mjs",
     "test:rust": "node scripts/with-target.mjs cargo test --manifest-path src-tauri/Cargo.toml",
     "clippy": "node scripts/with-target.mjs cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "fmt:check": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",

@@ -16,6 +16,10 @@ path = "src/lib.rs"
 name = "rekordbox-setlist-recorder"
 path = "src/main.rs"
 
+[features]
+# 開発用の更新元（Dropbox の共有フォルダ）から更新する。公開版のビルドには付けない
+dev-feed = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

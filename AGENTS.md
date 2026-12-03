@@ -13,14 +13,21 @@ rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再�
 
 要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`。
 
+## 使うスキル
+
+- Rust と Tauri の設定は `tauri-app`、WebView の中は `webview2-app` スキルに従う。作業を始める前に両方を読み込む
+
 ## 状態
 
 v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
 - 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
-  - 起動時に 1 回、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
-  - Velopack でインストールしていない（debug、exe だけを置いた）ときは何もしない。更新の失敗は画面に出さず、ログに種類だけを残す。
+  - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
+  - Velopack でインストールしていない（debug、exe だけを置いた）ときは何もしない。更新の失敗は画面に出さず、ログに種類だけを残す（同じ種類は続けて書かない）。
+  - Setup は WebView2 ランタイムが無い PC ではそれも入れる（`vpk pack --framework webview2`。`scripts/vpk-pack.mjs`）。
   - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
+  - 開発用の更新元（dev-feed）：cargo の feature `dev-feed` を付けたビルドだけ、`FileSource` で `<Dropbox>\.rekordbox-setlist-recorder\releases` から更新を探す（起動の 20 秒後と 10 分ごと。チャネルは `dev`）。`npm run dist:dev` が作って置く。版は `<Cargo.toml の patch+1>-dev.<UTC 日時>` で、`APP_PACK_VERSION` で exe に入れる（`lib.rs` の `VERSION`。画面とログの版もこれ）。公開版（CI のリリース）には `dev-feed` を付けない。Dropbox のフォルダ名は `update.rs` の `DEV_FEED_DIR` と `scripts/dist-dev.mjs` の `FEED_DIR_NAME` でそろえる。
+  - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
 - 記録の持ち方：独自の保存先は持たず、毎回 `master.db` から読む。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
@@ -58,12 +65,13 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/keys.rs` | キーの表記（Alphanumeric ⇔ Classic）。DB の `ScaleName` は 2 つの表記が混ざっている |
 | `src-tauri/src/capture.rs`、`freeze.rs`、`clipboard.rs` | セトリ画像の撮影、撮影の間にウィンドウへ重ねる静止画、文字列と画像のクリップボードへのコピー |
 | `src-tauri/src/app/` | 画面から呼ぶ処理（Tauri に依存しない。ウィンドウや OS の操作は `Host` トレイトで受ける） |
-| `src-tauri/src/main.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、画面からの呼び出しの受け口 |
+| `src-tauri/src/main.rs` | Velopack の起動時の処理と `host::run` を呼ぶだけ |
+| `src-tauri/src/host.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、WebView の設定、`Host` の実装、画面からの呼び出しの受け口（`commands!`） |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
 | `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
-| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
+| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
 v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
@@ -76,17 +84,20 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 ### 画面との境界
 
 - 画面は `window.__TAURI__.core.invoke(名前, { args: [...] })` で呼ぶ。引数は位置の配列のまま渡し、`app/mod.rs` の `dispatch` が名前ごとに受け取る。
-- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`main.rs` の `generate_handler!`、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS`、`capabilities/*.json`。
+- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`host.rs` の `commands!`（関数の定義と `generate_handler!` を 1 つの一覧から作る）、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS`、`capabilities/*.json`。
 - 画面には自作の関数だけを許す。Tauri やプラグインの権限（`core:` や `dialog:`）は渡さない。保存ダイアログは Rust 側から開く。
 - 想定内の失敗は `{ok: false, reason: ...}` で返す。想定外の失敗（panic）は固定のエラーに変え、中身を画面へ渡さない。
 - コマンドは UI スレッドの外で動かす（`#[tauri::command(async)]`）。DB の読み取りや保存ダイアログで画面を止めないため。撮影だけは `with_webview` で UI スレッドへ渡す。
 - `app/` は、ロックを持ったまま `Host` の関数や DB の読み取りを呼ばない。
 
-### WebView の設定（`main.rs`）
+### WebView の設定（`host.rs`）
 
 - InPrivate。保存先は `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2` で、起動時と終了時に消す。
-- 同梱の画面（`http://tauri.localhost`）と `about:blank` 以外へは移動させない。新しいウィンドウとダウンロードは拒否する。
-- 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。F5 と右クリックは画面の側で受ける。
+- 同梱の画面（`http://tauri.localhost`）と `about:blank`、`about:srcdoc`（セトリの iframe）以外へは移動させない（`navigation_allowed`。単体テストあり）。新しいウィンドウとダウンロードは拒否する。
+- 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。メインの F5 と右クリックは画面の側で受ける。入力欄の右クリックメニュー（コピー・貼り付け）も出ない（Ctrl+C/V で足りるので戻さない。決定 2026-12-04）。
+- 拡大（Ctrl+ホイール、ピンチ）は止める（`zoom_hotkeys_enabled(false)`。セトリ画像の撮影の幅がずれないように）。`tests/guards.rs` が確かめる。
+- 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグを止める（`common.js` の `guardBrowserBehavior`。両方のウィンドウで呼ぶ）。文字は入力欄とトーストだけ選べる。
+- Enter や Esc を見るキーの処理は、IME の変換中（`isImeKey`）には何もしない。
 - ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#f4f5f6`、ダーク `#16171a`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
 - CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。
 - セトリの iframe は `sandbox="allow-same-origin"` で、テンプレートのスクリプトは動かない（コンソールに「Blocked script execution in 'about:srcdoc'」と出るのは、Tauri が差し込むスクリプトが止められているためで、正常）。
@@ -108,7 +119,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 
 手順（必要なもの、ビルド先、開発用の環境変数、架空の DB、アイコン、画面と exe の確かめ方）は `docs/development.md`。README は使う人向けで、開発の手順は書かずに `docs/development.md` へリンクする。ここには AI が守る決まりだけを書く。
 
-- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`dev:demo`（rekordbox のない環境でデモの DB を読んで起動する。ルートの `dev-demo.bat` からも呼べる）、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
+- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`dev:demo`（rekordbox のない環境でデモの DB を読んで起動する。ルートの `dev-demo.bat` からも呼べる）、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`dist:dev`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
 - `tauri dev` は使わない（「同梱の画面以外へ移動させない」制限に止められて何も出ない）。`ui/` を変えたら起動し直す。
 - `npm run build` は `%ProgramData%\rekordbox-setlist-recorder\target` でビルドする（OpenSSL がビルド先のパスを exe に埋め込むため）。できた exe にユーザー名を含むパスがあれば失敗する。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）を変えない。変わると全体のビルドのやり直しになる。
@@ -145,3 +156,6 @@ Now Playing と同じ。
 - `node_modules` や `.venv` を作ったら、中身を入れる前に、同期の対象から外す（Dropbox なら `com.dropbox.ignored` に `1` を設定する）。`src-tauri/target` はクラウド同期フォルダの中に作らない。
 - 画面から呼べる関数を足すときは、「画面との境界」の 4 か所をそろえる。
 - `src-tauri/src` に書き込み系の SQL、`println!`、鍵らしい値、鍵の取得元のホスト名を書かない（`tests/guards.rs` が検査する）。
+- `tests/guards.rs` は、`unsafe`、環境変数の読み取り（`ENV_READERS`）、`option_env!`（`lib.rs` の `APP_PACK_VERSION` だけ）、ファイルに書く API（`WRITE_FILES`）を使うファイルを決めた一覧と比べる。増やすときは、rekordbox のフォルダに書かないことなどを確かめてから一覧に足す。
+- ファイルを一時ファイルに書いてから置き換えるのは `json_file::write_file_atomic` だけで行う（置き換えが一瞬掴まれたら試し直す）。
+- `app/` は settings.json を書くとき、状態のロックの中で写しを取り、離してから書く。書く順番は `settings_write` のロックで守る（取る順は `settings_write` → 状態）。

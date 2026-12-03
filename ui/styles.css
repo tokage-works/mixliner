@@ -48,6 +48,16 @@ body {
   background: var(--bg);
   color: var(--fg);
   font: 14px/1.5 var(--font-ui);
+  /* 画面の文字は選べなくする（入力欄だけ選べる） */
+  user-select: none;
+  cursor: default;
+}
+
+/* 知らせ（エラーの文、保存先のパス）は写せるように選べるままにする */
+input,
+textarea,
+.toast {
+  user-select: text;
 }
 
 button,
@@ -423,10 +433,10 @@ td.short {
   font-weight: 600;
 }
 
-/* 前の曲から 10 分以上空いた行。セットの切れ目として、ふつうの罫線と同じ色・太さの二重線にする
-   （double の 3px は 1px の線 2 本と 1px の隙間。border-collapse では太い方が勝つので下の罫線に重なる） */
+/* 前の曲から 10 分以上空いた行。セットの切れ目として、行の上だけ muted 色の 2px の線にする
+   （border-collapse では太い方が勝つので、前の行の 1px の下罫線に重なる） */
 tbody tr.break td {
-  border-top: 3px double var(--line); /* slop-ok: 表の区切りの二重線。履歴の 10 分以上の空き（セットの切れ目）を示す。ユーザーの指定 */
+  border-top: 2px solid var(--muted); /* slop-ok: 表の区切り線。履歴の 10 分以上の空き（セットの切れ目）を示す。ユーザーの指定 */
 }
 
 td.dim {

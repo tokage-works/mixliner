@@ -11,7 +11,7 @@
   - DB の暗号（SQLCipher）に使う OpenSSL を、同梱のソースからビルドするために要る。
   - 場所は `.cargo/config.toml` の `OPENSSL_SRC_PERL` で指定している。Git Bash に付いてくる perl では失敗する。
 - 架空の DB やアイコンを作り直すときだけ：[uv](https://docs.astral.sh/uv/)（Python）
-- 配布物を手元で作るときだけ：Velopack の CLI（`dotnet tool install -g vpk --version 1.2.161`。.NET SDK 8 以降が要る）
+- 配布物を手元で作るときだけ：.NET SDK 8 以降と、Velopack の CLI（`dotnet tool restore` で、`.config/dotnet-tools.json` に固定した版の `vpk` が入る。スクリプトは `dotnet vpk` で呼ぶ）
 
 ## 準備
 
@@ -33,6 +33,7 @@ npm run clippy             # lint（警告はエラー）
 npm run fmt:check          # 整形の確認（直すときは cargo fmt --manifest-path src-tauri/Cargo.toml）
 npm run build              # 配布用の exe を dist/ に作る
 npm run release:local      # npm run build の後、Velopack の配布物を dist/velopack/ に作る（アップロードしない）
+npm run dist:dev           # 開発版を作って Dropbox の更新元に置き、この PC に入れる（下の「開発版を自分の PC に配る」）
 npm run notices            # 第三者のライセンスの一覧（THIRD-PARTY-NOTICES.md）を作り直す
 npm run manual             # テストユーザー向けの使い方を、画像を埋め込んだ HTML（dist/manual.html と韓国語版の dist/manual-ko.html）にする
 npm run cargo -- <引数>    # 任意の cargo のコマンド
@@ -65,7 +66,7 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 
 配布物は Velopack で作る：Setup（`RekordboxSetlistRecorder-win-Setup.exe`）、ポータブル版（`RekordboxSetlistRecorder-win-Portable.zip`）、更新用の `RekordboxSetlistRecorder-<版>-full.nupkg`（2 つ目の版からは差分の `-delta.nupkg` も）、`releases.win.json` など。
 
-1. 版を上げる：`package.json`、`package-lock.json`（2 か所）、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。`src-tauri/Cargo.lock` は次のビルドで変わる。
+1. 版を上げる：`package.json`、`package-lock.json`（2 か所）、`src-tauri/Cargo.toml`。`src-tauri/Cargo.lock` は次のビルドで変わる。`tauri.conf.json` には版を書かない（Cargo.toml の版を使う）。package.json と Cargo.toml の版が違うと `scripts/release-info.mjs` が止める。
 2. `CHANGELOG.md` の `## 未リリース` を `## <版> - <日付>` にする。この節の中身が Release の説明になる。
 3. 手元で確かめる：`npm run release:local`。`dist/velopack/` に同じ版があれば止まるので、作り直すときは `dist/velopack/` を消す。
 4. コミットして push し、`v<版>` のタグを push する。`.github/workflows/release.yml` が、版の確認、`fmt:check`、`clippy`、`test:rust`、`npm run build`、前の版の取得、`vpk pack`、`vpk upload github` をして Release を公開する。
@@ -73,8 +74,30 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 - パッケージ ID は `RekordboxSetlistRecorder`。アプリの名前と同じにすると、アンインストールで `%LOCALAPPDATA%\rekordbox-setlist-recorder`（WebView2 の一時フォルダと開発用のビルド先）ごと消されるため。
 - 版は `src-tauri/Cargo.toml` の `version`、更新の取得元は同じファイルの `repository`。アプリは `env!("CARGO_PKG_REPOSITORY")`、スクリプトとワークフローは `scripts/release-info.mjs` で読む。
 - タグの版と `Cargo.toml` の版が違うとき、`repository` がワークフローのリポジトリと違うとき、`CHANGELOG.md` の節が無い・空のときは、ワークフローが止まる。
-- `vpk` の版（ワークフローの `VPK_VERSION`）は、`src-tauri/Cargo.toml` の `velopack` の版にそろえる。
+- `vpk` の版（`.config/dotnet-tools.json`。ワークフローも `dotnet tool restore` でこれを入れる）は、`src-tauri/Cargo.toml` の `velopack` の版にそろえる。グローバルに入れた `vpk` は使わない（ほかのアプリ用に別の版のことがある）。
 - 更新を確かめるのは Velopack で入れたもの（Setup とポータブル版）だけ。debug 版や、exe だけを置いて起動したときは確かめない。
+- `vpk pack` は `--framework webview2` を付ける（`scripts/vpk-pack.mjs`）。WebView2 ランタイムの無い PC では、Setup が先にランタイムを入れる。ポータブル版は入れない。
+- `v*` のタグは消したり付け替えたりしない。間違えたら版を上げて出し直す（インストール済みの PC は、同じ版の中身が変わっても取り直さない）。
+
+## 開発版を自分の PC に配る
+
+GitHub に Release を出さずに、自分の PC（Dropbox で同期している PC）のインストール版を、今の作業ツリーの版にする。
+
+```
+npm run dist:dev                  # 作って置き、この PC にも入れる
+npm run dist:dev -- --no-install  # 作って置くだけ
+```
+
+1. 版を `Cargo.toml` の版の patch を 1 つ上げ、`-dev.<UTC の年から秒まで>` を付けたものにする（例：`0.3.1-dev.20261204081450`）。日時が新しいほど上の版になり、次に出す `0.3.1` よりは下になる。
+2. cargo の feature `dev-feed` を付け、環境変数 `APP_PACK_VERSION` に版を渡して `npm run build` と同じビルドをする。画面とログに出る版もこの版になる。
+3. `vpk pack --channel dev` で `dist/velopack-dev/` に作る。
+4. `<Dropbox>\.rekordbox-setlist-recorder\releases\` の中身を入れ替える。`releases.dev.json` は最後に置く。Dropbox の場所は Dropbox アプリの `info.json` から求める（アプリの `src-tauri/src/update.rs` と同じ決まり）。
+5. `--no-install` が無ければ、動いているアプリを閉じて、`RekordboxSetlistRecorder-dev-Setup.exe --silent` で入れる。
+
+- `dev-feed` 付きの版は、GitHub ではなく Dropbox のフォルダから更新を探す（起動の 20 秒後と、その後 10 分ごと）。見つかったら裏でダウンロードし、更新のボタンを出す。
+- ほかの PC では、最初に 1 回だけ `<Dropbox>\.rekordbox-setlist-recorder\releases\RekordboxSetlistRecorder-dev-Setup.exe` を実行する。GitHub の Releases から入れた版（`win` のチャネル）は `releases.win.json` を探し続けるので、入れ直しが要る。
+- `dev-feed` は公開版に入れない。CI のリリースには付けない。Dropbox のフォルダのファイルを人に配らない。
+- `dist:dev` は、使い終わった dev-feed 付きの exe を `dist/` から消す（`release:local -- --no-build` で誤って配らないように）。
 
 ## 開発用の環境変数
 

@@ -18,10 +18,10 @@ YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセ�
 
 GitHub の Releases から、どちらかを取ります。管理者の権限は要りません。
 
-- `RekordboxSetlistRecorder-win-Setup.exe`：インストーラー。`%LOCALAPPDATA%\RekordboxSetlistRecorder` に入れて起動し、デスクトップとスタートメニューにショートカットを作ります。
-- `RekordboxSetlistRecorder-win-Portable.zip`：ポータブル版。好きな場所に展開し、中の `rekordbox Setlist Recorder.exe` を起動します。
+- `RekordboxSetlistRecorder-win-Setup.exe`：インストーラー。`%LOCALAPPDATA%\RekordboxSetlistRecorder` に入れて起動し、デスクトップとスタートメニューにショートカットを作ります。WebView2 ランタイムが無い PC では、先にそれも入れます。
+- `RekordboxSetlistRecorder-win-Portable.zip`：ポータブル版。好きな場所に展開し、中の `rekordbox Setlist Recorder.exe` を起動します。WebView2 ランタイムは入れないので、無い PC ではインストーラーを使います。
 
-起動のたびに新しい版を確かめ（下の「通信」）、あれば裏でダウンロードします。済むと右上に「v0.x.y に更新して再起動」のボタンが出ます。押さずに終了したときは、次の起動で新しい版になります。
+起動のたびと、開いている間は 6 時間ごとに新しい版を確かめ（下の「通信」）、あれば裏でダウンロードします。済むと右上に「v0.x.y に更新して再起動」のボタンが出ます。押さずに終了したときは、次の起動で新しい版になります。
 
 コード署名をしていないため、初回に Windows SmartScreen の警告が出ることがあります。
 そのときは「詳細情報」→「実行」を押します。
@@ -91,7 +91,7 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 - 鍵が見つからなかったときは、次に接続するのは 10 分後以降です。
 - 接続させないときは、設定の「鍵の取得元 URL」を空にします。そのときは鍵を手で入力します。
 
-新しい版の確認は、Setup とポータブル版で入れたときだけ、起動のたびに 1 回行います。
+新しい版の確認は、Setup とポータブル版で入れたときだけ、起動のたびと、開いている間は 6 時間ごとに行います。見つけてダウンロードを済ませた後は確かめません。
 
 - GitHub（`api.github.com`）にこのツールの Releases の一覧を問い合わせ、新しい版があれば、そのファイルを GitHub から取ります。送るのはファイルを取る要求だけで、設定や履歴は送りません。
 - 止めるときは、通信を遮るか、ポータブル版の `current\rekordbox-setlist-recorder.exe` だけを別のフォルダにコピーして使います（設定の項目はありません）。
@@ -103,6 +103,7 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 | `%APPDATA%\rekordbox-setlist-recorder\settings.json` | 設定 |
 | `%APPDATA%\rekordbox-setlist-recorder\key.dpapi` | 見つけた鍵。Windows の DPAPI で暗号化し、この PC のこのユーザーだけが読めます |
 | `%APPDATA%\rekordbox-setlist-recorder\logs\` | ログ（`rsr.log`。鍵は書きません） |
+| `%APPDATA%\rekordbox-setlist-recorder\crash.log` | 異常終了したときの記録（日時、版、場所だけ） |
 | `%APPDATA%\rekordbox-setlist-recorder\templates\` | 自分で置いたテンプレート |
 | `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2\` | 画面（WebView2）の一時フォルダ。起動と終了のたびに消します |
 | `%LOCALAPPDATA%\RekordboxSetlistRecorder\` | インストール先（Setup のとき）。ダウンロードした新しい版もここに置きます |

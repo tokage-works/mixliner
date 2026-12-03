@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "preview",
-  "description": "セトリ編集・画像化の画面から呼べる関数（app.rs の PREVIEW_COMMANDS と一致させる）",
+  "description": "セトリ編集・画像化の画面から呼べる関数（app/mod.rs の PREVIEW_COMMANDS と一致させる）",
   "windows": [
     "preview"
   ],

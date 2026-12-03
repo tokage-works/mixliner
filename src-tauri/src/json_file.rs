@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 一時ファイル名に付ける 8 桁の 16 進（4 バイトの乱数）。
 fn random_suffix() -> io::Result<String> {
@@ -13,9 +13,70 @@ fn random_suffix() -> io::Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// 一時ファイル名の乱数が衝突したときに作り直す回数
+const TEMP_NAME_ATTEMPTS: usize = 8;
+
+/// 置き換え（rename）を試し直すときの待ち時間（ミリ秒）。
+const RENAME_RETRY_DELAYS_MS: [u64; 5] = [20, 50, 100, 200, 400];
+
+/// 置き換えを試し直すエラーか（OS エラー 5 アクセス拒否、32 共有違反、33 ロック違反）。
+///
+/// Dropbox やウイルス対策ソフトが、書いた直後のファイルを一瞬掴むことがあるため。
+fn is_transient_rename_error(err: &io::Error) -> bool {
+    matches!(err.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// 試し直しの待ち時間の列。
+fn rename_retry_delays() -> impl Iterator<Item = std::time::Duration> {
+    RENAME_RETRY_DELAYS_MS
+        .iter()
+        .map(|ms| std::time::Duration::from_millis(*ms))
+}
+
+/// 置き換える。掴まれていて失敗したときは、待ってから試し直す。
+fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+    let mut delays = rename_retry_delays();
+    loop {
+        match fs::rename(from, to) {
+            Err(err) if is_transient_rename_error(&err) => match delays.next() {
+                Some(delay) => std::thread::sleep(delay),
+                None => return Err(err),
+            },
+            other => return other,
+        }
+    }
+}
+
+/// 同じフォルダに、まだ無い名前（ファイル名、乱数、tmp をピリオドでつないだもの）で新しく作って書き、
+/// ディスクへ書き切る。作ったファイルの場所を返す。
+fn write_temp(target: &Path, name: &str, data: &[u8]) -> io::Result<PathBuf> {
+    let mut last_error = io::Error::other("一時ファイルを作れません");
+    for _ in 0..TEMP_NAME_ATTEMPTS {
+        let temp = target.with_file_name(format!("{name}.{}.tmp", random_suffix()?));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+        {
+            Ok(mut file) => {
+                // rename の前に中身をディスクへ書き切る（停電で空のファイルが残らないように）
+                if let Err(err) = file.write_all(data).and_then(|()| file.sync_all()) {
+                    drop(file);
+                    let _ = fs::remove_file(&temp);
+                    return Err(err);
+                }
+                return Ok(temp);
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last_error = err,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_error)
+}
+
 /// 同じフォルダの一時ファイルへ書いてから置き換える。失敗したら一時ファイルを消してエラーを返す。
 ///
-/// 文字列は UTF-8 のバイト列として書く。
+/// 文字列は UTF-8 のバイト列として書く。置き換えが一瞬掴まれて失敗したときは、待って試し直す。
 pub fn write_file_atomic(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
     let target = path.as_ref();
     if let Some(parent) = target.parent() {
@@ -27,21 +88,13 @@ pub fn write_file_atomic(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "ファイル名がありません"))?
         .to_string_lossy();
-    let temp = target.with_file_name(format!("{name}.{}.tmp", random_suffix()?));
-    // rename の前に中身をディスクへ書き切る（停電で空のファイルが残らないように）
-    let result = write_synced(&temp, data.as_ref()).and_then(|()| fs::rename(&temp, target));
+    let temp = write_temp(target, &name, data.as_ref())?;
+    let result = rename_with_retry(&temp, target);
     if result.is_err() {
         // 一時ファイルの削除に失敗しても、元のエラーを返す
         let _ = fs::remove_file(&temp);
     }
     result
-}
-
-/// 新しいファイルを作って書き、ディスクへ書き切る。
-fn write_synced(path: &Path, data: &[u8]) -> io::Result<()> {
-    let mut file = fs::File::create(path)?;
-    file.write_all(data)?;
-    file.sync_all()
 }
 
 /// `read_json_detailed` の結果。
@@ -117,6 +170,23 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, vec!["target".to_string()]);
+    }
+
+    #[test]
+    fn rename_retry_delays_are_fixed() {
+        let delays: Vec<u128> = rename_retry_delays().map(|d| d.as_millis()).collect();
+        assert_eq!(delays, vec![20, 50, 100, 200, 400]);
+    }
+
+    #[test]
+    fn transient_rename_errors_are_5_32_33_only() {
+        for code in [5, 32, 33] {
+            assert!(is_transient_rename_error(&io::Error::from_raw_os_error(
+                code
+            )));
+        }
+        assert!(!is_transient_rename_error(&io::Error::from_raw_os_error(2)));
+        assert!(!is_transient_rename_error(&io::Error::other("x")));
     }
 
     #[test]

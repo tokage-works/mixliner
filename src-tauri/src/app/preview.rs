@@ -2,8 +2,6 @@
 //! テキストの形式の書き出し）。
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, Utc};
@@ -14,17 +12,14 @@ use super::edits::{field_text, PreviewEdits, EDIT_FIELDS};
 use super::input::{int_or_none, number_of, parse_elapsed};
 use super::json::{json_strings, rejected_json, sanitize, widths_json};
 use super::templates::{sorted_names, template_fallback_warning};
-use super::{
-    base_request, fail, persist_settings, write_output, Application, Settings, State, WindowKind,
-};
+use super::{base_request, fail, Application, Settings, State, WindowKind};
 use crate::artwork::ArtworkLoader;
 use crate::capture::Clip;
-use crate::export::common::{make_file_name, ExportError, ExportResult, Layout};
+use crate::export::common::{make_file_name, ExportError, ExportRequest, ExportResult, Layout};
 use crate::export::{format_spec, parse_template_meta, render, TemplateMeta};
 use crate::jscompat::py_strip;
 use crate::logs;
 use crate::model::{PlayedTime, PlayedTrack};
-use crate::rb::paths::nt_dirname;
 use crate::settings::{
     clean_dj_name, normalize, normalize_preview_layout, PreviewLayout, PREVIEW_LAYOUT_MAX_TEMPLATES,
 };
@@ -113,6 +108,30 @@ struct Rendered {
     saved: bool,
 }
 
+/// プレビューの書き出しに使う、設定と編集を当てた曲。ExportRequest はここから借りて作る。
+struct PreviewInputs {
+    settings: Settings,
+    played: PlayedTime,
+    edited: Vec<PlayedTrack>,
+    next_created_at: Vec<Option<DateTime<Utc>>>,
+}
+
+impl PreviewInputs {
+    /// 必須の項目と、DJ 名、次の曲の時刻を入れた ExportRequest。残りの項目は呼ぶ側で足す。
+    fn request<'a>(&'a self, state: &'a PreviewState) -> ExportRequest<'a> {
+        let mut request = base_request(
+            &self.settings,
+            self.played,
+            &self.edited,
+            state.base_index,
+            state.title.as_deref(),
+        );
+        request.dj_name = state.dj_name(&self.settings);
+        request.next_created_at = Some(&self.next_created_at);
+        request
+    }
+}
+
 /// 撮影の結果
 struct Shot {
     png: Vec<u8>,
@@ -142,15 +161,13 @@ impl State {
             .unwrap_or_default()
     }
 
-    /// テンプレートの選択を設定に入れて保存する（正規化と件数の上限は settings に任せる）。
+    /// テンプレートの選択を設定に入れる（正規化と件数の上限は settings に任せる）。保存は呼ぶ側が行う。
     ///
     /// 件数が上限を超えるときは、今の一覧（`present`）に無いテンプレートの分から古い順に捨てる。
     /// それでも超えるなら、今までどおり新しいものは入らない。
-    /// 保存して、かつ設定にこのテンプレートの分が入ったら true。
-    fn store_layout(
+    /// 設定にこのテンプレートの分が入ったら true。
+    fn apply_layout(
         &mut self,
-        settings_path: &Path,
-        writable: &AtomicBool,
         present: &HashSet<String>,
         name: &str,
         layout: PreviewLayout,
@@ -182,18 +199,28 @@ impl State {
         let layouts: Map<String, Value> = entries.into_iter().collect();
         let patch = json!({"previewLayouts": Value::Object(layouts)});
         self.settings.preview_layouts = normalize(&patch, &self.settings).preview_layouts;
-        let stored = self
-            .settings
+        self.settings
             .preview_layouts
             .iter()
-            .any(|(existing, _)| existing == name);
-        let saved = persist_settings(settings_path, &self.settings, writable);
-        saved && stored
+            .any(|(existing, _)| existing == name)
     }
 }
 
 impl Application {
     // ---- セトリ画像 ----
+
+    /// 今の設定と、編集を当てた曲を集める。
+    fn preview_inputs(&self, state: &PreviewState) -> PreviewInputs {
+        let settings = self.settings();
+        let played = self.played_time(&settings);
+        let (edited, next_created_at) = state.edited();
+        PreviewInputs {
+            settings,
+            played,
+            edited,
+            next_created_at,
+        }
+    }
 
     /// 選んだ曲で、セトリ画像のウィンドウを開く（開いていれば内容を入れ替える）。
     pub fn open_preview(&self, ids: &Value, options: &Value) -> Value {
@@ -288,39 +315,37 @@ impl Application {
         };
         // フォルダを見るのはロックの外で行う
         let present: HashSet<String> = self.templates().into_keys().collect();
-        let mut state = lock(&self.state);
-        if state.preview.is_none() {
+        let outcome = self.update_settings(|state| {
+            state.preview.as_ref()?;
+            let mut name = state.settings.preview_template.clone();
+            if !present.contains(&name) {
+                // 表示は default に替わっている（render_preview と同じ）ので、default の分として覚える
+                name = "default".to_string();
+            }
+            let mut layout = state.layout_for(&name);
+            if options.get("reset") == Some(&Value::Bool(true)) {
+                layout.widths = Vec::new();
+            }
+            if let Some(widths) = options.get("columnWidths").and_then(Value::as_object) {
+                let mut merged = Map::new();
+                for (id, width) in &layout.widths {
+                    merged.insert(id.clone(), Value::from(*width));
+                }
+                for (id, width) in widths {
+                    merged.insert(id.clone(), width.clone());
+                }
+                let cleaned =
+                    normalize_preview_layout(Some(&json!({"widths": Value::Object(merged)})));
+                layout.widths = cleaned.widths;
+            }
+            let widths = widths_json(&layout.widths);
+            let stored = state.apply_layout(&present, &name, layout);
+            Some((widths, stored))
+        });
+        let Some(((widths, stored), persisted)) = outcome else {
             return fail("no_preview");
-        }
-        let mut name = state.settings.preview_template.clone();
-        if !present.contains(&name) {
-            // 表示は default に替わっている（render_preview と同じ）ので、default の分として覚える
-            name = "default".to_string();
-        }
-        let mut layout = state.layout_for(&name);
-        if options.get("reset") == Some(&Value::Bool(true)) {
-            layout.widths = Vec::new();
-        }
-        if let Some(widths) = options.get("columnWidths").and_then(Value::as_object) {
-            let mut merged = Map::new();
-            for (id, width) in &layout.widths {
-                merged.insert(id.clone(), Value::from(*width));
-            }
-            for (id, width) in widths {
-                merged.insert(id.clone(), width.clone());
-            }
-            let cleaned = normalize_preview_layout(Some(&json!({"widths": Value::Object(merged)})));
-            layout.widths = cleaned.widths;
-        }
-        let widths = widths_json(&layout.widths);
-        let saved = state.store_layout(
-            &self.settings_path,
-            &self.settings_writable,
-            &present,
-            &name,
-            layout,
-        );
-        sanitize(json!({"ok": true, "columnWidths": widths, "saved": saved}))
+        };
+        sanitize(json!({"ok": true, "columnWidths": widths, "saved": persisted && stored}))
     }
 
     pub fn save_preview_image(&self, options: &Value) -> Value {
@@ -328,14 +353,16 @@ impl Application {
             Ok(shot) => shot,
             Err(reason) => return fail(reason),
         };
-        let Some(path) = self.ask_save_path(WindowKind::Preview, &shot.file_name, "png") else {
-            return fail("cancelled");
+        let path = match self.save_to_chosen_path(
+            WindowKind::Preview,
+            &shot.file_name,
+            "png",
+            &shot.png,
+            "preview.save_image",
+        ) {
+            Ok(path) => path,
+            Err(reason) => return fail(reason),
         };
-        if write_output(&path, &shot.png).is_err() {
-            logs::failure("preview.save_image", Some("OSError"));
-            return fail("write_failed");
-        }
-        lock(&self.state).last_save_dir = nt_dirname(&path);
         json!({"ok": true, "path": path, "warnings": []})
     }
 
@@ -382,14 +409,16 @@ impl Application {
             Err(reason) => return fail(reason),
         };
         let result = &rendered.result;
-        let Some(path) = self.ask_save_path(WindowKind::Preview, &result.file_name, "html") else {
-            return fail("cancelled");
+        let path = match self.save_to_chosen_path(
+            WindowKind::Preview,
+            &result.file_name,
+            "html",
+            result.encode(),
+            "preview.save_html",
+        ) {
+            Ok(path) => path,
+            Err(reason) => return fail(reason),
         };
-        if write_output(&path, result.encode()).is_err() {
-            logs::failure("preview.save_html", Some("OSError"));
-            return fail("write_failed");
-        }
-        lock(&self.state).last_save_dir = nt_dirname(&path);
         let mut warnings = result.warnings.clone();
         if let Some(missing) = &rendered.fallback_from {
             warnings.push(template_fallback_warning(missing, "書き出しました"));
@@ -463,18 +492,8 @@ impl Application {
             .filter(|id| TEXT_FORMATS.contains(id))
             .ok_or("bad_format")?;
         let state = lock(&self.state).preview.clone().ok_or("no_preview")?;
-        let settings = self.settings();
-        let played = self.played_time(&settings);
-        let (edited, next_created_at) = state.edited();
-        let mut request = base_request(
-            &settings,
-            played,
-            &edited,
-            state.base_index,
-            state.title.as_deref(),
-        );
-        request.dj_name = state.dj_name(&settings);
-        request.next_created_at = Some(&next_created_at);
+        let inputs = self.preview_inputs(&state);
+        let request = inputs.request(&state);
         render(format_id, &request, None).map_err(|_| {
             logs::failure(&format!("preview.export.{format_id}"), Some("ValueError"));
             "export_failed"
@@ -502,15 +521,16 @@ impl Application {
         let Some(spec) = format_id.as_str().and_then(format_spec) else {
             return fail("bad_format");
         };
-        let Some(path) = self.ask_save_path(WindowKind::Preview, &result.file_name, spec.extension)
-        else {
-            return fail("cancelled");
+        let path = match self.save_to_chosen_path(
+            WindowKind::Preview,
+            &result.file_name,
+            spec.extension,
+            result.encode(),
+            "preview.save",
+        ) {
+            Ok(path) => path,
+            Err(reason) => return fail(reason),
         };
-        if write_output(&path, result.encode()).is_err() {
-            logs::failure("preview.save", Some("OSError"));
-            return fail("write_failed");
-        }
-        lock(&self.state).last_save_dir = nt_dirname(&path);
         sanitize(json!({"ok": true, "path": path, "warnings": json_strings(&result.warnings)}))
     }
 
@@ -527,20 +547,26 @@ impl Application {
         let templates = self.templates();
         let present: HashSet<String> = templates.keys().cloned().collect();
         let mut saved = true;
+        // テンプレートの変更。メモリは state のロックの中で変え、保存はロックの外で行う
+        if let Some(name) = options.get("template").and_then(Value::as_str) {
+            if templates.contains_key(name) {
+                let changed = self.update_settings(|state| {
+                    state.preview.as_ref()?;
+                    if name == state.settings.preview_template {
+                        return None;
+                    }
+                    state.settings.preview_template = name.to_string();
+                    Some(())
+                });
+                if let Some(((), persisted)) = changed {
+                    saved &= persisted;
+                }
+            }
+        }
         let (state, template_name, fallback_from) = {
             let mut guard = lock(&self.state);
             if guard.preview.is_none() {
                 return Err("no_preview");
-            }
-            if let Some(name) = options.get("template").and_then(Value::as_str) {
-                if templates.contains_key(name) && name != guard.settings.preview_template {
-                    guard.settings.preview_template = name.to_string();
-                    saved &= persist_settings(
-                        &self.settings_path,
-                        &guard.settings,
-                        &self.settings_writable,
-                    );
-                }
             }
             let mut template_name = guard.settings.preview_template.clone();
             let mut fallback_from = None;
@@ -570,47 +596,34 @@ impl Application {
             .ok_or("template_missing")?;
         let meta = parse_template_meta(&template_text);
         let known: HashSet<&str> = meta.columns.iter().map(|(id, _)| id.as_str()).collect();
-        let (chosen_layout, hidden) = {
-            let mut guard = lock(&self.state);
-            let mut chosen_layout = guard.layout_for(&template_name);
-            if let Some(raw_hidden) = options.get("hiddenColumns").and_then(Value::as_array) {
-                let chosen: BTreeSet<String> = raw_hidden
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .filter(|id| column_id_ok(id) && known.contains(id))
-                    .map(str::to_string)
-                    .collect();
-                chosen_layout.hidden = Some(chosen.into_iter().collect());
-                saved &= guard.store_layout(
-                    &self.settings_path,
-                    &self.settings_writable,
-                    &present,
-                    &template_name,
-                    chosen_layout.clone(),
-                );
+        let mut chosen_layout = lock(&self.state).layout_for(&template_name);
+        if let Some(raw_hidden) = options.get("hiddenColumns").and_then(Value::as_array) {
+            let chosen: BTreeSet<String> = raw_hidden
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|id| column_id_ok(id) && known.contains(id))
+                .map(str::to_string)
+                .collect();
+            chosen_layout.hidden = Some(chosen.into_iter().collect());
+            let layout = chosen_layout.clone();
+            let outcome = self.update_settings(|state| {
+                Some(state.apply_layout(&present, &template_name, layout))
+            });
+            if let Some((stored, persisted)) = outcome {
+                saved &= persisted && stored;
             }
-            let hidden: BTreeSet<String> = match &chosen_layout.hidden {
-                Some(list) => list
-                    .iter()
-                    .filter(|id| known.contains(id.as_str()))
-                    .cloned()
-                    .collect(),
-                None => meta.hidden.clone(),
-            };
-            (chosen_layout, hidden)
+        }
+        let hidden: BTreeSet<String> = match &chosen_layout.hidden {
+            Some(list) => list
+                .iter()
+                .filter(|id| known.contains(id.as_str()))
+                .cloned()
+                .collect(),
+            None => meta.hidden.clone(),
         };
-        let settings = self.settings();
-        let played = self.played_time(&settings);
-        let (edited, next_created_at) = state.edited();
-        let mut request = base_request(
-            &settings,
-            played,
-            &edited,
-            state.base_index,
-            state.title.as_deref(),
-        );
-        request.dj_name = state.dj_name(&settings);
-        request.next_created_at = Some(&next_created_at);
+        let inputs = self.preview_inputs(&state);
+        let settings = &inputs.settings;
+        let mut request = inputs.request(&state);
         request.hidden_columns = Some(&hidden);
         let artwork = Arc::clone(&state.artwork);
         let loader = move |path: Option<&str>| artwork.data_uri(path);
@@ -685,16 +698,8 @@ impl Application {
                 return Err("capture_failed");
             }
         };
-        let settings = self.settings();
-        let played = self.played_time(&settings);
-        let (edited, _) = state.edited();
-        let request = base_request(
-            &settings,
-            played,
-            &edited,
-            state.base_index,
-            state.title.as_deref(),
-        );
+        let inputs = self.preview_inputs(&state);
+        let request = inputs.request(&state);
         let file_name =
             make_file_name(&request, "png", "").map_err(|_: ExportError| "export_failed")?;
         Ok(Shot { png, file_name })

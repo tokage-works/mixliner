@@ -17,6 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
@@ -41,6 +42,7 @@ use crate::settings::{
 };
 use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
+use crate::update::{CHECK_INTERVAL, FIRST_CHECK_DELAY};
 
 use input::has_extension;
 pub use input::{parse_elapsed, parse_local_input, parse_month, parse_session_key, session_key};
@@ -58,7 +60,7 @@ const FILE_TYPE_LABELS: &[(&str, &str)] = &[
     ("cue", "CUE"),
     ("png", "PNG 画像"),
 ];
-const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+const TOOL_VERSION: &str = crate::VERSION;
 
 /// メインの画面から呼べる関数
 pub const MAIN_COMMANDS: &[&str] = &[
@@ -182,6 +184,9 @@ pub struct Application {
     /// false の間は、設定の画面の保存以外では settings.json を書かない（読めなかったとき）
     settings_writable: AtomicBool,
     settings_issue: Option<SettingsIssue>,
+    /// settings.json を書く順番を守るための Mutex。state のロックを持ったまま書かないために別に持つ。
+    /// 取る順番は settings_write、state の順（state を持ったまま取らない）
+    settings_write: Mutex<()>,
 }
 
 fn fail(reason: &str) -> Value {
@@ -295,6 +300,7 @@ impl Application {
             template_checks: Mutex::new(HashMap::new()),
             settings_writable,
             settings_issue: loaded.issue,
+            settings_write: Mutex::new(()),
         }
     }
 
@@ -307,14 +313,22 @@ impl Application {
         let app = Arc::clone(self);
         let _ = std::thread::Builder::new()
             .name("update-check".to_string())
-            .spawn(move || app.check_update());
+            .spawn(move || app.update_loop(FIRST_CHECK_DELAY, CHECK_INTERVAL));
     }
 
-    /// 新しい版を探し、見つかったらダウンロードまで済ませる。結果は get_status の update に出す。
-    /// 失敗は画面に出さない（ログは Host の側で残す）。
-    pub fn check_update(&self) {
+    /// 最初の確認まで first 待ち、ダウンロードまで済んだら終わる。済んでいなければ interval 待って繰り返す。
+    pub fn update_loop(&self, first: Duration, interval: Duration) {
+        std::thread::sleep(first);
+        while !self.check_update() {
+            std::thread::sleep(interval);
+        }
+    }
+
+    /// 新しい版を 1 回探し、見つかったらダウンロードまで済ませる。結果は get_status の update に出す。
+    /// ダウンロードまで済んだら true。失敗は画面に出さない（ログは Host の側で残す）。
+    pub fn check_update(&self) -> bool {
         let Some(version) = self.host.find_update() else {
-            return;
+            return false;
         };
         lock(&self.state).update = Some(UpdateStatus {
             version,
@@ -329,6 +343,7 @@ impl Application {
         } else {
             state.update = None;
         }
+        downloaded
     }
 
     fn source(&self) -> Arc<DbSource> {
@@ -551,16 +566,17 @@ impl Application {
         let Some(spec) = format_id.as_str().and_then(format_spec) else {
             return fail("bad_format");
         };
-        let Some(path) = self.ask_save_path(WindowKind::Main, &result.file_name, spec.extension)
-        else {
-            return fail("cancelled");
-        };
         // 改行は出力側で決めたものをそのまま書く
-        if write_output(&path, result.encode()).is_err() {
-            logs::failure("save", Some("OSError"));
-            return fail("write_failed");
-        }
-        lock(&self.state).last_save_dir = nt_dirname(&path);
+        let path = match self.save_to_chosen_path(
+            WindowKind::Main,
+            &result.file_name,
+            spec.extension,
+            result.encode(),
+            "save",
+        ) {
+            Ok(path) => path,
+            Err(reason) => return fail(reason),
+        };
         sanitize(json!({
             "ok": true,
             "path": path,
@@ -622,15 +638,20 @@ impl Application {
         let source_changed;
         let updated;
         {
-            let mut state = lock(&self.state);
-            updated = normalize(patch, &state.settings);
-            source_changed = updated.db_path_override != state.settings.db_path_override
-                || updated.key_sources != state.settings.key_sources;
+            // 書く順番を守る。複製、変更、保存の間に別の保存が入らないよう、最後まで持つ
+            let _write = lock(&self.settings_write);
+            {
+                let state = lock(&self.state);
+                updated = normalize(patch, &state.settings);
+                source_changed = updated.db_path_override != state.settings.db_path_override
+                    || updated.key_sources != state.settings.key_sources;
+            }
+            // state のロックの外で書く。失敗したらメモリは変えない
             if save_settings(&self.settings_path, &updated).is_err() {
                 logs::failure("settings.save", Some("OSError"));
                 return fail("write_failed");
             }
-            state.settings = updated.clone();
+            lock(&self.state).settings = updated.clone();
             self.settings_writable.store(true, Ordering::Relaxed);
         }
         if source_changed {
@@ -786,6 +807,49 @@ impl Application {
             .filter(|path| !path.is_empty())
             .map(share_dir_of);
         ArtworkLoader::new(share)
+    }
+
+    /// 設定をメモリで変えて、その写しを settings.json へ書く。保存の成否を返す。
+    ///
+    /// 書き込みのロック、state のロックの順に取り、state のロックの中で変更と写しの取得だけを行う。
+    /// 書くのは state のロックを離してから。書き込みのロックを持っている間に写しを取るので、
+    /// 古い写しが新しい写しを上書きしない。`change` が None を返したら、書かずに None を返す。
+    /// 保存に失敗しても、メモリの変更は残す。
+    fn update_settings<R>(
+        &self,
+        change: impl FnOnce(&mut State) -> Option<R>,
+    ) -> Option<(R, bool)> {
+        let _write = lock(&self.settings_write);
+        let (result, copy) = {
+            let mut state = lock(&self.state);
+            let result = change(&mut state)?;
+            (result, state.settings.clone())
+        };
+        let saved = persist_settings(&self.settings_path, &copy, &self.settings_writable);
+        Some((result, saved))
+    }
+
+    /// 保存先を尋ねて書く。拡張子がなければ足す。
+    ///
+    /// 取り消しは `Err("cancelled")`、書けなかったら（ログ `log_name` を残して）`Err("write_failed")`。
+    /// 書けたら保存先を返し、次の保存先の初期のフォルダに覚える。
+    fn save_to_chosen_path(
+        &self,
+        window: WindowKind,
+        file_name: &str,
+        extension: &str,
+        data: impl AsRef<[u8]>,
+        log_name: &str,
+    ) -> Result<String, &'static str> {
+        let path = self
+            .ask_save_path(window, file_name, extension)
+            .ok_or("cancelled")?;
+        if write_output(&path, data).is_err() {
+            logs::failure(log_name, Some("OSError"));
+            return Err("write_failed");
+        }
+        lock(&self.state).last_save_dir = nt_dirname(&path);
+        Ok(path)
     }
 
     /// 保存先を尋ねる。拡張子がなければ足す。

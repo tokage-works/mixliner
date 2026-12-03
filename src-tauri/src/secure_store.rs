@@ -4,8 +4,10 @@
 //! 値（鍵）はログにもエラーにも出さない。
 
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::PathBuf;
+
+use crate::json_file::write_file_atomic;
 
 /// v0.1.0（Python 版）と同じ entropy。ほかのツールの key.dpapi とは共有しない
 const ENTROPY: &[u8] = b"rekordbox-setlist-recorder";
@@ -147,39 +149,6 @@ pub fn unprotect(data: &[u8]) -> io::Result<Vec<u8>> {
     dpapi::unprotect(data)
 }
 
-/// 同じフォルダの一時ファイルに書く。名前は ファイル名、乱数、tmp をピリオドでつないだもの。
-fn write_temp(path: &std::path::Path, data: &[u8]) -> io::Result<PathBuf> {
-    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut last_error = io::Error::other("一時ファイルを作れません");
-    for _ in 0..8 {
-        let mut random = [0u8; 4];
-        getrandom::fill(&mut random).map_err(|_| io::Error::other("乱数を作れません"))?;
-        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
-        let temp = parent.join(format!("{name}.{suffix}.tmp"));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-        {
-            Ok(mut file) => {
-                if let Err(err) = file.write_all(data).and_then(|()| file.sync_all()) {
-                    drop(file);
-                    let _ = fs::remove_file(&temp);
-                    return Err(err);
-                }
-                return Ok(temp);
-            }
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last_error = err,
-            Err(err) => return Err(err),
-        }
-    }
-    Err(last_error)
-}
-
 impl KeyStore for SecureStore {
     fn is_encryption_available(&self) -> bool {
         is_available()
@@ -210,14 +179,7 @@ impl KeyStore for SecureStore {
                 return false;
             }
         }
-        let Ok(temp) = write_temp(&self.path, &encrypted) else {
-            return false;
-        };
-        if fs::rename(&temp, &self.path).is_err() {
-            let _ = fs::remove_file(&temp);
-            return false;
-        }
-        true
+        write_file_atomic(&self.path, &encrypted).is_ok()
     }
 
     fn clear(&self) {

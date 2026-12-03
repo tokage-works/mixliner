@@ -43,6 +43,11 @@ export function packageInfo() {
   if (!repository || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository)) {
     fail("src-tauri/Cargo.toml の repository が https://github.com/<所有者>/<名前> の形ではありません");
   }
+  // ルートの package.json の版は Cargo.toml と同じにする（版の定義元を Cargo.toml に寄せるため）
+  const npmVersion = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+  if (npmVersion !== version) {
+    fail(`package.json の版 ${npmVersion} と src-tauri/Cargo.toml の版 ${version} が違います`);
+  }
   return { version, repository };
 }
 

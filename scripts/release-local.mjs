@@ -5,13 +5,14 @@
 // 2. exe、LICENSE、THIRD-PARTY-NOTICES.md を dist/velopack-pack/ に集める。
 // 3. vpk pack で dist/velopack/ に作る。リリースの説明は CHANGELOG.md の「## <版>」の節。
 //
-// vpk（dotnet tool install -g vpk）は PATH から呼ぶ。版はリリースのワークフローと Cargo.toml の velopack にそろえる。
+// vpk は .config/dotnet-tools.json で版を固定したもの（`dotnet tool restore` で入れる）。版は Cargo.toml の velopack にそろえる。
 // 使い方（プロジェクトのルートで）: npm run release:local [-- --no-build]
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MAIN_EXE, PACK_ID, PACK_TITLE, packageInfo, releaseNotes, root } from "./release-info.mjs";
+import { MAIN_EXE, PACK_ID, packageInfo, releaseNotes, root } from "./release-info.mjs";
+import { vpkPack } from "./vpk-pack.mjs";
 
 const dist = join(root, "dist");
 const outputDir = join(dist, "velopack");
@@ -60,20 +61,7 @@ for (const [from, name] of [
 writeFileSync(notesPath, notes, "utf8");
 mkdirSync(outputDir, { recursive: true });
 
-// シェルを通さずに渡す（表示名の空白をそのまま 1 つの引数にする）
-run("vpk", [
-  "pack",
-  "--packId", PACK_ID,
-  "--packVersion", version,
-  "--packDir", packDir,
-  "--mainExe", MAIN_EXE,
-  "--packTitle", PACK_TITLE,
-  // 指定しないと x86 として作られる（exe は x64）
-  "--runtime", "win-x64",
-  "--icon", join(root, "resources", "app.ico"),
-  "--releaseNotes", notesPath,
-  "--outputDir", outputDir,
-]);
+vpkPack({ version, packDir, outputDir, notesPath });
 
 console.log(`dist/velopack に ${version} を作りました。`);
 for (const name of readdirSync(outputDir).sort()) {

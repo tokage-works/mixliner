@@ -301,6 +301,9 @@ function startResize(event, id, grip) {
   const widths = layout.applied ? { ...layout.applied.widths } : currentWidths(doc, layout.widths);
   const startX = event.clientX;
   const startWidth = widths[id];
+  // Esc で戻すための、始めた時点の幅
+  const initial = { ...widths };
+  let finished = false;
   grip.setPointerCapture(event.pointerId);
   grip.classList.add("is-active");
   document.body.classList.add("is-resizing");
@@ -311,12 +314,25 @@ function startResize(event, id, grip) {
     fitFrame();
     moveGrips();
   };
-  const end = async () => {
+  // ドラッグを終える（pointerup、pointercancel、lostpointercapture、Esc のどれでも 1 回だけ）。
+  // save が false なら、始めた時の幅に戻して保存しない
+  const finish = async (save) => {
+    if (finished) return;
+    finished = true;
     grip.removeEventListener("pointermove", move);
     grip.removeEventListener("pointerup", end);
     grip.removeEventListener("pointercancel", end);
+    grip.removeEventListener("lostpointercapture", end);
+    document.removeEventListener("keydown", cancel);
     grip.classList.remove("is-active");
     document.body.classList.remove("is-resizing");
+    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+    if (!save) {
+      applyWidths(initial);
+      fitFrame();
+      drawGrips();
+      return;
+    }
     const result = await call("update_preview_layout", { columnWidths: widths });
     if (result.ok) {
       layout.widths = result.columnWidths;
@@ -327,9 +343,18 @@ function startResize(event, id, grip) {
     }
     drawGrips();
   };
+  const end = () => finish(true);
+  const cancel = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      finish(false);
+    }
+  };
   grip.addEventListener("pointermove", move);
   grip.addEventListener("pointerup", end);
   grip.addEventListener("pointercancel", end);
+  grip.addEventListener("lostpointercapture", end);
+  document.addEventListener("keydown", cancel);
 }
 
 async function resetWidths() {
@@ -430,6 +455,8 @@ function onEditChange(event) {
 function onEditKey(event) {
   const input = event.target;
   if (!(input instanceof HTMLInputElement) || input.dataset.field === undefined) return;
+  // 変換中の Enter（確定）と Esc（変換の取り消し）では、欄を動かさない
+  if (isImeKey(event)) return;
   if (event.key === "Enter") {
     // 下の行の同じ列へ移る（離れたときに change が起きて反映される）
     event.preventDefault();
@@ -509,6 +536,9 @@ function nextFrame() {
 // 撮影はウィンドウの中身を一瞬切り替えるので、その前に今の見た目の静止画を重ね（freeze_preview）、
 // 元の見た目に戻してから外す。保存ではダイアログを閉じるまで重ねたままにする
 async function withClip(action) {
+  // 選択の色が画像に写らないよう、ページと枠の中の選択を外す
+  window.getSelection()?.removeAllRanges();
+  $("frame").contentWindow?.getSelection()?.removeAllRanges();
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
   await call("freeze_preview", true);
@@ -560,14 +590,6 @@ async function showImageTab() {
   await nextFrame();
 }
 
-function report(result, message) {
-  if (!result.ok) {
-    if (result.reason !== "cancelled") showToast(reasonText(result.reason), [], true);
-    return;
-  }
-  showToast(message(result), result.warnings || [], false);
-}
-
 function saveImage() {
   return run(async () => {
     await showImageTab();
@@ -614,20 +636,10 @@ function openExportMenu() {
     ["copy", "コピー"],
     ["save", "保存…"],
   ]) {
-    const label = document.createElement("div");
-    label.className = "menu-label";
-    label.textContent = heading;
-    menu.append(label);
+    menu.append(menuLabel(heading));
     for (const format of state.formats) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.textContent = action === "save" ? `${format.label}…` : format.label;
-      button.addEventListener("click", () => {
-        closeExportMenu();
-        exportText(action, format);
-      });
-      menu.append(button);
+      const text = action === "save" ? `${format.label}…` : format.label;
+      menu.append(menuButton(text, false, () => exportText(action, format), closeExportMenu));
     }
   }
   menu.hidden = false;
@@ -650,29 +662,6 @@ function exportText(action, format) {
       action === "copy" ? `${format.label}をコピーしました。` : `${format.label}を保存しました：${r.path}`,
     );
   });
-}
-
-let toastTimer = 0;
-
-function showToast(message, warnings, isError) {
-  const toast = $("toast");
-  toast.textContent = "";
-  toast.classList.toggle("is-error", Boolean(isError));
-  const p = document.createElement("p");
-  p.textContent = message;
-  toast.append(p);
-  if (warnings.length) {
-    const list = document.createElement("ul");
-    for (const warning of warnings) {
-      const item = document.createElement("li");
-      item.textContent = warning;
-      list.append(item);
-    }
-    toast.append(list);
-  }
-  toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toast.hidden = true), warnings.length || isError ? 12000 : 4000);
 }
 
 // ---- テンプレートのフォルダ ----
@@ -703,8 +692,6 @@ let headerTimer = 0;
 let headerPending = false;
 // 最後に始めたタイトルと DJ 名の反映（枠の読み込みまで）の完了
 let headerApplied = Promise.resolve();
-let started = false;
-
 function applyHeader() {
   headerPending = false;
   headerApplied = load({ title: $("title").value, djName: $("dj-name").value }).then(waitFrameLoaded);
@@ -727,8 +714,7 @@ async function flushHeader() {
 }
 
 function start() {
-  if (started) return;
-  started = true;
+  guardBrowserBehavior();
   $("template").addEventListener("change", () => load({ template: $("template").value }));
   $("title").addEventListener("input", scheduleHeader);
   $("dj-name").addEventListener("input", scheduleHeader);
@@ -745,18 +731,15 @@ function start() {
     if (event.key === "Escape") closeExportMenu();
   });
   window.addEventListener("blur", closeExportMenu);
+  window.addEventListener("resize", closeExportMenu);
   $("save-image").addEventListener("click", saveImage);
   $("copy-image").addEventListener("click", copyImage);
   $("save-html").addEventListener("click", saveHtml);
   $("reset-widths").addEventListener("click", resetWidths);
   $("open-templates").addEventListener("click", openTemplatesFolder);
   window.addEventListener("focus", refreshTemplates);
-  $("toast").addEventListener("click", () => ($("toast").hidden = true));
+  bindToast();
   load({});
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", start);
-} else {
-  start();
-}
+onReady(start);

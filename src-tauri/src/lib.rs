@@ -1,5 +1,11 @@
 //! rekordbox-setlist-recorder の本体。
 
+/// 画面とログに出す版。開発用の配布では scripts/dist-dev.mjs が `APP_PACK_VERSION` で版を渡す。
+pub const VERSION: &str = match option_env!("APP_PACK_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 pub mod app;
 pub mod artwork;
 pub mod capture;
@@ -7,6 +13,7 @@ pub mod clipboard;
 pub mod export;
 pub mod freeze;
 pub mod history;
+pub mod host;
 pub mod jscompat;
 pub mod json_file;
 pub mod keys;

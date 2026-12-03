@@ -1,0 +1,502 @@
+//! 起動とウィンドウの組み立て。
+//!
+//! 画面から呼ばれる処理は crate::app にあり、ここはウィンドウや OS に関わる操作（Host）だけを持つ。
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use serde_json::Value;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::window::Color;
+use tauri::{
+    AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
+use tauri_plugin_dialog::DialogExt;
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+use windows::core::{Interface, HSTRING, PCWSTR};
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+use crate::app::{AppOptions, Application, Host, WindowKind};
+use crate::capture::{self, CaptureError, Clip};
+use crate::runtime::{self, WINDOW_TITLE};
+use crate::update::{apply_pending_on_startup, Updater};
+use crate::{clipboard, freeze, logs, shell};
+
+const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
+const MAIN_LABEL: &str = "main";
+const PREVIEW_LABEL: &str = "preview";
+const PREVIEW_TITLE: &str = "セトリ編集・画像化";
+/// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
+const BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
+/// 画面が出るまで待つ時間。過ぎたら WebView2 の案内を出して終わる
+const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// 撮影の前後に見た目を止める、戻すのを待つ時間
+const FREEZE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// ウィンドウや OS に関わる操作。
+struct TauriHost {
+    handle: OnceLock<AppHandle>,
+    storage: PathBuf,
+    main_loaded: AtomicBool,
+    preview_loaded: AtomicBool,
+    updater: Updater,
+}
+
+impl TauriHost {
+    fn new(storage: PathBuf, updater: Updater) -> Self {
+        Self {
+            handle: OnceLock::new(),
+            storage,
+            main_loaded: AtomicBool::new(false),
+            preview_loaded: AtomicBool::new(false),
+            updater,
+        }
+    }
+
+    fn window(&self, kind: WindowKind) -> Option<WebviewWindow> {
+        let label = match kind {
+            WindowKind::Main => MAIN_LABEL,
+            WindowKind::Preview => PREVIEW_LABEL,
+        };
+        self.handle.get()?.get_webview_window(label)
+    }
+}
+
+impl Host for TauriHost {
+    fn copy_text(&self, text: &str) -> std::io::Result<()> {
+        clipboard::copy_text(text)
+    }
+
+    fn ask_save_path(
+        &self,
+        window: WindowKind,
+        directory: &str,
+        file_name: &str,
+        type_label: &str,
+        extension: &str,
+    ) -> Option<String> {
+        let handle = self.handle.get()?;
+        let mut dialog = handle
+            .dialog()
+            .file()
+            .set_file_name(file_name)
+            .add_filter(format!("{type_label} (*.{extension})"), &[extension])
+            .add_filter("すべてのファイル (*.*)", &["*"]);
+        if !directory.is_empty() {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(parent) = self.window(window) {
+            dialog = dialog.set_parent(&parent);
+        }
+        let chosen = dialog.blocking_save_file()?;
+        let path = chosen.into_path().ok()?;
+        Some(path.to_string_lossy().into_owned())
+    }
+
+    fn open_preview(&self, serial: u64) -> bool {
+        let Some(handle) = self.handle.get() else {
+            return false;
+        };
+        let query = format!("v={serial}");
+        if let Some(existing) = handle.get_webview_window(PREVIEW_LABEL) {
+            // 同じ URL を読み直させても WebView2 は再読み込みしないので、番号を変えて移動する
+            let Ok(mut url) = existing.url() else {
+                return false;
+            };
+            url.set_path("/preview.html");
+            url.set_query(Some(&query));
+            if existing.navigate(url).is_err() {
+                return false;
+            }
+            let _ = existing.unminimize();
+            let _ = existing.set_focus();
+            return true;
+        }
+        let Some(main) = handle.get_webview_window(MAIN_LABEL) else {
+            return false;
+        };
+        let url = WebviewUrl::App(format!("preview.html?{query}").into());
+        let builder = base_builder(handle, PREVIEW_LABEL, url, &self.storage)
+            .title(PREVIEW_TITLE)
+            .inner_size(1100.0, 700.0)
+            .min_inner_size(640.0, 480.0);
+        // メインより手前に出し、最小化も連動させる
+        let Ok(builder) = builder.parent(&main) else {
+            return false;
+        };
+        match builder.build() {
+            Ok(window) => {
+                harden(&window);
+                true
+            }
+            Err(_) => {
+                logs::failure("preview.open", Some("build"));
+                false
+            }
+        }
+    }
+
+    fn preview_is_open(&self) -> bool {
+        self.preview_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Preview).is_some()
+    }
+
+    fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
+        let window = self
+            .window(WindowKind::Preview)
+            .ok_or(CaptureError::Failed)?;
+        capture::capture_png(&window, clip, scale)
+    }
+
+    fn freeze_preview(&self, frozen: bool) {
+        let Some(window) = self.window(WindowKind::Preview) else {
+            return;
+        };
+        // 重ねる窓は UI スレッドで作って消す。画面が次に見た目を動かすのは、重ね終えてから
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let target = window.clone();
+        let posted = window.run_on_main_thread(move || {
+            match target.hwnd() {
+                Ok(owner) if frozen => freeze::show(owner),
+                _ => freeze::clear(),
+            }
+            let _ = sender.send(());
+        });
+        if posted.is_ok() {
+            let _ = receiver.recv_timeout(FREEZE_TIMEOUT);
+        }
+    }
+
+    fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
+        clipboard::copy_png(png)
+    }
+
+    fn open_folder(&self, path: &str) -> std::io::Result<()> {
+        // SAFETY: 引数は呼び出しの間だけ生きる HSTRING と null で、親ウィンドウは持たない。戻り値は下で確かめる
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                &HSTRING::from("open"),
+                &HSTRING::from(path),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        // 32 以下は失敗
+        if result.0 as usize <= 32 {
+            return Err(std::io::Error::other("open_folder"));
+        }
+        Ok(())
+    }
+
+    fn find_update(&self) -> Option<String> {
+        self.updater.find()
+    }
+
+    fn download_update(&self) -> bool {
+        self.updater.download()
+    }
+
+    fn apply_update(&self) -> bool {
+        let Some(handle) = self.handle.get() else {
+            return false;
+        };
+        if !self.updater.apply_after_exit() {
+            return false;
+        }
+        // 通常の終了（RunEvent::Exit の後始末）を通す。Velopack はこのプロセスの終了を待って入れ替える
+        handle.exit(0);
+        true
+    }
+}
+
+/// 同梱の画面と about:blank 以外へは移動させない。
+fn navigation_allowed(url: &Url) -> bool {
+    if url.scheme() == "about" {
+        return matches!(url.path(), "blank" | "srcdoc");
+    }
+    // Windows の Tauri は同梱の画面を http://tauri.localhost から配信する
+    matches!(url.scheme(), "http" | "https")
+        && url.host_str() == Some("tauri.localhost")
+        && url.port().is_none()
+}
+
+/// メインとセトリ画像のウィンドウに共通の設定。
+fn base_builder<'a>(
+    handle: &'a AppHandle,
+    label: &str,
+    url: WebviewUrl,
+    storage: &std::path::Path,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    // 画面の地の色（ui/styles.css の --bg）を OS のテーマに合わせて選ぶ。
+    // 読み込みの前に、テーマと違う色（白や黒）が光らないようにする
+    let (red, green, blue) = shell::window_background();
+    WebviewWindowBuilder::new(handle, label, url)
+        // 最初の読み込みが終わってから見せる（白い画面がちらつかないように）
+        .visible(false)
+        .background_color(Color(red, green, blue, 0xFF))
+        // 履歴や Cookie を残さない。保存先は起動時と終了時に消す
+        .incognito(true)
+        .data_directory(storage.to_path_buf())
+        .additional_browser_args(BROWSER_ARGS)
+        // Ctrl+ホイールやピンチで拡大すると、セトリ画像の撮影の幅がずれる。ブラウザらしい動きは消す
+        .zoom_hotkeys_enabled(false)
+        .on_navigation(navigation_allowed)
+        .on_new_window(|_url, _features| NewWindowResponse::Deny)
+        .on_download(|_webview, _event| false)
+        .on_page_load(|window, payload| {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            let host = window.state::<Arc<TauriHost>>();
+            let flag = if window.label() == MAIN_LABEL {
+                &host.main_loaded
+            } else {
+                // 撮影の途中で読み直された（F5 など）ら、止めた見た目を戻す
+                let _ = window.run_on_main_thread(freeze::clear);
+                &host.preview_loaded
+            };
+            // loaded は移動のたびに来る。見せるのは最初の 1 回だけ
+            if !flag.swap(true, Ordering::SeqCst) {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        })
+}
+
+/// WebView2 の既定の右クリックメニュー、ブラウザのショートカットキー（F5、Ctrl+P など）、
+/// ステータスバーを無効にする。F5 と右クリックは画面の側で受ける。
+fn harden(window: &WebviewWindow) {
+    // SAFETY: 渡された WebView2 のコントローラーを、このクロージャの中だけで設定の変更に使う（UI スレッドで呼ばれる）
+    let _ = window.with_webview(|webview| unsafe {
+        let Ok(core) = webview.controller().CoreWebView2() else {
+            return;
+        };
+        let Ok(settings) = core.Settings() else {
+            return;
+        };
+        let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        let _ = settings.SetIsStatusBarEnabled(false);
+        if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+            let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+        }
+    });
+}
+
+/// 画面からの呼び出しを crate::app へ渡す。呼べる名前はウィンドウごとに決まっている
+/// （capabilities と、app/mod.rs の MAIN_COMMANDS / PREVIEW_COMMANDS の両方で絞る）。
+/// 例外の中身は画面へ渡さず、固定のエラーだけを返す。
+fn dispatch(
+    window: &WebviewWindow,
+    application: &Arc<Application>,
+    name: &'static str,
+    args: Vec<Value>,
+) -> Result<Value, &'static str> {
+    let kind = match window.label() {
+        MAIN_LABEL => WindowKind::Main,
+        PREVIEW_LABEL => WindowKind::Preview,
+        _ => return Err("failed"),
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        application.dispatch(kind, name, &args)
+    }));
+    match outcome {
+        Ok(Some(value)) => Ok(value),
+        Ok(None) => Err("failed"),
+        Err(_) => {
+            logs::failure(&format!("bridge.{name}"), Some("panic"));
+            Err("failed")
+        }
+    }
+}
+
+macro_rules! commands {
+    ($($name:ident),* $(,)?) => {
+        $(
+            // async を付けると UI スレッドの外で動く（DB の読み取りや保存ダイアログで画面を止めない）
+            #[tauri::command(async)]
+            fn $name(
+                window: WebviewWindow,
+                application: State<'_, Arc<Application>>,
+                args: Vec<Value>,
+            ) -> Result<Value, &'static str> {
+                dispatch(&window, application.inner(), stringify!($name), args)
+            }
+        )*
+
+        /// 呼べる関数の登録。名前の一覧は commands! の呼び出し 1 か所だけにする
+        fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+            tauri::generate_handler![$($name),*]
+        }
+    };
+}
+
+commands!(
+    get_status,
+    list_sessions,
+    list_tracks,
+    copy_export,
+    save_export,
+    submit_key,
+    get_settings,
+    set_settings,
+    open_preview,
+    open_templates_folder,
+    apply_update,
+    get_preview,
+    update_preview_layout,
+    save_preview_image,
+    copy_preview_image,
+    freeze_preview,
+    save_preview_html,
+    edit_preview,
+    copy_preview_export,
+    save_preview_export,
+);
+
+fn fail_startup(message: &str, code: i32) -> ! {
+    shell::show_error(message);
+    std::process::exit(code);
+}
+
+/// 画面を出す前の準備（単一起動、ログ、更新の適用、保存先の掃除）をして、アプリを組み立てる。
+/// 2 つ目の起動のときは None。単一起動の印は、終了まで持ち続けるため返す
+fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathBuf)> {
+    let user_data = runtime::user_data_dir();
+    // 2 つ目の起動なら、既存のウィンドウを前面に出して終わる
+    let instance_lock = shell::enter_single_instance(&user_data)?;
+    logs::setup(&user_data);
+    logs::install_panic_hook(&user_data);
+    logs::event(&format!("start {}", crate::VERSION));
+    // ダウンロード済みの更新は、1 つ目のプロセスだけが入れる（2 つ目は上で終わっていて、更新に触れない）。
+    // 入れられたらここで終わって新しい版が起動する。失敗したら今の版で続ける
+    let updater = Updater::new();
+    apply_pending_on_startup(&updater);
+
+    let storage = match runtime::webview_storage_dir() {
+        Ok(path) => path,
+        Err(_) => {
+            logs::failure("startup.storage", Some("overlap"));
+            fail_startup(STARTUP_ERROR, 1);
+        }
+    };
+    // 前回の終了で消し残した一時データを消す
+    shell::remove_storage(&storage, Duration::ZERO);
+
+    let host = Arc::new(TauriHost::new(storage.clone(), updater));
+    let application = Arc::new(Application::new(AppOptions {
+        user_data,
+        dev_db_path: runtime::dev_db_path(),
+        dev_plain: runtime::dev_plain_db(),
+        host: host.clone(),
+        key_store: None,
+        env: None,
+        default_time_zone: crate::timing::system_time_zone(),
+    }));
+    application.start();
+
+    let setup_host = host.clone();
+    let built = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(application)
+        .manage(host.clone())
+        .invoke_handler(invoke_handler())
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let _ = setup_host.handle.set(handle.clone());
+            let window = base_builder(
+                &handle,
+                MAIN_LABEL,
+                WebviewUrl::App("index.html".into()),
+                &setup_host.storage,
+            )
+            .title(WINDOW_TITLE)
+            // 幅は曲の表の全部の列が横スクロールなしで入る大きさ。高さは 1366×768 の画面に収まる大きさ
+            .inner_size(1180.0, 700.0)
+            .min_inner_size(820.0, 520.0)
+            .build()?;
+            harden(&window);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if !matches!(event, WindowEvent::Destroyed) {
+                return;
+            }
+            let host = window.state::<Arc<TauriHost>>();
+            if window.label() == PREVIEW_LABEL {
+                host.preview_loaded.store(false, Ordering::SeqCst);
+                // 重ねていた窓はウィンドウと一緒に消えている。覚えている分を手放す
+                freeze::clear();
+            } else if window.label() == MAIN_LABEL {
+                // メインを閉じたら、セトリ画像のウィンドウも閉じる
+                if let Some(preview) = window.app_handle().get_webview_window(PREVIEW_LABEL) {
+                    let _ = preview.destroy();
+                }
+            }
+        })
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
+        Err(_) => {
+            logs::failure("startup.webview", Some("build"));
+            fail_startup(shell::WEBVIEW_ERROR, 1);
+        }
+    };
+    Some((instance_lock, app, host, storage))
+}
+
+/// 画面が出ないまま待ち続けないようにする（WebView2 がない、壊れているなど）。
+fn spawn_load_watchdog(host: Arc<TauriHost>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(LOAD_TIMEOUT);
+        if !host.main_loaded.load(Ordering::SeqCst) {
+            logs::failure("startup.webview", Some("timeout"));
+            fail_startup(shell::WEBVIEW_ERROR, 2);
+        }
+    });
+}
+
+/// イベントループを回す。終了では WebView の保存先を消し、終了をログに残す。
+fn run_until_exit(app: tauri::App, storage: PathBuf) {
+    app.run(move |_handle, event| {
+        if let RunEvent::Exit = event {
+            shell::remove_storage(&storage, shell::STORAGE_REMOVE_TIMEOUT);
+            logs::event("exit");
+        }
+    });
+}
+
+/// アプリを起動して、終了まで動かす。
+pub fn run() {
+    let Some((_instance_lock, app, host, storage)) = build_app() else {
+        return;
+    };
+    spawn_load_watchdog(host);
+    run_until_exit(app, storage);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allowed(url: &str) -> bool {
+        navigation_allowed(&Url::parse(url).expect("url"))
+    }
+
+    #[test]
+    fn navigation_is_limited_to_bundled_pages_and_about() {
+        assert!(allowed("http://tauri.localhost/index.html"));
+        assert!(allowed("https://tauri.localhost/x"));
+        assert!(!allowed("http://tauri.localhost:8080/"));
+        assert!(allowed("about:blank"));
+        assert!(allowed("about:srcdoc"));
+        assert!(!allowed("about:config"));
+        assert!(!allowed("file:///C:/x"));
+        assert!(!allowed("https://example.com/"));
+    }
+}

@@ -500,7 +500,7 @@ fn ui_loads_nothing_from_outside() {
 
 // ---------------------------------------------------------------- 8. WebView の固め方
 
-fn webview_violations(main_rs: &str, conf: &Value) -> Vec<String> {
+fn webview_violations(host_rs: &str, conf: &Value) -> Vec<String> {
     let mut found = Vec::new();
     for required in [
         ".incognito(true)",
@@ -512,14 +512,21 @@ fn webview_violations(main_rs: &str, conf: &Value) -> Vec<String> {
         "SetAreDefaultContextMenusEnabled(false)",
         "SetAreBrowserAcceleratorKeysEnabled(false)",
     ] {
-        if !main_rs.contains(required) {
-            found.push(format!("main.rs に {required} がありません"));
+        if !host_rs.contains(required) {
+            found.push(format!("host.rs に {required} がありません"));
         }
     }
-    if let Some(offset) = main_rs.find("devtools(true)") {
+    if let Some(offset) = host_rs.find("devtools(true)") {
         found.push(format!(
-            "main.rs:{}: devtools(true) があります",
-            line_of(main_rs, offset)
+            "host.rs:{}: devtools(true) があります",
+            line_of(host_rs, offset)
+        ));
+    }
+    // 拡大を許すと、セトリ画像の撮影の幅がずれる
+    if let Some(offset) = host_rs.find("zoom_hotkeys_enabled(true)") {
+        found.push(format!(
+            "host.rs:{}: zoom_hotkeys_enabled(true) があります",
+            line_of(host_rs, offset)
         ));
     }
     match conf.pointer("/app/windows").and_then(Value::as_array) {
@@ -556,11 +563,11 @@ fn webview_violations(main_rs: &str, conf: &Value) -> Vec<String> {
 
 #[test]
 fn webview_is_locked_down() {
-    let main_rs = read_text(&manifest().join("src").join("main.rs"));
+    let host_rs = read_text(&manifest().join("src").join("host.rs"));
     let conf = read_json(&manifest().join("tauri.conf.json"));
     assert_none(
         "WebView の固め方が足りません",
-        webview_violations(&main_rs, &conf),
+        webview_violations(&host_rs, &conf),
     );
 }
 
@@ -591,19 +598,11 @@ fn build_commands(build_rs: &str) -> BTreeSet<String> {
     strings_in(&found[1])
 }
 
-/// main.rs の `tauri::generate_handler![...]` の名前
-fn handler_commands(main_rs: &str) -> BTreeSet<String> {
-    let block = Regex::new(r"(?s)generate_handler!\[(.*?)\]").unwrap();
-    let found = block
-        .captures(main_rs)
-        .expect("main.rs に generate_handler!");
-    idents_in(&found[1])
-}
-
-/// main.rs の `commands!(...)` の呼び出しの名前（マクロの定義は含まない）
-fn macro_commands(main_rs: &str) -> BTreeSet<String> {
+/// host.rs の `commands!(...)` の呼び出しの名前（マクロの定義は含まない）。
+/// generate_handler! もこの一覧から作るので、名前の一覧はここ 1 か所だけ
+fn macro_commands(host_rs: &str) -> BTreeSet<String> {
     let block = Regex::new(r"(?ms)^commands!\((.*?)\);").unwrap();
-    let found = block.captures(main_rs).expect("main.rs に commands!(..)");
+    let found = block.captures(host_rs).expect("host.rs に commands!(..)");
     idents_in(&found[1])
 }
 
@@ -666,7 +665,7 @@ fn capability_violations(
 #[test]
 fn command_lists_agree() {
     let build_rs = read_text(&manifest().join("build.rs"));
-    let main_rs = read_text(&manifest().join("src").join("main.rs"));
+    let host_rs = read_text(&manifest().join("src").join("host.rs"));
     let main_cap = read_json(&manifest().join("capabilities").join("main.json"));
     let preview_cap = read_json(&manifest().join("capabilities").join("preview.json"));
 
@@ -683,21 +682,16 @@ fn command_lists_agree() {
 
     let mut found = Vec::new();
     found.extend(difference(
-        "build.rs と app.rs",
+        "build.rs と app/mod.rs",
         &app,
         &build_commands(&build_rs),
     ));
     found.extend(difference(
-        "main.rs の generate_handler と app.rs",
+        "host.rs の commands! と app/mod.rs",
         &app,
-        &handler_commands(&main_rs),
+        &macro_commands(&host_rs),
     ));
-    found.extend(difference(
-        "main.rs の commands! と app.rs",
-        &app,
-        &macro_commands(&main_rs),
-    ));
-    found.extend(difference("capabilities と app.rs", &app, &caps));
+    found.extend(difference("capabilities と app/mod.rs", &app, &caps));
     found.extend(capability_violations(
         "capabilities/main.json",
         &main_cap,
@@ -763,6 +757,7 @@ const ENV_READERS: &[&str] = &[
     "rb/paths.rs",
     "runtime.rs",
     "source.rs",
+    "update.rs",
 ];
 
 fn env_readers(sources: &[Src]) -> BTreeSet<String> {
@@ -843,6 +838,47 @@ fn dev_inputs_are_read_only_through_dev_env() {
     );
 }
 
+/// ビルド時に環境変数を読む `option_env!` の（ファイル、名前）。lib.rs の版だけを許す。
+fn build_env_reads(sources: &[Src]) -> BTreeSet<(String, String)> {
+    let read = Regex::new(r#"option_env!\("([A-Z_]+)"\)"#).unwrap();
+    let mut found = BTreeSet::new();
+    for source in sources {
+        for caps in read.captures_iter(non_test(&source.text)) {
+            found.insert((source.name.clone(), caps[1].to_string()));
+        }
+    }
+    found
+}
+
+#[test]
+fn build_env_is_read_only_for_pack_version() {
+    let expected = BTreeSet::from([("lib.rs".to_string(), "APP_PACK_VERSION".to_string())]);
+    assert_eq!(
+        build_env_reads(&rust_sources()),
+        expected,
+        "option_env! で読むのは lib.rs の APP_PACK_VERSION だけです"
+    );
+}
+
+#[test]
+fn build_env_check_detects_violations() {
+    let found = build_env_reads(&[
+        src("lib.rs", "match option_env!(\"APP_PACK_VERSION\") {}"),
+        src("a.rs", "option_env!(\"OTHER_NAME\")"),
+        src(
+            "b.rs",
+            "fn a() {}\n#[cfg(test)]\nmod tests { fn t() { option_env!(\"IN_TEST\"); } }\n",
+        ),
+    ]);
+    assert_eq!(
+        found,
+        BTreeSet::from([
+            ("lib.rs".to_string(), "APP_PACK_VERSION".to_string()),
+            ("a.rs".to_string(), "OTHER_NAME".to_string()),
+        ])
+    );
+}
+
 // ---------------------------------------------------------------- 12. unsafe の場所
 
 /// unsafe を含むファイルとして想定している集合（Windows の API を呼ぶ所だけ）。
@@ -850,7 +886,7 @@ const UNSAFE_FILES: &[&str] = &[
     "capture.rs",
     "clipboard.rs",
     "freeze.rs",
-    "main.rs",
+    "host.rs",
     "secure_store.rs",
     "shell.rs",
 ];
@@ -867,6 +903,41 @@ fn unsafe_is_limited_to_windows_api_files() {
     assert_eq!(
         actual, expected,
         "unsafe を含むファイルが想定と違います（増えたら Windows の API 呼び出しか確かめて UNSAFE_FILES に足す）"
+    );
+}
+
+// ---------------------------------------------------------------- 13. ファイルに書く場所
+
+/// ファイルを作る、書く、消す、名前を変える API を（テスト以外で）使うファイルとして想定している集合。
+/// rekordbox のフォルダに書かないファイルだけを入れる。増えたら、書き先を確かめて足す。
+const WRITE_FILES: &[&str] = &[
+    "app/mod.rs",
+    "json_file.rs",
+    "logs.rs",
+    "secure_store.rs",
+    "settings.rs",
+    "shell.rs",
+];
+
+fn write_files(sources: &[Src]) -> BTreeSet<String> {
+    let write = Regex::new(
+        r"\b(fs::write|File::create|OpenOptions|fs::rename|create_dir_all|remove_dir_all|remove_file)\b",
+    )
+    .unwrap();
+    sources
+        .iter()
+        .filter(|s| write.is_match(non_test(&s.text)))
+        .map(|s| s.name.clone())
+        .collect()
+}
+
+#[test]
+fn files_are_written_only_by_expected_files() {
+    let expected: BTreeSet<String> = WRITE_FILES.iter().map(|s| s.to_string()).collect();
+    assert_eq!(
+        write_files(&rust_sources()),
+        expected,
+        "ファイルに書くファイルが想定と違います（増えたら、rekordbox のフォルダに書かないことを確かめて WRITE_FILES に足す）"
     );
 }
 
@@ -1040,27 +1111,31 @@ fn remote_load_check_detects_violations() {
 
 #[test]
 fn webview_check_detects_violations() {
-    let main_rs = ".incognito(true) .data_directory(a) .on_navigation(a) .on_new_window(|_, _| NewWindowResponse::Deny) .on_download(a) SetAreDefaultContextMenusEnabled(false) SetAreBrowserAcceleratorKeysEnabled(false)";
+    let host_rs = ".incognito(true) .data_directory(a) .on_navigation(a) .on_new_window(|_, _| NewWindowResponse::Deny) .on_download(a) SetAreDefaultContextMenusEnabled(false) SetAreBrowserAcceleratorKeysEnabled(false)";
     let conf = serde_json::json!({
         "app": {"windows": [], "security": {"csp": "default-src 'self'; script-src 'self'"}},
         "bundle": {"active": false}
     });
-    assert!(webview_violations(main_rs, &conf).is_empty());
+    assert!(webview_violations(host_rs, &conf).is_empty());
     assert_eq!(
-        webview_violations(&format!("{main_rs} devtools(true)"), &conf).len(),
+        webview_violations(&format!("{host_rs} devtools(true)"), &conf).len(),
         1
     );
     assert_eq!(
-        webview_violations(&main_rs.replace(".incognito(true)", ""), &conf).len(),
+        webview_violations(&host_rs.replace(".incognito(true)", ""), &conf).len(),
+        1
+    );
+    assert_eq!(
+        webview_violations(&format!("{host_rs} .zoom_hotkeys_enabled(true)"), &conf).len(),
         1
     );
     let mut unsafe_csp = conf.clone();
     unsafe_csp["app"]["security"]["csp"] =
         "default-src 'self'; script-src 'self' 'unsafe-inline'".into();
-    assert_eq!(webview_violations(main_rs, &unsafe_csp).len(), 1);
+    assert_eq!(webview_violations(host_rs, &unsafe_csp).len(), 1);
     let mut windows = conf.clone();
     windows["app"]["windows"] = serde_json::json!([{"label": "main"}]);
-    assert_eq!(webview_violations(main_rs, &windows).len(), 1);
+    assert_eq!(webview_violations(host_rs, &windows).len(), 1);
 }
 
 #[test]
@@ -1070,18 +1145,15 @@ fn command_checks_detect_violations() {
         build_commands(build),
         names(&["get_status", "list_sessions"])
     );
-    let handler = "generate_handler![get_status, list_sessions, extra]";
-    assert_eq!(handler_commands(handler).len(), 3);
-    let main_rs =
+    let host_rs =
         "macro_rules! commands {\n}\n\ncommands!(\n    get_status,\n    list_sessions,\n);\n";
     assert_eq!(
-        macro_commands(main_rs),
+        macro_commands(host_rs),
         names(&["get_status", "list_sessions"])
     );
     // 一覧の食い違い
-    assert!(
-        difference("x", &build_commands(build), &handler_commands(handler))[0].contains("extra")
-    );
+    let extra = "commands!(\n    get_status,\n    list_sessions,\n    extra,\n);\n";
+    assert!(difference("x", &build_commands(build), &macro_commands(extra))[0].contains("extra"));
 
     let cap = serde_json::json!({"windows": ["main"], "permissions": ["allow-get-status", "allow-list-sessions"]});
     assert!(capability_violations("c", &cap, "main", &["get_status", "list_sessions"]).is_empty());
@@ -1135,4 +1207,18 @@ fn dev_env_check_detects_violations() {
         src("b.rs", "fn a() {}"),
     ]);
     assert_eq!(readers, names(&["a.rs"]));
+}
+
+#[test]
+fn write_files_check_detects_files() {
+    let found = write_files(&[
+        src("a.rs", "fn a() { std::fs::write(p, d); }"),
+        src("b.rs", "fn a() {}"),
+        src(
+            "c.rs",
+            "fn a() {}\n#[cfg(test)]\nmod tests { fn t() { fs::remove_file(p); } }\n",
+        ),
+        src("d.rs", "let f = OpenOptions::new();"),
+    ]);
+    assert_eq!(found, names(&["a.rs", "d.rs"]));
 }

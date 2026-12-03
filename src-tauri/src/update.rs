@@ -8,8 +8,13 @@
 //!
 //! 失敗は画面に出さず、ログに種類の名前だけを残す（URL やエラーの本文は書かない）。
 
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Duration;
 
+#[cfg(feature = "dev-feed")]
+use velopack::sources::FileSource;
+#[cfg(not(feature = "dev-feed"))]
 use velopack::sources::GithubSource;
 use velopack::{Error, UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
@@ -18,6 +23,21 @@ use crate::sync::lock;
 
 /// 更新の取得元（GitHub のリポジトリの Releases）。Cargo.toml の repository の値
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+
+/// 最初の確認までの待ち。開発用の更新元は手元のフォルダを読むだけなので短くてよい
+#[cfg(feature = "dev-feed")]
+pub const FIRST_CHECK_DELAY: Duration = Duration::from_secs(20);
+/// 確認の間隔（ダウンロードまで済むまで繰り返す）
+#[cfg(feature = "dev-feed")]
+pub const CHECK_INTERVAL: Duration = Duration::from_secs(10 * 60);
+#[cfg(not(feature = "dev-feed"))]
+pub const FIRST_CHECK_DELAY: Duration = Duration::from_secs(0);
+#[cfg(not(feature = "dev-feed"))]
+pub const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// 開発用の更新元の、Dropbox のフォルダの下の置き場。scripts/dist-dev.mjs の FEED_DIR_NAME と同じ値
+#[cfg(feature = "dev-feed")]
+const DEV_FEED_DIR: &str = ".rekordbox-setlist-recorder\\releases";
 
 /// Velopack の起動時の処理。main の最初（単一起動やウィンドウより前）に呼ぶ。
 /// インストールやアンインストールのときに Velopack から呼ばれたら、ここで終了する。
@@ -51,6 +71,58 @@ pub struct Updater {
     manager: Option<UpdateManager>,
     /// 見つけた新しい版
     found: Mutex<Option<UpdateInfo>>,
+    /// 最後にログへ書いた失敗（段階と種類）。同じ失敗を続けて書かないために覚え、成功したら忘れる
+    last_failure: Mutex<Option<(&'static str, &'static str)>>,
+}
+
+/// 開発用の更新元。インストールしていない、Dropbox が見つからないときは None
+#[cfg(feature = "dev-feed")]
+fn manager() -> Option<UpdateManager> {
+    let dir = dropbox_root()?.join(DEV_FEED_DIR);
+    UpdateManager::new(FileSource::new(dir), None, None).ok()
+}
+
+/// 公開用の更新元（GitHub の Releases）。インストールしていないときは None
+#[cfg(not(feature = "dev-feed"))]
+fn manager() -> Option<UpdateManager> {
+    UpdateManager::new(GithubSource::new(REPOSITORY, None, false), None, None).ok()
+}
+
+/// この PC の Dropbox のフォルダ。Dropbox アプリの info.json から読む
+#[cfg(feature = "dev-feed")]
+fn dropbox_root() -> Option<PathBuf> {
+    ["LOCALAPPDATA", "APPDATA"].iter().find_map(|var| {
+        let base = std::env::var_os(var)?;
+        let info = std::path::Path::new(&base)
+            .join("Dropbox")
+            .join("info.json");
+        let text = std::fs::read_to_string(info).ok()?;
+        dropbox_path_in(&text).filter(|path| path.is_dir())
+    })
+}
+
+/// info.json の `personal.path`、無ければ `business.path`（先頭に BOM が付いていることがある）
+#[cfg_attr(not(feature = "dev-feed"), allow(dead_code))]
+fn dropbox_path_in(text: &str) -> Option<PathBuf> {
+    let value: serde_json::Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    ["personal", "business"].iter().find_map(|key| {
+        let path = value.get(key)?.get("path")?.as_str()?;
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    })
+}
+
+/// 同じ段階の同じ種類の失敗を続けて書かないための判定。書くべきなら true（覚え直す）
+fn should_log_failure(
+    last: &mut Option<(&'static str, &'static str)>,
+    stage: &'static str,
+    kind: &'static str,
+) -> bool {
+    if *last == Some((stage, kind)) {
+        return false;
+    }
+    *last = Some((stage, kind));
+    true
 }
 
 impl Default for Updater {
@@ -80,15 +152,27 @@ fn error_kind(err: &Error) -> &'static str {
 
 impl Updater {
     pub fn new() -> Self {
-        let source = GithubSource::new(REPOSITORY, None, false);
-        let manager = UpdateManager::new(source, None, None).ok();
+        let manager = manager();
         if manager.is_none() {
             logs::event("update.not_installed");
         }
         Self {
             manager,
             found: Mutex::new(None),
+            last_failure: Mutex::new(None),
         }
+    }
+
+    /// 確認とダウンロードの失敗を、前回と同じ種類でなければログに書く
+    fn report_failure(&self, stage: &'static str, err: &Error) {
+        let kind = error_kind(err);
+        if should_log_failure(&mut lock(&self.last_failure), stage, kind) {
+            logs::failure(stage, Some(kind));
+        }
+    }
+
+    fn forget_failure(&self) {
+        *lock(&self.last_failure) = None;
     }
 
     /// 新しい版を探す。見つかったら版の文字列。インストールしていない、新しい版がない、失敗したときは None。
@@ -98,15 +182,16 @@ impl Updater {
         let info = match manager.check_for_updates() {
             Ok(UpdateCheck::UpdateAvailable(info)) => *info,
             Ok(UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty) => {
+                self.forget_failure();
                 logs::event("update.none");
                 return None;
             }
             Err(err) => {
-                let kind = error_kind(&err);
-                logs::failure("update.check", Some(kind));
+                self.report_failure("update.check", &err);
                 return None;
             }
         };
+        self.forget_failure();
         let version = info.TargetFullRelease.Version.clone();
         *lock(&self.found) = Some(info);
         logs::event("update.found");
@@ -123,12 +208,12 @@ impl Updater {
         };
         match manager.download_updates(&info, None) {
             Ok(()) => {
+                self.forget_failure();
                 logs::event("update.downloaded");
                 true
             }
             Err(err) => {
-                let kind = error_kind(&err);
-                logs::failure("update.download", Some(kind));
+                self.report_failure("update.download", &err);
                 false
             }
         }
@@ -219,6 +304,37 @@ mod tests {
         };
         apply_pending_on_startup(&fake);
         assert_eq!(fake.applied.get(), 0);
+    }
+
+    #[test]
+    fn dropbox_path_is_read_from_info_json() {
+        let with_bom = "\u{feff}{\"personal\": {\"path\": \"C:\\\\Users\\\\me\\\\Dropbox\"}}";
+        assert_eq!(
+            dropbox_path_in(with_bom),
+            Some(PathBuf::from("C:\\Users\\me\\Dropbox"))
+        );
+        let business = r#"{"business": {"path": "D:\\Dropbox (Work)"}}"#;
+        assert_eq!(
+            dropbox_path_in(business),
+            Some(PathBuf::from("D:\\Dropbox (Work)"))
+        );
+        let both = r#"{"business": {"path": "B"}, "personal": {"path": "P"}}"#;
+        assert_eq!(dropbox_path_in(both), Some(PathBuf::from("P")));
+        assert_eq!(dropbox_path_in(r#"{"personal": {"path": ""}}"#), None);
+        assert_eq!(dropbox_path_in("{broken"), None);
+    }
+
+    #[test]
+    fn same_failure_is_logged_only_once_in_a_row() {
+        let mut last = None;
+        assert!(should_log_failure(&mut last, "update.check", "Network"));
+        assert!(!should_log_failure(&mut last, "update.check", "Network"));
+        // 種類か段階が変われば書く
+        assert!(should_log_failure(&mut last, "update.check", "Io"));
+        assert!(should_log_failure(&mut last, "update.download", "Io"));
+        // 成功して忘れたら、同じ失敗でもまた書く
+        last = None;
+        assert!(should_log_failure(&mut last, "update.download", "Io"));
     }
 
     #[test]

@@ -25,8 +25,6 @@ jobs:
       # （配布用の exe は npm run build が %ProgramData% でビルドする）
       CARGO_TARGET_DIR: ${{ github.workspace }}\target
       CARGO_TERM_COLOR: always
-      # Velopack の CLI の版。src-tauri/Cargo.toml の velopack と同じにする
-      VPK_VERSION: 1.2.161
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -66,11 +64,11 @@ jobs:
       - name: 配布用の exe を作る
         run: npm run build
 
+      # 版は .config/dotnet-tools.json（src-tauri/Cargo.toml の velopack と同じ版）。`dotnet vpk` で呼ぶ
       - name: Velopack の CLI を入れる
         run: |
-          dotnet tool install -g vpk --version $env:VPK_VERSION
+          dotnet tool restore
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: 前の版を取る（差分の更新を作るため。最初の版では何もしない）
         env:
@@ -83,7 +81,7 @@ jobs:
             Write-Output "前の版はありません"
             exit 0
           }
-          vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --outputDir dist/velopack
+          dotnet vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --outputDir dist/velopack
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Velopack の配布物を作る
@@ -95,5 +93,5 @@ jobs:
           REPO_URL: ${{ steps.info.outputs.repository }}
           VERSION: ${{ steps.info.outputs.version }}
         run: |
-          vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --publish --releaseName "v$env:VERSION" --tag "v$env:VERSION" --outputDir dist/velopack
+          dotnet vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --publish --releaseName "v$env:VERSION" --tag "v$env:VERSION" --outputDir dist/velopack
           if ($LASTEXITCODE -ne 0) { exit 1 }

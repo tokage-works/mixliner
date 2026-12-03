@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 fn main() {
     embed_templates();
+    // tauri-build はアイコンの変更を見ないので、変えたら作り直させる
+    println!("cargo:rerun-if-changed=../resources/app.ico");
     silence_openssl_pdb_warning();
     // 画面から呼べる関数を、ウィンドウごとの権限（capabilities）で制限できるように宣言する
     let attributes =

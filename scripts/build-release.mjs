@@ -5,7 +5,8 @@
 // %LOCALAPPDATA% は C:\Users\<名前>\... なので、そのままだと配布する exe に Windows のユーザー名が入る。
 // （Rust のソースのパスは scripts/with-target.mjs が置き換えるが、C のコードが埋め込む文字列は置き換えられない）
 //
-// 使い方（プロジェクトのルートで）: npm run build
+// 使い方（プロジェクトのルートで）: npm run build [-- <tauri build への追加の引数>]
+// 追加の引数は tauri build --no-bundle の後ろへ渡す（例: node scripts/build-release.mjs --features dev-feed）。
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
@@ -15,7 +16,7 @@ const NAME = "rekordbox-setlist-recorder";
 const programData = process.env.ProgramData ?? "C:\\ProgramData";
 const targetDir = process.env.RSR_RELEASE_TARGET_DIR ?? join(programData, NAME, "target");
 
-const built = spawnSync("node", ["scripts/with-target.mjs", "tauri", "build", "--no-bundle"], {
+const built = spawnSync("node", ["scripts/with-target.mjs", "tauri", "build", "--no-bundle", ...process.argv.slice(2)], {
   stdio: "inherit",
   shell: true,
   env: { ...process.env, CARGO_TARGET_DIR: targetDir },
