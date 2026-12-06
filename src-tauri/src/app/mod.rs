@@ -61,6 +61,30 @@ const FILE_TYPE_LABELS: &[(&str, &str)] = &[
     ("png", "PNG 画像"),
 ];
 const TOOL_VERSION: &str = crate::VERSION;
+/// 配布用のビルドで scripts/build-release.mjs が渡したビルドの情報（JSON）。それ以外のビルドでは空
+const BUILD_INFO: &str = env!("RSR_BUILD_INFO");
+
+/// ビルドの情報を、画面に渡す形（ビルド日時とコミット日時はミリ秒、コミットは 7 桁、未コミットの変更の有無）に
+/// して返す。空や形の違うもの（npm run dev、テスト）は null（画面は「開発中」と出す）。
+pub fn build_info_json(raw: &str) -> Value {
+    let Ok(Value::Object(info)) = serde_json::from_str::<Value>(raw) else {
+        return Value::Null;
+    };
+    let built_at = info.get("builtAt").and_then(Value::as_i64);
+    let commit = info
+        .get("commit")
+        .and_then(Value::as_str)
+        .filter(|c| c.len() >= 7 && c.chars().all(|ch| ch.is_ascii_hexdigit()));
+    let (Some(built_at), Some(commit)) = (built_at, commit) else {
+        return Value::Null;
+    };
+    json!({
+        "builtAt": built_at,
+        "commit": &commit[..7],
+        "commitAt": info.get("commitAt").and_then(Value::as_i64),
+        "dirty": info.get("dirty").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
 
 /// メインの画面から呼べる関数
 pub const MAIN_COMMANDS: &[&str] = &[
@@ -425,6 +449,7 @@ impl Application {
         let update = lock(&self.state).update.clone();
         sanitize(json!({
             "version": TOOL_VERSION,
+            "build": build_info_json(BUILD_INFO),
             "source": self.source().status(),
             "key": {
                 "stored": self.key_store.exists(),

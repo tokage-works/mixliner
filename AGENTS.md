@@ -22,11 +22,13 @@ rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再�
 v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
 - 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
-  - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
+  - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ（画面は 30 秒ごとに `get_status` を読み、ボタンを出す）。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
   - Velopack でインストールしていない（debug、exe だけを置いた）ときは何もしない。更新の失敗は画面に出さず、ログに種類だけを残す（同じ種類は続けて書かない）。
   - Setup は WebView2 ランタイムが無い PC ではそれも入れる（`vpk pack --framework webview2`。`scripts/vpk-pack.mjs`）。
   - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
   - 開発用の更新元（dev-feed）：cargo の feature `dev-feed` を付けたビルドだけ、`FileSource` で `<Dropbox>\.rekordbox-setlist-recorder\releases` から更新を探す（起動の 20 秒後と 10 分ごと。チャネルは `dev`）。`npm run dist:dev` が作って置く。版は `<Cargo.toml の patch+1>-dev.<UTC 日時>` で、`APP_PACK_VERSION` で exe に入れる（`lib.rs` の `VERSION`。画面とログの版もこれ）。公開版（CI のリリース）には `dev-feed` を付けない。Dropbox のフォルダ名は `update.rs` の `DEV_FEED_DIR` と `scripts/dist-dev.mjs` の `FEED_DIR_NAME` でそろえる。
+  - `npm run dist:dev` は、この PC のインストール版（パスが `%LOCALAPPDATA%\RekordboxSetlistRecorder\` の中のもの）だけを止めて入れ直し、動いていたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルドは止めない。
+  - 版とビルドの表記：メイン画面の上のバーの右に、版、ビルド日時、コミット 7 桁、未コミットの変更の有無を出す（`get_status` の `build`）。`build-release.mjs` が JSON を環境変数 `RSR_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中」と出す。パスは入れない。
   - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
@@ -71,7 +73,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
-| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
+| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
 v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
@@ -120,6 +122,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 手順（必要なもの、ビルド先、開発用の環境変数、架空の DB、アイコン、画面と exe の確かめ方）は `docs/development.md`。README は使う人向けで、開発の手順は書かずに `docs/development.md` へリンクする。ここには AI が守る決まりだけを書く。
 
 - `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`dev:demo`（rekordbox のない環境でデモの DB を読んで起動する。ルートの `dev-demo.bat` からも呼べる）、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`dist:dev`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
+- 確かめるためにアプリを起動するときは、別のデスクトップで開き（`scripts/hidden-desktop.mjs`）、CDP で操作する。最小化で起動しない（前面に出て、人の入力を奪う）。終わったら閉じる。
 - `tauri dev` は使わない（「同梱の画面以外へ移動させない」制限に止められて何も出ない）。`ui/` を変えたら起動し直す。
 - `npm run build` は `%ProgramData%\rekordbox-setlist-recorder\target` でビルドする（OpenSSL がビルド先のパスを exe に埋め込むため）。できた exe にユーザー名を含むパスがあれば失敗する。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）を変えない。変わると全体のビルドのやり直しになる。

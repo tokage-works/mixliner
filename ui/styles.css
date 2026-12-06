@@ -120,9 +120,32 @@ select {
   font-weight: 600;
 }
 
+/* 幅が足りないときは、左の状態より先に右（の版の表記）を縮める */
 .bar-actions {
   display: flex;
+  flex: 0 100 auto;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.bar-actions button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 動いているビルド（版、ビルド日時、コミット）。補足なので muted の小さい文字。写せるように選べる。
+   入りきらなければ末尾を省く（全文は title） */
+.build-info {
+  min-width: 0;
+  margin-right: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-num);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  user-select: text;
 }
 
 .notice {

@@ -60,6 +60,7 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 - `scripts/with-target.mjs` は、Rust が exe に埋め込むパスのうち、ホームフォルダを `~`、プロジェクトのフォルダを `.` に置き換える。
 - OpenSSL は自分のビルド先のパスを exe に埋め込み、これは置き換えられない。そのため `npm run build` は、ユーザー名を含まない `%ProgramData%` でビルドする。
 - `npm run build` は、できた exe にユーザー名を含むパスがあれば失敗する。問題なければ `dist\rekordbox-setlist-recorder.exe` にコピーする。配布物は、この exe を Velopack で包んだもの（下の「リリース」）。
+- `npm run build` は、ビルド日時、コミット、未コミットの変更の有無を JSON にして環境変数 `RSR_BUILD_INFO` で渡す（`src-tauri/build.rs` が exe に入れる）。メイン画面の上のバーの右に「v<版> ・ <ビルド日時> ・ <コミット 7 桁>」と出る（未コミットの変更を含めば「（未コミットの変更あり）」）。`npm run dev` などでは「開発中」と出る。パスは入れない。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）が変わると、全体のビルドのやり直しになる（パスの置き換えの指定が変わるため）。いつも同じ書き方で `cd` する。
 
 ## リリース
@@ -92,9 +93,10 @@ npm run dist:dev -- --no-install  # 作って置くだけ
 2. cargo の feature `dev-feed` を付け、環境変数 `APP_PACK_VERSION` に版を渡して `npm run build` と同じビルドをする。画面とログに出る版もこの版になる。
 3. `vpk pack --channel dev` で `dist/velopack-dev/` に作る。
 4. `<Dropbox>\.rekordbox-setlist-recorder\releases\` の中身を入れ替える。`releases.dev.json` は最後に置く。Dropbox の場所は Dropbox アプリの `info.json` から求める（アプリの `src-tauri/src/update.rs` と同じ決まり）。
-5. `--no-install` が無ければ、動いているアプリを閉じて、`RekordboxSetlistRecorder-dev-Setup.exe --silent` で入れる。
+5. `--no-install` が無ければ、この PC のインストール版（`%LOCALAPPDATA%\RekordboxSetlistRecorder` の中の exe）が動いていれば閉じるよう頼み（15 秒で終わらなければ強制終了）、`RekordboxSetlistRecorder-dev-Setup.exe --silent` で入れる。止めたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルド（`npm run dev`、`dev:demo`）は、同じ名前でもパスが違うので止めない。止めるのはビルドと配置が済んでから。
 
-- `dev-feed` 付きの版は、GitHub ではなく Dropbox のフォルダから更新を探す（起動の 20 秒後と、その後 10 分ごと）。見つかったら裏でダウンロードし、更新のボタンを出す。
+- `dev-feed` 付きの版は、GitHub ではなく Dropbox のフォルダから更新を探す（起動の 20 秒後と、その後 10 分ごと）。見つかったら裏でダウンロードし、更新のボタンを出す。押さずに閉じたら、次の起動で入る。
+- ほかの PC では、何もしなくても、アプリを開いていれば 10 分以内に更新のボタンが出る（Dropbox の同期が済んでいれば）。
 - ほかの PC では、最初に 1 回だけ `<Dropbox>\.rekordbox-setlist-recorder\releases\RekordboxSetlistRecorder-dev-Setup.exe` を実行する。GitHub の Releases から入れた版（`win` のチャネル）は `releases.win.json` を探し続けるので、入れ直しが要る。
 - `dev-feed` は公開版に入れない。CI のリリースには付けない。Dropbox のフォルダのファイルを人に配らない。
 - `dist:dev` は、使い終わった dev-feed 付きの exe を `dist/` から消す（`release:local -- --no-build` で誤って配らないように）。
@@ -153,6 +155,20 @@ uv run --no-project --with pillow python tools/make_icon.py
 ## 画面を確かめる
 
 - 環境変数 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` を付けて起動すると、WebView2 のデバッグ用ポートが開く。外から画面の状態を読める（CDP）。
+- 確かめるために起動するときは、Windows の別のデスクトップで開く（`scripts/hidden-desktop.mjs`）。最小化で起動しても、ウィンドウが前面になり、作業中の入力が途切れる。別のデスクトップのウィンドウは見えないので、操作と画面写真は CDP（`scripts/cdp.mjs`）で行い、終わったら `closeWindow` で閉じる。2 つは `webview2-app` スキルのものの写し。
+
+  ```js
+  import { startHidden, closeWindow } from "./scripts/hidden-desktop.mjs";
+  import { connectPage } from "./scripts/cdp.mjs";
+
+  const pid = startHidden(exe, { env: { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" } });
+  const page = await connectPage(9333);
+  await page.run("document.getElementById('build-info').textContent");
+  await page.shot("out/main.png");
+  closeWindow(pid);
+  ```
+
+  - 閉じ忘れると、単一起動のため、後からふつうに起動しても見えないウィンドウが前に出るだけになる。
 - 配布用の exe を確かめるとき：exe は開発用の環境変数を無視する。`APPDATA`、`LOCALAPPDATA`、`TEMP` を一時フォルダへ向けて起動する。
   - `APPDATA\Pioneer\rekordbox\master.db` に暗号化した架空の DB を置く。
   - 試験用の鍵を `APPDATA\rekordbox-setlist-recorder\key.dpapi` に保存する。

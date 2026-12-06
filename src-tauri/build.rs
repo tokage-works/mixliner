@@ -5,6 +5,7 @@ fn main() {
     embed_templates();
     // tauri-build はアイコンの変更を見ないので、変えたら作り直させる
     println!("cargo:rerun-if-changed=../resources/app.ico");
+    embed_build_info();
     silence_openssl_pdb_warning();
     // 画面から呼べる関数を、ウィンドウごとの権限（capabilities）で制限できるように宣言する
     let attributes =
@@ -31,6 +32,14 @@ fn main() {
             "save_preview_export",
         ]));
     tauri_build::try_build(attributes).expect("tauri-build に失敗しました");
+}
+
+/// 配布用のビルド（scripts/build-release.mjs）が渡すビルドの情報（JSON。ビルド日時、コミット、未コミットの変更の有無）を
+/// exe に入れる。アプリは env!("RSR_BUILD_INFO") で読む。渡されないビルド（npm run dev、テスト）では空にする。
+fn embed_build_info() {
+    println!("cargo:rerun-if-env-changed=RSR_BUILD_INFO");
+    let info = std::env::var("RSR_BUILD_INFO").unwrap_or_default();
+    println!("cargo:rustc-env=RSR_BUILD_INFO={info}");
 }
 
 /// 同梱してビルドした OpenSSL のライブラリは、ビルド先に置かれないデバッグ情報（ossl_static.pdb）を

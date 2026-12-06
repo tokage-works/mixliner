@@ -190,16 +190,55 @@ function renderStatus() {
     parts.push(`読み込み ${escapeHtml(formatReadTime(status.source.lastReadAt, status.timeZone))}`);
   }
   $("status").innerHTML = parts.join(" ・ ");
+  renderBuild(status.version, status.build, status.timeZone);
   renderUpdate(status.update);
+}
+
+// 日時を「2026-12-06 21:05」の形にする（表示の時刻帯で）
+function formatBuildTime(ms, zone, withSeconds) {
+  const options = {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  };
+  if (withSeconds) options.second = "2-digit";
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat("ja-JP", { ...options, timeZone: zone }).formatToParts(new Date(ms));
+  } catch {
+    parts = new Intl.DateTimeFormat("ja-JP", options).formatToParts(new Date(ms));
+  }
+  const get = (type) => parts.find((p) => p.type === type)?.value ?? "";
+  const time = withSeconds ? `${get("hour")}:${get("minute")}:${get("second")}` : `${get("hour")}:${get("minute")}`;
+  return `${get("year")}-${get("month")}-${get("day")} ${time}`;
+}
+
+// どのビルドが動いているかを、ステータスバーの右に出す（版、ビルド日時、コミット）。
+// 配布用のビルド（npm run build、dist:dev、CI）でないときは build が null で「開発中」と出す
+function renderBuild(version, build, zone) {
+  const element = $("build-info");
+  if (!build) {
+    element.textContent = `v${version} ・ 開発中`;
+    element.title = "npm run build を通していないビルドです";
+    return;
+  }
+  const dirty = build.dirty ? "（未コミットの変更あり）" : "";
+  element.textContent = `v${version} ・ ${formatBuildTime(build.builtAt, zone, false)} ・ ${build.commit}${dirty}`;
+  const lines = [`版 ${version}`, `ビルド ${formatBuildTime(build.builtAt, zone, true)}`];
+  const commitAt = build.commitAt ? `（${formatBuildTime(build.commitAt, zone, false)}）` : "";
+  lines.push(`コミット ${build.commit}${commitAt}`);
+  if (build.dirty) lines.push("未コミットの変更を含みます");
+  element.title = lines.join("\n");
 }
 
 // ---- 更新 ----
 
-// 起動時の更新の確認とダウンロードは裏で進む。済むまで状態をときどき読み直す
-const UPDATE_POLL_MS = 20000;
-// 読み直すのは起動から 10 分まで（その後も、再読み込みなどで状態を読めば出る）
-const UPDATE_POLL_LIMIT = 30;
-let updatePolls = 0;
+// 更新の確認とダウンロードは裏で進む（起動時と、その後も定期的に。src-tauri/src/update.rs）。
+// 済むまで状態をときどき読み直す。get_status は軽い（DB は読まない）ので、開いている間ずっと続ける
+const UPDATE_POLL_MS = 30000;
 let updateTimer = null;
 let applyingUpdate = false;
 
@@ -220,15 +259,7 @@ function renderUpdate(update) {
 }
 
 function watchUpdate() {
-  updateTimer = setInterval(() => {
-    updatePolls += 1;
-    if (updatePolls > UPDATE_POLL_LIMIT) {
-      clearInterval(updateTimer);
-      updateTimer = null;
-      return;
-    }
-    refreshStatus();
-  }, UPDATE_POLL_MS);
+  updateTimer = setInterval(refreshStatus, UPDATE_POLL_MS);
 }
 
 // 成功したらアプリが終わり、新しい版で起動し直す。失敗は知らせない（ログに残る）

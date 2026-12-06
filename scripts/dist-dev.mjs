@@ -5,7 +5,8 @@
 // 2. dev-feed 付きで npm run build 相当を動かす（環境変数 APP_PACK_VERSION に版を渡す）。
 // 3. dist/velopack-dev/ に vpk pack（チャンネル dev）で作る。
 // 4. Dropbox の <フォルダ>\.rekordbox-setlist-recorder\releases に複写する。
-// 5. --no-install が無ければ、動いているアプリを閉じて、この PC に Setup を入れる。
+// 5. --no-install が無ければ、この PC のインストール版が動いていれば穏やかに止め、Setup を入れ、止めたなら起動し直す。
+//    止めるのはビルドと配置が済んでから（失敗したときに止めたままにしない）。
 //
 // 使い方（プロジェクトのルートで）: npm run dist:dev [-- --no-install]
 import { spawnSync } from "node:child_process";
@@ -14,13 +15,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { startInstalledApp, stopInstalledApp } from "./installed-app.mjs";
 import { MAIN_EXE, PACK_ID, packageInfo, root } from "./release-info.mjs";
 import { vpkPack } from "./vpk-pack.mjs";
 
 // Dropbox のフォルダの下の置き場。src-tauri/src/update.rs の DEV_FEED_DIR と同じ値にする
 const FEED_DIR_NAME = ".rekordbox-setlist-recorder\\releases";
 const CHANNEL = "dev";
-const APP_PROCESS = "rekordbox-setlist-recorder.exe";
 
 function fail(message) {
   console.error(message);
@@ -77,20 +78,6 @@ async function retry(action) {
   }
 }
 
-function isProcessRunning() {
-  const result = spawnSync("tasklist", ["/FI", `IMAGENAME eq ${APP_PROCESS}`], { encoding: "utf8" });
-  return (result.stdout ?? "").toLowerCase().includes(APP_PROCESS);
-}
-
-async function closeApp() {
-  // /F を付けない。WM_CLOSE で通常の終了処理を通すため。動いていなければ失敗するが無視する
-  spawnSync("taskkill", ["/IM", APP_PROCESS], { stdio: "ignore" });
-  for (let waited = 0; isProcessRunning(); waited += 500) {
-    if (waited >= 30000) fail(`${APP_PROCESS} が 30 秒たっても終了しません。手で閉じてから --no-install なしでやり直してください。`);
-    await sleep(500);
-  }
-}
-
 async function main() {
   const noInstall = process.argv.slice(2).includes("--no-install");
   const version = devVersion();
@@ -140,9 +127,14 @@ async function main() {
   // 4. この PC に入れる
   const setupName = `${PACK_ID}-${CHANNEL}-Setup.exe`;
   if (!noInstall) {
-    await closeApp();
+    const wasRunning = stopInstalledApp();
     console.log(`${setupName} を実行します。`);
+    // --silent では、入れた後にアプリを起動しない
     run(join(outputDir, setupName), ["--silent"]);
+    if (wasRunning) {
+      startInstalledApp();
+      console.log("止めたアプリを起動し直しました。");
+    }
   }
 
   console.log(`版: ${version}`);

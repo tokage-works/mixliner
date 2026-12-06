@@ -439,6 +439,32 @@ fn dispatch_passes_arguments_and_treats_missing_ones_as_null() {
 }
 
 #[test]
+fn build_info_is_shortened_and_rejects_other_shapes() {
+    let raw = r#"{"builtAt": 1764999000000, "commit": "8ea3333abcdef0123456789abcdef0123456789a",
+        "commitAt": 1764990000000, "dirty": true, "sourceDir": "C:\\x"}"#;
+    assert_eq!(
+        rsr::app::build_info_json(raw),
+        json!({"builtAt": 1764999000000_i64, "commit": "8ea3333", "commitAt": 1764990000000_i64, "dirty": true})
+    );
+    // 未コミットの変更の有無が無ければ false、コミット日時が無ければ null
+    assert_eq!(
+        rsr::app::build_info_json(r#"{"builtAt": 1, "commit": "abcdef0"}"#),
+        json!({"builtAt": 1, "commit": "abcdef0", "commitAt": null, "dirty": false})
+    );
+    for raw in [
+        "",
+        "null",
+        "[]",
+        r#"{"builtAt": 1}"#,
+        r#"{"builtAt": 1, "commit": "abc"}"#,
+        r#"{"builtAt": 1, "commit": "<script>"}"#,
+        r#"{"builtAt": "1", "commit": "abcdef0"}"#,
+    ] {
+        assert_eq!(rsr::app::build_info_json(raw), Value::Null, "{raw}");
+    }
+}
+
+#[test]
 fn status_reports_played_time_from_rekordbox_settings() {
     let env = Env::new();
     let status = env.app.get_status();
@@ -453,6 +479,7 @@ fn status_reports_played_time_from_rekordbox_settings() {
         keys,
         [
             "version",
+            "build",
             "source",
             "key",
             "playedTime",
@@ -461,6 +488,8 @@ fn status_reports_played_time_from_rekordbox_settings() {
             "update"
         ]
     );
+    // テストのビルドには scripts/build-release.mjs がビルドの情報を渡さない
+    assert_eq!(status["build"], Value::Null);
     assert_eq!(status["settingsNotice"], Value::Null);
     assert_eq!(status["update"], Value::Null);
     let keys: Vec<&String> = status["source"].as_object().unwrap().keys().collect();
