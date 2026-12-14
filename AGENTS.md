@@ -32,13 +32,24 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
-- 記録の持ち方：独自の保存先は持たず、毎回 `master.db` から読む。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
+- 記録の持ち方（2026-12-14 に改めた。`docs/requirements.md` の決定事項 3）：
+  - rekordbox の履歴は毎回 `master.db` から読み、写しを持たない（正は DB）。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
+  - アプリが自分で作るデータは `userData` に持ってよい。今あるのは、取り込んだデータ一式（`userData/library/`）だけ。手での修正の保存は未実装。
+  - 取り込んだデータ一式は、取り込んだときのまま変えない（`data.json` はバイト単位で同じ）。修正を持つときは別のファイルにする。
 - 出力形式：YouTube のタイムスタンプ、Mixcloud CUE、CSV、JSON、HTML セトリ（`templates/setlist/*.html`。`userData/templates/` に置いたもので足したり差し替えたりできる）。
   - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
   - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきでセトリ編集・画像化の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
   - テンプレートは読むときに改行を LF にそろえる（`templates::normalize_newlines`）。そろえないと、git の設定で CRLF になった環境で出力が変わる。
   - セトリ編集・画像化の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
 - メイン画面の左上は年月のバー（◀ 年月 ▶、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
+- データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
+- データ一式の取り込み：上のバーの「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
+  - 左の上の選ぶ欄（`list_library`、`open_library`）で、rekordbox の履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`close_bundle` で DB に戻す。
+  - 削除（`delete_library`）は確かめてから `userData/library/<id>` を消す。出していたら DB に戻す。ID は `library` の中の 1 階層のフォルダ名だけを受け、一覧にあるものだけを開く・消す。
+  - 一覧は `data.json` の更新時刻と大きさが変わるまで要約を覚える（`Application.library_cache`）。取り込みと削除は `library_write` で 1 つずつ行う（取る順は `library_write` → 状態）。
+  - 開始時刻は書き出したときの `played_time_sec` で求める（今の設定は使わない）。アートワークはそのフォルダの中から、DB のときと同じ確認（フォルダの中、jpg と png、2 MiB 以下）で読む。DJ 名は書き出したときの名前を既定にする。
+  - 一覧の曲の出どころは `State.tracks_origin`、セトリ編集・画像化は `PreviewState.played` と `artwork` に持つ。`view` を変えても、一覧を読み直すまで（プレビューは開き直すまで）は前の出どころのまま書き出す。
+  - 履歴は曲から作り直す（曲数は取り込んだ曲だけ）。ID か時刻の読めない曲、重なる ID は除いて知らせる。`format_version` が新しいものは読まない。
 - HTML セトリの保存はセトリ編集・画像化の画面だけ（メインの右クリックには無い）。設定の `htmlTemplate` は読み書きだけ残している。
 - セトリ編集・画像化：右クリックの「セトリ編集・画像化…」で別ウィンドウ（`ui/preview.html`）を開く。「編集」と「画像」のタブ。
   - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
@@ -70,7 +81,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/main.rs` | Velopack の起動時の処理と `host::run` を呼ぶだけ |
 | `src-tauri/src/host.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、WebView の設定、`Host` の実装、画面からの呼び出しの受け口（`commands!`） |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 10 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 16 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |

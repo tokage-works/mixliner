@@ -98,6 +98,20 @@ impl Host for TauriHost {
         Some(path.to_string_lossy().into_owned())
     }
 
+    fn ask_folder(&self, window: WindowKind, directory: &str, title: &str) -> Option<String> {
+        let handle = self.handle.get()?;
+        let mut dialog = handle.dialog().file().set_title(title);
+        if !directory.is_empty() {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(parent) = self.window(window) {
+            dialog = dialog.set_parent(&parent);
+        }
+        let chosen = dialog.blocking_pick_folder()?;
+        let path = chosen.into_path().ok()?;
+        Some(path.to_string_lossy().into_owned())
+    }
+
     fn open_preview(&self, serial: u64) -> bool {
         let Some(handle) = self.handle.get() else {
             return false;
@@ -348,6 +362,12 @@ commands!(
     open_preview,
     open_templates_folder,
     apply_update,
+    export_bundle,
+    import_bundle,
+    close_bundle,
+    list_library,
+    open_library,
+    delete_library,
     get_preview,
     update_preview_layout,
     save_preview_image,

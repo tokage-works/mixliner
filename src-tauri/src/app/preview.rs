@@ -12,7 +12,7 @@ use super::edits::{field_text, PreviewEdits, EDIT_FIELDS};
 use super::input::{int_or_none, number_of, parse_elapsed};
 use super::json::{json_strings, rejected_json, sanitize, widths_json};
 use super::templates::{sorted_names, template_fallback_warning};
-use super::{base_request, fail, Application, Settings, State, WindowKind};
+use super::{base_request, fail, Application, Origin, Settings, State, WindowKind};
 use crate::artwork::ArtworkLoader;
 use crate::capture::Clip;
 use crate::export::common::{make_file_name, ExportError, ExportRequest, ExportResult, Layout};
@@ -47,6 +47,8 @@ pub(super) struct PreviewState {
     dj_name: Option<String>,
     edits: PreviewEdits,
     artwork: Arc<ArtworkLoader>,
+    /// 読み込んだデータの曲なら、書き出したときの再生時間設定。None なら今の設定を使う
+    played: Option<PlayedTime>,
 }
 
 impl PreviewState {
@@ -209,10 +211,15 @@ impl State {
 impl Application {
     // ---- セトリ画像 ----
 
+    /// プレビューの曲の再生時間設定。読み込んだデータの曲なら書き出したときの値
+    fn preview_played(&self, state: &PreviewState, settings: &Settings) -> PlayedTime {
+        state.played.unwrap_or_else(|| self.played_time(settings))
+    }
+
     /// 今の設定と、編集を当てた曲を集める。
     fn preview_inputs(&self, state: &PreviewState) -> PreviewInputs {
         let settings = self.settings();
-        let played = self.played_time(&settings);
+        let played = self.preview_played(state, &settings);
         let (edited, next_created_at) = state.edited();
         PreviewInputs {
             settings,
@@ -229,6 +236,13 @@ impl Application {
             Err(reason) => return fail(reason),
         };
         let count = selected.tracks.len();
+        // アートワークの読み先と再生時間設定は、曲の出どころ（DB か読み込んだデータか）で決まる。
+        // ロックの外で作る（DB の場所を読むため）
+        let artwork = Arc::new(self.artwork_for(&selected.origin));
+        let played = match &selected.origin {
+            Origin::Db => None,
+            Origin::Bundle(bundle) => Some(bundle.played),
+        };
         let serial = {
             let mut state = lock(&self.state);
             // 同じ URL を読み直させても WebView2 は再読み込みしないので、毎回変える
@@ -240,7 +254,8 @@ impl Application {
                 title: selected.title,
                 dj_name: selected.dj_name,
                 edits: PreviewEdits::default(),
-                artwork: Arc::new(self.artwork_loader()),
+                artwork,
+                played,
             });
             state.preview_serial
         };
@@ -261,8 +276,8 @@ impl Application {
             Err(reason) => return fail(reason),
         };
         let settings = self.settings();
-        let played = self.played_time(&settings);
         let state = &rendered.state;
+        let played = self.preview_played(state, &settings);
         let (edited, _) = state.edited();
         let first = to_local(
             start_time(edited[0].created_at_utc, played.seconds),
@@ -437,7 +452,6 @@ impl Application {
             return fail("bad_request");
         };
         let settings = self.settings();
-        let played = self.played_time(&settings);
         let state = {
             let mut guard = lock(&self.state);
             let Some(preview) = guard.preview.as_mut() else {
@@ -478,6 +492,7 @@ impl Application {
             }
             preview.clone()
         };
+        let played = self.preview_played(&state, &settings);
         json!({
             "ok": true,
             "tracks": state.rows(played, &settings.display_time_zone),

@@ -13,10 +13,19 @@
       <div class="bar-actions">
         <span id="build-info" class="build-info"></span>
         <button type="button" id="apply-update" class="primary" hidden></button>
+        <button type="button" id="import-bundle" title="書き出したデータ一式のフォルダを選んで取り込みます（このアプリの中に写して残します）">データを取り込む…</button>
         <button type="button" id="reload" title="F5">再読み込み</button>
         <button type="button" id="open-settings">設定</button>
       </div>
     </header>
+
+    <section id="bundle-bar" class="notice bundle-bar" hidden>
+      <p id="bundle-text"></p>
+      <div class="bundle-actions">
+        <button type="button" id="delete-bundle">この取り込んだデータを削除…</button>
+        <button type="button" id="close-bundle">rekordbox の履歴に戻る</button>
+      </div>
+    </section>
 
     <section id="notice" class="notice" hidden>
       <p id="notice-text"></p>
@@ -25,25 +34,30 @@
 
     <main class="layout">
       <aside class="sessions" aria-label="履歴">
-        <div class="month-bar">
-          <button type="button" id="month-prev" class="month-step" aria-label="前の月">◀</button>
-          <button
-            type="button"
-            id="month-label"
-            class="month-label"
-            aria-haspopup="true"
-            aria-expanded="false"
-            title="クリックで月を選ぶ"
-          ></button>
-          <button type="button" id="month-next" class="month-step" aria-label="次の月">▶</button>
+        <div class="source-bar">
+          <select id="source-select" aria-label="一覧に出すデータ" title="rekordbox の履歴か、取り込んだデータかを選ぶ"></select>
         </div>
-        <div id="month-picker" class="month-picker" hidden>
-          <div class="month-picker-head">
-            <button type="button" id="year-prev" class="month-step" aria-label="前の年">◀</button>
-            <span id="year-label" class="year-label"></span>
-            <button type="button" id="year-next" class="month-step" aria-label="次の年">▶</button>
+        <div class="month-area">
+          <div class="month-bar">
+            <button type="button" id="month-prev" class="month-step" aria-label="前の月">◀</button>
+            <button
+              type="button"
+              id="month-label"
+              class="month-label"
+              aria-haspopup="true"
+              aria-expanded="false"
+              title="クリックで月を選ぶ"
+            ></button>
+            <button type="button" id="month-next" class="month-step" aria-label="次の月">▶</button>
           </div>
-          <div id="month-grid" class="month-grid"></div>
+          <div id="month-picker" class="month-picker" hidden>
+            <div class="month-picker-head">
+              <button type="button" id="year-prev" class="month-step" aria-label="前の年">◀</button>
+              <span id="year-label" class="year-label"></span>
+              <button type="button" id="year-next" class="month-step" aria-label="次の年">▶</button>
+            </div>
+            <div id="month-grid" class="month-grid"></div>
+          </div>
         </div>
         <ul id="session-list" class="session-list"></ul>
       </aside>
@@ -71,7 +85,7 @@
           </table>
         </div>
         <p class="hint">
-          クリックで選択、Shift と Ctrl で複数選択、Ctrl+A ですべて選択。右クリックで書き出す。
+          クリックで選択、Shift と Ctrl で複数選択、Ctrl+A ですべて選択。右クリックで書き出す。左の一覧を右クリックすると、全データをフォルダに書き出せる。
         </p>
       </section>
     </main>
@@ -178,6 +192,18 @@
         <div class="dialog-actions">
           <button type="button" id="dj-cancel">キャンセル</button>
           <button type="submit" id="dj-export" class="primary" value="export">書き出す</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" class="dialog">
+      <form method="dialog">
+        <h2>取り込んだデータを削除</h2>
+        <p id="delete-dialog-text"></p>
+        <p class="note">このアプリの中に写したものだけを消します。元のフォルダと rekordbox の履歴は消しません。</p>
+        <div class="dialog-actions">
+          <button type="button" id="delete-cancel">キャンセル</button>
+          <button type="submit" id="delete-confirm" class="primary" value="delete">削除する</button>
         </div>
       </form>
     </dialog>

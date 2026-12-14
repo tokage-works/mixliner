@@ -44,6 +44,10 @@ struct HostState {
     copied: Vec<String>,
     save_choice: Option<String>,
     save_calls: Vec<SaveCall>,
+    /// ask_folder が返すフォルダ
+    folder_choice: Option<String>,
+    /// ask_folder に渡された最初のフォルダ
+    folder_calls: Vec<String>,
     open_preview_fails: bool,
     preview_open: bool,
     preview_serials: Vec<u64>,
@@ -125,6 +129,14 @@ impl Host for FakeHost {
                 extension: extension.to_string(),
             });
             s.save_choice.clone()
+        })
+    }
+
+    fn ask_folder(&self, _window: WindowKind, directory: &str, _title: &str) -> Option<String> {
+        self.run_hook();
+        self.with(|s| {
+            s.folder_calls.push(directory.to_string());
+            s.folder_choice.clone()
         })
     }
 
@@ -377,7 +389,7 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 #[test]
 fn dispatch_matches_command_lists() {
     let env = Env::new();
-    assert_eq!(MAIN_COMMANDS.len(), 10);
+    assert_eq!(MAIN_COMMANDS.len(), 16);
     assert_eq!(PREVIEW_COMMANDS.len(), 10);
     for name in MAIN_COMMANDS {
         assert!(
@@ -485,7 +497,8 @@ fn status_reports_played_time_from_rekordbox_settings() {
             "playedTime",
             "timeZone",
             "settingsNotice",
-            "update"
+            "update",
+            "bundle"
         ]
     );
     // テストのビルドには scripts/build-release.mjs がビルドの情報を渡さない
@@ -2702,4 +2715,692 @@ fn elapsed_and_month_inputs() {
     ] {
         assert!(parse_month(&bad, "Asia/Tokyo").is_none(), "{bad}");
     }
+}
+
+// ---- データ一式の書き出し ----
+
+fn read_bundle(folder: &Path) -> Value {
+    let text = fs::read_to_string(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    assert!(text.ends_with('\n'));
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn export_bundle_writes_month_with_artwork() {
+    let env = Env::new();
+    let out = env.root.join("out");
+    fs::create_dir(&out).unwrap();
+    env.host.with(|state| state.folder_choice = Some(s(&out)));
+    let query = json!({"kind": "month", "month": "2026-11"});
+    let listed = env.app.list_tracks(&query);
+    let listed_ids = ids_of(listed["tracks"].as_array().unwrap());
+    let result = env.app.export_bundle(&query);
+    assert_eq!(result["ok"], true, "{result}");
+    let folder = PathBuf::from(str_of(&result, "path"));
+    assert_eq!(folder, out.join("rsr-data_2026-11"));
+    let data = read_bundle(&folder);
+    assert_eq!(data["format"], rsr::app::BUNDLE_FORMAT);
+    assert_eq!(data["format_version"], rsr::app::BUNDLE_VERSION);
+    assert_eq!(data["meta"]["played_time_sec"], 15);
+    assert_eq!(data["meta"]["time_zone"], "Asia/Tokyo");
+    assert_eq!(
+        data["meta"]["scope"],
+        json!({"kind": "month", "month": "2026-11"})
+    );
+    let tracks = data["tracks"].as_array().unwrap();
+    // 一覧と同じ曲が、同じ順で入る
+    let bundle_ids: Vec<String> = tracks
+        .iter()
+        .map(|t| str_of(t, "song_history_id").to_string())
+        .collect();
+    assert_eq!(bundle_ids, listed_ids);
+    assert_eq!(result["count"], tracks.len());
+    // 曲が入っている履歴だけが sessions に入る
+    let session_ids: HashSet<Option<&str>> = data["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|session| session["history_id"].as_str())
+        .collect();
+    let track_sessions: HashSet<Option<&str>> =
+        tracks.iter().map(|t| t["history_id"].as_str()).collect();
+    assert_eq!(session_ids, track_sessions);
+    // アートワークは、同じ画像を 1 つのファイルにして artwork/ に置く
+    let with_art: Vec<&str> = tracks
+        .iter()
+        .filter_map(|t| t["artwork"].as_str())
+        .collect();
+    assert!(!with_art.is_empty());
+    let unique: HashSet<&str> = with_art.iter().copied().collect();
+    assert_eq!(result["artworkCount"], unique.len());
+    for relative in &unique {
+        assert!(
+            relative.starts_with("artwork/") && relative.ends_with(".png"),
+            "{relative}"
+        );
+        assert!(folder.join(relative).is_file(), "{relative}");
+    }
+    assert_eq!(
+        file_names(&folder.join(rsr::app::BUNDLE_ARTWORK_DIR)).len(),
+        unique.len()
+    );
+    // share の外や、無い画像は入れずに知らせる
+    assert_eq!(result["warnings"].as_array().unwrap().len(), 1, "{result}");
+    // 鍵と、元の画像のパスは書かない
+    let text = fs::read_to_string(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    assert!(!text.contains("PIONEER") && !text.contains("image_path"));
+    // 次の保存先の初期のフォルダは、選んだフォルダ
+    let second = env.app.export_bundle(&query);
+    assert_eq!(
+        env.host.with(|s| s.folder_calls.clone()),
+        ["".to_string(), s(&out)]
+    );
+    // 同じ名前があれば番号を付ける（上書きしない）
+    assert_eq!(
+        PathBuf::from(str_of(&second, "path")),
+        out.join("rsr-data_2026-11_2")
+    );
+}
+
+#[test]
+fn export_bundle_writes_session_and_keeps_listed_tracks() {
+    let env = Env::new();
+    let out = env.root.join("out");
+    fs::create_dir(&out).unwrap();
+    env.host.with(|state| state.folder_choice = Some(s(&out)));
+    let tracks = first_session_tracks(&env.app);
+    let listed_ids = ids_of(&tracks);
+    let sessions = env.app.list_sessions();
+    for session in sessions["sessions"].as_array().unwrap() {
+        let result = env
+            .app
+            .export_bundle(&json!({"kind": "session", "key": session["key"]}));
+        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(result["count"], session["count"]);
+        let folder = PathBuf::from(str_of(&result, "path"));
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("rsr-data_20"), "{name}");
+        let data = read_bundle(&folder);
+        assert_eq!(data["meta"]["scope"]["kind"], "session");
+        assert_eq!(data["sessions"].as_array().unwrap().len(), 1);
+        let first = &data["tracks"][0];
+        for key in [
+            "rowid",
+            "created_at_utc",
+            "start_utc",
+            "title",
+            "label",
+            "bpm",
+            "length_seconds",
+            "rating",
+            "comment",
+            "my_tags",
+            "encrypted_fields",
+            "artwork",
+        ] {
+            assert!(first.get(key).is_some(), "{key}");
+        }
+    }
+    // 書き出しは、一覧に出している曲（選択の元）を変えない
+    let copied = env
+        .app
+        .copy_export(&json!("csv"), &ids_json(&listed_ids), &json!({}));
+    assert_eq!(copied["ok"], true, "{copied}");
+}
+
+#[test]
+fn export_bundle_failures() {
+    let env = Env::new();
+    let out = env.root.join("out");
+    fs::create_dir(&out).unwrap();
+    let month = json!({"kind": "month", "month": "2026-11"});
+    // フォルダを選ばなければ何も作らない
+    assert_eq!(env.app.export_bundle(&month)["reason"], "cancelled");
+    assert!(file_names(&out).is_empty());
+    env.host.with(|state| state.folder_choice = Some(s(&out)));
+    // 曲の無い月は、フォルダを尋ねる前に断る
+    let before = env.host.with(|s| s.folder_calls.len());
+    assert_eq!(
+        env.app
+            .export_bundle(&json!({"kind": "month", "month": "2026-09"}))["reason"],
+        "no_tracks"
+    );
+    assert_eq!(env.host.with(|s| s.folder_calls.len()), before);
+    for bad in [
+        json!(null),
+        json!({"kind": "range", "from": "2026-11-01T00:00", "to": "2026-11-02T00:00"}),
+        json!({"kind": "session"}),
+        json!({"kind": "x"}),
+    ] {
+        assert_eq!(
+            env.app.export_bundle(&bad)["reason"],
+            "bad_request",
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        env.app
+            .export_bundle(&json!({"kind": "month", "month": "x"}))["reason"],
+        "bad_range"
+    );
+    // 無いフォルダには書けない
+    env.host
+        .with(|state| state.folder_choice = Some(s(&out.join("missing"))));
+    assert_eq!(env.app.export_bundle(&month)["reason"], "write_failed");
+    assert!(file_names(&out).is_empty());
+    // メインの画面からだけ呼べる
+    assert!(env
+        .app
+        .dispatch(
+            WindowKind::Preview,
+            "export_bundle",
+            std::slice::from_ref(&month)
+        )
+        .is_none());
+}
+
+// ---- データ一式の読み込み ----
+
+/// 月を書き出して、そのフォルダを返す
+fn export_month(env: &Env, month: &str) -> PathBuf {
+    let out = env.root.join("out");
+    fs::create_dir_all(&out).unwrap();
+    env.host.with(|state| state.folder_choice = Some(s(&out)));
+    let result = env
+        .app
+        .export_bundle(&json!({"kind": "month", "month": month}));
+    assert_eq!(result["ok"], true, "{result}");
+    PathBuf::from(str_of(&result, "path"))
+}
+
+fn import(env: &Env, folder: &Path) -> Value {
+    env.host.with(|state| state.folder_choice = Some(s(folder)));
+    env.app.import_bundle()
+}
+
+/// 一覧の行から、比べる項目だけを取り出す
+fn listed_rows(result: &Value) -> Vec<Value> {
+    result["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            json!([
+                t["id"],
+                t["startMs"],
+                t["clock"],
+                t["title"],
+                t["artist"],
+                t["bpm"],
+                t["key"],
+                t["gapSec"]
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn imported_bundle_lists_the_same_sessions_and_tracks() {
+    let env = Env::new();
+    let month = json!({"kind": "month", "month": "2026-11"});
+    let from_db = env.app.list_tracks(&month);
+    let db_sessions = env.app.list_sessions();
+    let folder = export_month(&env, "2026-11");
+
+    let result = import(&env, &folder);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["name"], "rsr-data_2026-11");
+    assert_eq!(result["month"], "2026-11");
+    assert_eq!(result["count"], from_db["tracks"].as_array().unwrap().len());
+    let status = env.app.get_status();
+    assert_eq!(status["bundle"]["name"], "rsr-data_2026-11");
+    assert_eq!(status["playedTime"]["seconds"], 15);
+    // フォルダのパスは画面に渡さない
+    let bundle_text = status["bundle"].to_string();
+    assert!(!bundle_text.contains(":\\\\"), "{bundle_text}");
+
+    // 履歴は、書き出した月に曲がある履歴だけ。中身は DB と同じ
+    let sessions = env.app.list_sessions();
+    assert_eq!(sessions["ok"], true, "{sessions}");
+    let imported_keys: Vec<&Value> = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|session| &session["key"])
+        .collect();
+    assert!(!imported_keys.is_empty());
+    for session in sessions["sessions"].as_array().unwrap() {
+        let original = db_sessions["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["key"] == session["key"])
+            .unwrap_or_else(|| panic!("{session}"));
+        assert_eq!(session["label"], original["label"]);
+        // 曲は読み込んだものだけを数える
+        let listed = env
+            .app
+            .list_tracks(&json!({"kind": "session", "key": session["key"]}));
+        assert_eq!(
+            session["count"],
+            listed["tracks"].as_array().unwrap().len(),
+            "{session}"
+        );
+    }
+    // 月の一覧は DB と同じ（時刻、間隔、表示の値）
+    let from_bundle = env.app.list_tracks(&month);
+    assert_eq!(from_bundle["ok"], true, "{from_bundle}");
+    assert_eq!(listed_rows(&from_bundle), listed_rows(&from_db));
+    // 範囲の外の月は空
+    let other = env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-09"}));
+    assert_eq!(other["tracks"], json!([]));
+
+    // 戻ると DB の一覧
+    assert_eq!(env.app.close_bundle()["ok"], true);
+    assert_eq!(env.app.get_status()["bundle"], Value::Null);
+    assert_eq!(env.app.list_sessions(), db_sessions);
+}
+
+#[test]
+fn imported_bundle_keeps_played_time_and_exports_with_artwork() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    let original = read_bundle(&folder);
+    assert_eq!(import(&env, &folder)["ok"], true);
+    let month = json!({"kind": "month", "month": "2026-11"});
+    let before = env.app.list_tracks(&month);
+    // この PC の再生時間設定を変えても、読み込んだデータの開始時刻は変わらない
+    env.app.set_settings(&json!({"playedTimeOverride": 0}));
+    assert_eq!(env.app.get_status()["playedTime"]["seconds"], 15);
+    let after = env.app.list_tracks(&month);
+    assert_eq!(listed_rows(&after), listed_rows(&before));
+    let ids = ids_of(after["tracks"].as_array().unwrap());
+
+    // CSV は書き出したときの再生時間設定で作る
+    let copied = env
+        .app
+        .copy_export(&json!("csv"), &ids_json(&ids), &json!({}));
+    assert_eq!(copied["ok"], true, "{copied}");
+    let records = csv_records(&env.host.last_copied());
+    assert_eq!(records.len(), ids.len());
+    assert!(
+        records.iter().all(|r| r["played_time_sec"] == "15"),
+        "{records:?}"
+    );
+
+    // HTML セトリも、書き出したときの再生時間設定
+    let out = env.root.join("html");
+    fs::create_dir(&out).unwrap();
+    env.host.set_save_choice(Some(&out.join("s.html")));
+    let saved = env
+        .app
+        .save_export(&json!("html"), &ids_json(&ids), &json!({}));
+    assert_eq!(saved["ok"], true, "{saved}");
+    let html = fs::read_to_string(out.join("s.html")).unwrap();
+    assert!(html.contains(r#"name="rsr:played-time" content="15""#));
+
+    // セトリ編集・画像化も、読み込んだデータの値で出す。アートワークは読み込んだフォルダの画像
+    assert_eq!(
+        env.app.open_preview(&ids_json(&ids), &json!({}))["ok"],
+        true
+    );
+    env.host.with(|state| state.preview_open = true);
+    let preview = env
+        .app
+        .get_preview(&json!({"template": "rekordbox", "hiddenColumns": []}));
+    assert_eq!(preview["ok"], true, "{preview}");
+    assert!(str_of(&preview, "html").contains("data:image/png;base64,"));
+    let first_row = &preview["tracks"][0];
+    let first_listed = &after["tracks"][0];
+    assert_eq!(first_row["clock"], first_listed["clock"], "{first_row}");
+
+    // 読み込んだデータから、もう一度書き出せる（曲の項目は同じ）
+    let again = env.app.export_bundle(&month);
+    assert_eq!(again["ok"], true, "{again}");
+    let copy = read_bundle(&PathBuf::from(str_of(&again, "path")));
+    assert_eq!(copy["tracks"], original["tracks"]);
+    assert_eq!(copy["meta"]["played_time_sec"], 15);
+    assert_eq!(again["artworkCount"], original_artwork_count(&original));
+
+    // 読み込みをやめても、開いているセトリ編集・画像化は読み込んだデータのまま
+    env.app.close_bundle();
+    let preview = env.app.get_preview(&json!({}));
+    assert_eq!(preview["tracks"][0]["clock"], first_listed["clock"]);
+    // 一覧を読み直すまでは、選択の元も読み込んだデータのまま
+    let copied = env
+        .app
+        .copy_export(&json!("csv"), &ids_json(&ids), &json!({}));
+    assert_eq!(copied["ok"], true, "{copied}");
+    let records = csv_records(&env.host.last_copied());
+    assert!(records.iter().all(|r| r["played_time_sec"] == "15"));
+}
+
+fn original_artwork_count(data: &Value) -> usize {
+    data["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["artwork"].as_str())
+        .collect::<HashSet<_>>()
+        .len()
+}
+
+#[test]
+fn imported_bundle_uses_its_dj_name() {
+    let env = Env::new();
+    env.app.set_settings(&json!({"djName": "Club PC"}));
+    let folder = export_month(&env, "2026-11");
+    env.app.set_settings(&json!({"djName": ""}));
+    assert_eq!(import(&env, &folder)["ok"], true);
+    assert_eq!(env.app.get_status()["bundle"]["djName"], "Club PC");
+    let listed = env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-11"}));
+    let ids = ids_of(listed["tracks"].as_array().unwrap());
+    // djName を渡さなければ、書き出したときの DJ 名
+    let copied = env
+        .app
+        .copy_export(&json!("json"), &ids_json(&ids), &json!({}));
+    assert_eq!(copied["ok"], true, "{copied}");
+    let data: Value = serde_json::from_str(&env.host.last_copied()).unwrap();
+    assert_eq!(data["meta"]["dj_name"], "Club PC");
+    // 渡せばその名前
+    env.app
+        .copy_export(&json!("json"), &ids_json(&ids), &json!({"djName": "Home"}));
+    let data: Value = serde_json::from_str(&env.host.last_copied()).unwrap();
+    assert_eq!(data["meta"]["dj_name"], "Home");
+}
+
+#[test]
+fn import_bundle_failures_keep_the_db_view() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    let text = fs::read_to_string(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    let db_sessions = env.app.list_sessions();
+    // 選ばなければ何もしない
+    env.host.with(|state| state.folder_choice = None);
+    assert_eq!(env.app.import_bundle()["reason"], "cancelled");
+    // data.json の無いフォルダ（書き出したフォルダの親を選んだ）
+    assert_eq!(
+        import(&env, &env.root.join("out"))["reason"],
+        "bundle_missing"
+    );
+
+    let write_case = |name: &str, body: &str| -> PathBuf {
+        let dir = env.root.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(rsr::app::BUNDLE_DATA_FILE), body).unwrap();
+        dir
+    };
+    let mut data: Value = serde_json::from_str(&text).unwrap();
+    let cases: Vec<(&str, String, &str)> = vec![
+        ("broken", "{".to_string(), "bundle_invalid"),
+        (
+            "other",
+            json!({"format": "x", "format_version": 1}).to_string(),
+            "bundle_invalid",
+        ),
+        (
+            "newer",
+            {
+                let mut d = data.clone();
+                d["format_version"] = json!(rsr::app::BUNDLE_VERSION + 1);
+                d.to_string()
+            },
+            "bundle_too_new",
+        ),
+        (
+            "no-played",
+            {
+                let mut d = data.clone();
+                d["meta"]["played_time_sec"] = json!("15");
+                d.to_string()
+            },
+            "bundle_invalid",
+        ),
+        (
+            "empty",
+            {
+                let mut d = data.clone();
+                d["tracks"] = json!([]);
+                d.to_string()
+            },
+            "no_tracks",
+        ),
+    ];
+    for (name, body, reason) in &cases {
+        let dir = write_case(name, body);
+        assert_eq!(import(&env, &dir)["reason"], *reason, "{name}");
+    }
+    let invalid = env.root.join("sjis");
+    fs::create_dir_all(&invalid).unwrap();
+    fs::write(invalid.join(rsr::app::BUNDLE_DATA_FILE), [0x82, 0xa0]).unwrap();
+    assert_eq!(import(&env, &invalid)["reason"], "bundle_invalid");
+    // 失敗しても DB の一覧のまま
+    assert_eq!(env.app.get_status()["bundle"], Value::Null);
+    assert_eq!(env.app.list_sessions(), db_sessions);
+
+    // ID か時刻の読めない曲、重なる ID は除いて知らせる
+    let tracks = data["tracks"].as_array_mut().unwrap();
+    let count = tracks.len();
+    let duplicate = tracks[0].clone();
+    tracks[1]["created_at_utc"] = json!("yesterday");
+    tracks[2]["song_history_id"] = json!(null);
+    tracks.push(duplicate);
+    // 型の違う項目は「無い」とみなす
+    tracks[3]["bpm"] = json!("fast");
+    tracks[3]["my_tags"] = json!("x");
+    let dir = write_case("partial", &data.to_string());
+    let result = import(&env, &dir);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["count"], count - 2);
+    assert!(
+        result["warnings"][0].as_str().unwrap().contains("3 曲"),
+        "{result}"
+    );
+    // メインの画面からだけ呼べる
+    for name in ["import_bundle", "close_bundle"] {
+        assert!(env.app.dispatch(WindowKind::Preview, name, &[]).is_none());
+    }
+}
+
+#[test]
+fn imported_artwork_stays_inside_the_folder() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    let mut data = read_bundle(&folder);
+    // フォルダの外を指す画像は読まない
+    fs::write(env.root.join("outside.png"), PNG_BYTES).unwrap();
+    for track in data["tracks"].as_array_mut().unwrap() {
+        track["artwork"] = json!("../outside.png");
+    }
+    fs::write(folder.join(rsr::app::BUNDLE_DATA_FILE), data.to_string()).unwrap();
+    assert_eq!(import(&env, &folder)["ok"], true);
+    let listed = env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-11"}));
+    let ids = ids_of(listed["tracks"].as_array().unwrap());
+    assert_eq!(
+        env.app.open_preview(&ids_json(&ids), &json!({}))["ok"],
+        true
+    );
+    env.host.with(|state| state.preview_open = true);
+    let preview = env
+        .app
+        .get_preview(&json!({"template": "rekordbox", "hiddenColumns": []}));
+    assert_eq!(preview["ok"], true, "{preview}");
+    assert!(!str_of(&preview, "html").contains("data:image/png;base64,"));
+}
+
+// ---- 取り込んだデータ（userData/library） ----
+
+fn library_ids(app: &Application) -> Vec<String> {
+    let listed = app.list_library();
+    assert_eq!(listed["ok"], true, "{listed}");
+    listed["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| str_of(entry, "id").to_string())
+        .collect()
+}
+
+#[test]
+fn imported_bundle_is_kept_after_restart_and_source_removal() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    let original = fs::read(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    assert!(library_ids(&env.app).is_empty());
+    let result = import(&env, &folder);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["existed"], false);
+    let id = str_of(&result, "id").to_string();
+    assert_eq!(id, "rsr-data_2026-11");
+    // data.json はそのまま、アートワークは曲が使うものだけを写す
+    let stored = env.ud.join(rsr::app::LIBRARY_DIR).join(&id);
+    assert_eq!(
+        fs::read(stored.join(rsr::app::BUNDLE_DATA_FILE)).unwrap(),
+        original
+    );
+    assert_eq!(
+        file_names(&stored.join(rsr::app::BUNDLE_ARTWORK_DIR)),
+        file_names(&folder.join(rsr::app::BUNDLE_ARTWORK_DIR))
+    );
+    let listed = env.app.list_library();
+    let entry = &listed["entries"][0];
+    assert_eq!(entry["id"], id.as_str());
+    assert_eq!(entry["count"], result["count"]);
+    assert_eq!(entry["month"], "2026-11");
+    assert!(entry["importedAtMs"].as_i64().unwrap() > 0);
+    // 一覧にはパスを出さない
+    assert!(!listed.to_string().contains(":\\\\"), "{listed}");
+
+    // 元のフォルダを消し、アプリを起動し直しても開ける
+    fs::remove_dir_all(&folder).unwrap();
+    let app = env.restart();
+    assert_eq!(app.get_status()["bundle"], Value::Null);
+    assert_eq!(library_ids(&app), std::slice::from_ref(&id));
+    let opened = app.open_library(&json!(id));
+    assert_eq!(opened["ok"], true, "{opened}");
+    assert_eq!(opened["month"], "2026-11");
+    assert_eq!(app.get_status()["bundle"]["id"], id.as_str());
+    let listed = app.list_tracks(&json!({"kind": "month", "month": "2026-11"}));
+    let ids = ids_of(listed["tracks"].as_array().unwrap());
+    assert_eq!(ids.len(), result["count"].as_u64().unwrap() as usize);
+    // アートワークは取り込んだフォルダから読む
+    env.host.with(|state| state.preview_open = true);
+    assert_eq!(app.open_preview(&ids_json(&ids), &json!({}))["ok"], true);
+    let preview = app.get_preview(&json!({"template": "rekordbox", "hiddenColumns": []}));
+    assert!(str_of(&preview, "html").contains("data:image/png;base64,"));
+}
+
+#[test]
+fn same_bundle_is_not_imported_twice() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    let first = import(&env, &folder);
+    assert_eq!(first["existed"], false);
+    // 同じ中身なら、別の場所からでも写さずに、取り込み済みのものを開く
+    let copy = env.root.join("copy").join("renamed");
+    fs::create_dir_all(copy.join(rsr::app::BUNDLE_ARTWORK_DIR)).unwrap();
+    fs::copy(
+        folder.join(rsr::app::BUNDLE_DATA_FILE),
+        copy.join(rsr::app::BUNDLE_DATA_FILE),
+    )
+    .unwrap();
+    env.app.close_bundle();
+    let second = import(&env, &copy);
+    assert_eq!(second["ok"], true, "{second}");
+    assert_eq!(second["existed"], true);
+    assert_eq!(second["id"], first["id"]);
+    assert_eq!(env.app.get_status()["bundle"]["id"], first["id"]);
+    assert_eq!(library_ids(&env.app).len(), 1);
+    // 中身が違えば、同じ名前でも番号を付けて別に取り込む
+    env.app.close_bundle();
+    let other = env
+        .app
+        .export_bundle(&json!({"kind": "month", "month": "2026-10"}));
+    assert_eq!(other["ok"], true, "{other}");
+    let renamed = env.root.join("out2").join("rsr-data_2026-11");
+    fs::create_dir_all(renamed.parent().unwrap()).unwrap();
+    fs::rename(str_of(&other, "path"), &renamed).unwrap();
+    let third = import(&env, &renamed);
+    assert_eq!(third["ok"], true, "{third}");
+    assert_eq!(third["id"], "rsr-data_2026-11_2");
+    assert_eq!(library_ids(&env.app).len(), 2);
+}
+
+#[test]
+fn delete_library_removes_the_folder_and_returns_to_the_db() {
+    let env = Env::new();
+    let db_sessions = env.app.list_sessions();
+    let folder = export_month(&env, "2026-11");
+    let id = str_of(&import(&env, &folder), "id").to_string();
+    // 出している取り込んだデータを消すと、DB の一覧に戻る
+    let deleted = env.app.delete_library(&json!(id));
+    assert_eq!(deleted, json!({"ok": true, "switched": true}));
+    assert!(!env.ud.join(rsr::app::LIBRARY_DIR).join(&id).exists());
+    assert!(library_ids(&env.app).is_empty());
+    assert_eq!(env.app.get_status()["bundle"], Value::Null);
+    assert_eq!(env.app.list_sessions(), db_sessions);
+    // 知らない ID、library の外を指す ID は断る
+    for bad in [
+        json!(id),
+        json!(".."),
+        json!("../ud"),
+        json!(null),
+        json!(1),
+    ] {
+        assert_eq!(
+            env.app.open_library(&bad)["reason"],
+            "library_missing",
+            "{bad}"
+        );
+        assert_eq!(
+            env.app.delete_library(&bad)["reason"],
+            "library_missing",
+            "{bad}"
+        );
+    }
+    assert!(env.ud.exists());
+    // 出していないものを消しても、出しているものは変えない
+    let first = str_of(&import(&env, &folder), "id").to_string();
+    env.app.close_bundle();
+    let other = env
+        .app
+        .export_bundle(&json!({"kind": "month", "month": "2026-10"}));
+    let second = str_of(&import(&env, Path::new(str_of(&other, "path"))), "id").to_string();
+    assert_eq!(
+        env.app.delete_library(&json!(first)),
+        json!({"ok": true, "switched": false})
+    );
+    assert_eq!(env.app.get_status()["bundle"]["id"], second.as_str());
+    // メインの画面からだけ呼べる
+    for name in ["list_library", "open_library", "delete_library"] {
+        assert!(env.app.dispatch(WindowKind::Preview, name, &[]).is_none());
+    }
+}
+
+#[test]
+fn broken_library_folders_are_not_listed() {
+    let env = Env::new();
+    let library = env.ud.join(rsr::app::LIBRARY_DIR);
+    // 途中で止まった取り込み（data.json が無い）、壊れた data.json、隠しフォルダは出さない
+    fs::create_dir_all(library.join("partial")).unwrap();
+    fs::create_dir_all(library.join("broken")).unwrap();
+    fs::write(library.join("broken").join(rsr::app::BUNDLE_DATA_FILE), "{").unwrap();
+    let folder = export_month(&env, "2026-11");
+    fs::create_dir_all(library.join(".hidden")).unwrap();
+    fs::copy(
+        folder.join(rsr::app::BUNDLE_DATA_FILE),
+        library.join(".hidden").join(rsr::app::BUNDLE_DATA_FILE),
+    )
+    .unwrap();
+    assert!(library_ids(&env.app).is_empty());
+    assert_eq!(
+        env.app.open_library(&json!("broken"))["reason"],
+        "library_missing"
+    );
 }

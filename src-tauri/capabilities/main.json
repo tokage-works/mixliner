@@ -15,6 +15,12 @@
     "allow-get-settings",
     "allow-set-settings",
     "allow-open-preview",
-    "allow-apply-update"
+    "allow-apply-update",
+    "allow-export-bundle",
+    "allow-import-bundle",
+    "allow-close-bundle",
+    "allow-list-library",
+    "allow-open-library",
+    "allow-delete-library"
   ]
 }

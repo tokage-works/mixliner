@@ -38,7 +38,16 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
    - 「コピー」「保存…」：YouTube タイムスタンプ、Mixcloud CUE、CSV、JSON
    - JSON のときは DJ 名の入力欄が出ます。入れた名前が JSON の `meta.dj_name` に入ります（空なら `null`）。各曲の終わり（`end_utc`）は、一覧で次にある曲の開始時刻です
    - 「編集・画像」→「セトリ編集・画像化…」：別のウィンドウで直してから書き出します（下の「セトリ編集・画像化」）
-4. 一覧は自動では読み直しません。「再読み込み」か F5 で読み直します。
+4. 左の一覧（「この月のすべて」か日付別の履歴）を右クリックして「すべてのデータをフォルダに書き出す…」を選ぶと、その全曲のデータ一式を書き出せます。
+   - 選んだフォルダの中に `rsr-data_2026-12`（日付別は `rsr-data_2026-12-05_2120`）のようなフォルダを作ります。同じ名前があれば番号を付け、上書きしません。
+   - 中身は `data.json`（曲の全項目）と `artwork`（アートワークの画像）です。別の PC へ持っていき、下の「データを取り込む…」で開けます。
+5. 上の「データを取り込む…」で、書き出したフォルダ（`rsr-data_…` そのもの）を選ぶと、そのデータをこのアプリの中（`%APPDATA%\rekordbox-setlist-recorder\library\`）に写して、rekordbox の履歴の代わりに一覧へ出します。rekordbox の無い PC でも使えます。
+   - 取り込んだデータは残るので、次からは左の上の欄で選ぶだけで開けます。元のフォルダを消しても開けます。同じデータをもう一度取り込んでも、写し直さずに前のものを開きます。
+   - 書き出し、セトリ編集・画像化は rekordbox の履歴と同じように使えます。
+   - 開始時刻は、書き出したときの再生時間設定で出します（この PC の設定は使いません）。DJ 名も、書き出したときの名前から始めます。
+   - 左の上の欄で「rekordbox の履歴」を選ぶか、上の帯の「rekordbox の履歴に戻る」で戻ります。帯の「この取り込んだデータを削除…」で、写したものを消せます（元のフォルダは消しません）。
+   - rekordbox の DB には書き込みません。
+6. 一覧は自動では読み直しません。「再読み込み」か F5 で読み直します。
 
 ![選んだ 6 曲から作ったセトリ画像（emo-dark テンプレート）の画面](docs/images/screenshot-preview.png)
 
@@ -107,6 +116,7 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 | `%APPDATA%\rekordbox-setlist-recorder\logs\` | ログ（`rsr.log`。鍵は書きません） |
 | `%APPDATA%\rekordbox-setlist-recorder\crash.log` | 異常終了したときの記録（日時、版、場所だけ） |
 | `%APPDATA%\rekordbox-setlist-recorder\templates\` | 自分で置いたテンプレート |
+| `%APPDATA%\rekordbox-setlist-recorder\library\` | 取り込んだデータ一式（取り込んだときのまま。画面から削除できます） |
 | `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2\` | 画面（WebView2）の一時フォルダ。起動と終了のたびに消します |
 | `%LOCALAPPDATA%\RekordboxSetlistRecorder\` | インストール先（Setup のとき）。ダウンロードした新しい版もここに置きます |
 

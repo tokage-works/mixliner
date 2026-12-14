@@ -159,6 +159,26 @@ select {
   color: var(--warn);
 }
 
+/* 取り込んだデータを出していることを知らせる帯。警告ではないので文字は通常の色 */
+.bundle-bar p {
+  color: var(--fg);
+}
+
+.bundle-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+/* 左の一覧の上の、一覧に出すデータ（rekordbox の履歴、取り込んだデータ）を選ぶ欄 */
+.source-bar {
+  padding: 8px 12px 0;
+}
+
+.source-bar select {
+  width: 100%;
+}
+
 .notice {
   display: flex;
   align-items: center;
@@ -222,8 +242,8 @@ textarea {
   border-right: 1px solid var(--line);
 }
 
-/* 年月のバー：◀ 2026年11月 ▶。年月を押すと、下に月を選ぶカレンダーを開く */
-.sessions {
+/* 年月のバー：◀ 2026年11月 ▶。年月を押すと、下に月を選ぶカレンダーを開く（カレンダーの位置は .month-area が基準） */
+.month-area {
   position: relative;
 }
 

@@ -911,6 +911,8 @@ fn unsafe_is_limited_to_windows_api_files() {
 /// ファイルを作る、書く、消す、名前を変える API を（テスト以外で）使うファイルとして想定している集合。
 /// rekordbox のフォルダに書かないファイルだけを入れる。増えたら、書き先を確かめて足す。
 const WRITE_FILES: &[&str] = &[
+    "app/bundle.rs",
+    "app/library.rs",
     "app/mod.rs",
     "json_file.rs",
     "logs.rs",
@@ -921,7 +923,7 @@ const WRITE_FILES: &[&str] = &[
 
 fn write_files(sources: &[Src]) -> BTreeSet<String> {
     let write = Regex::new(
-        r"\b(fs::write|File::create|OpenOptions|fs::rename|create_dir_all|remove_dir_all|remove_file)\b",
+        r"\b(fs::write|File::create|OpenOptions|fs::rename|fs::create_dir|create_dir_all|remove_dir_all|remove_file)\b",
     )
     .unwrap();
     sources

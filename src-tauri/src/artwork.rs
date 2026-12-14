@@ -44,6 +44,14 @@ impl ArtworkLoader {
         result
     }
 
+    /// 画像の中身と拡張子（"jpg" か "png"）。data_uri と同じ確認をする。覚えない（書き出しで 1 回ずつ読むため）
+    pub fn bytes(&self, image_path: Option<&str>) -> Option<(Vec<u8>, &'static str)> {
+        let share_dir = self.share_dir.as_deref().filter(|dir| !dir.is_empty())?;
+        let image_path = image_path.filter(|path| !path.is_empty())?;
+        let (data, _, extension) = load_bytes(share_dir, image_path)?;
+        Some((data, extension))
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Option<String>>> {
         self.cache
             .lock()
@@ -51,10 +59,11 @@ impl ArtworkLoader {
     }
 }
 
-fn mime_of(extension: &str) -> Option<&'static str> {
+/// 拡張子から（MIME、書き出すときの拡張子）
+fn kind_of(extension: &str) -> Option<(&'static str, &'static str)> {
     match extension.to_ascii_lowercase().as_str() {
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some(("image/jpeg", "jpg")),
+        "png" => Some(("image/png", "png")),
         _ => None,
     }
 }
@@ -65,6 +74,13 @@ fn normcase(path: &Path) -> PathBuf {
 }
 
 fn load(share_dir: &str, image_path: &str) -> Option<String> {
+    let (data, mime, _) = load_bytes(share_dir, image_path)?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
+    Some(format!("data:{mime};base64,{encoded}"))
+}
+
+/// 確認を通った画像の（中身、MIME、拡張子）。
+fn load_bytes(share_dir: &str, image_path: &str) -> Option<(Vec<u8>, &'static str, &'static str)> {
     let path = resolve_artwork_path(share_dir, image_path)?;
     // 実パス（リンクを辿った先）。なければ読めない
     let real = fs::canonicalize(&path).ok()?;
@@ -74,7 +90,7 @@ fn load(share_dir: &str, image_path: &str) -> Option<String> {
     if !real_cmp.starts_with(&root_cmp) || real_cmp == root_cmp {
         return None;
     }
-    let mime = mime_of(real.extension()?.to_str()?)?;
+    let (mime, extension) = kind_of(real.extension()?.to_str()?)?;
     if fs::metadata(&real).ok()?.len() > MAX_ARTWORK_BYTES {
         return None;
     }
@@ -87,6 +103,5 @@ fn load(share_dir: &str, image_path: &str) -> Option<String> {
     if data.len() as u64 > MAX_ARTWORK_BYTES {
         return None;
     }
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&data);
-    Some(format!("data:{mime};base64,{encoded}"))
+    Some((data, mime, extension))
 }

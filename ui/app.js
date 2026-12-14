@@ -18,7 +18,15 @@ const REASONS = {
   no_selection: "曲を選んでください。",
   bad_format: "書き出しの形式が正しくありません。",
   bad_key_format: "鍵の形式が違います（16 進 64 文字）。",
+  no_tracks: "書き出す曲がありません。",
   no_window: "セトリ編集・画像化のウィンドウを開けませんでした。",
+  bundle_missing: "選んだフォルダに data.json がありません。書き出したフォルダ（rsr-data_…）そのものを選んでください。",
+  bundle_invalid: "data.json の形式が違うため読み込めません。",
+  bundle_too_new: "新しい版で書き出したデータのため読み込めません。アプリを更新してください。",
+  bundle_too_large: "data.json が大きすぎるため読み込めません。",
+  bundle_unreadable: "data.json を読めませんでした。",
+  library_missing: "取り込んだデータが見つかりません。",
+  delete_failed: "取り込んだデータを削除できませんでした。",
 };
 
 // 鍵の取得元の表示名
@@ -84,6 +92,8 @@ const state = {
   // 0:00 にする曲の id。null なら選んだ範囲の最初の曲
   baseId: null,
   busy: false,
+  // 取り込んだデータの一覧（list_library の entries。取り込んだのが新しい順）
+  library: [],
 };
 
 // ---- 時間の書式 ----
@@ -180,16 +190,18 @@ function renderStatus() {
   const status = lastStatus;
   if (!status) return;
   const played = status.playedTime;
+  const bundle = status.bundle;
   const parts = [];
-  if (status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
-  parts.push(
-    `再生時間設定 <strong>${played.seconds} 秒</strong>（${escapeHtml(PLAYED_SOURCES[played.source] || "")}）`,
-  );
+  if (!bundle && status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
+  // 読み込んだデータは、書き出したときの再生時間設定で開始時刻を出す（この PC の設定は使わない）
+  const playedSource = bundle ? "書き出したときの値" : PLAYED_SOURCES[played.source] || "";
+  parts.push(`再生時間設定 <strong>${played.seconds} 秒</strong>（${escapeHtml(playedSource)}）`);
   parts.push(`表示 ${escapeHtml(status.timeZone)}`);
-  if (status.source.lastReadAt) {
+  if (!bundle && status.source.lastReadAt) {
     parts.push(`読み込み ${escapeHtml(formatReadTime(status.source.lastReadAt, status.timeZone))}`);
   }
   $("status").innerHTML = parts.join(" ・ ");
+  renderBundleBar(bundle, status.timeZone);
   renderBuild(status.version, status.build, status.timeZone);
   renderUpdate(status.update);
 }
@@ -232,6 +244,44 @@ function renderBuild(version, build, zone) {
   lines.push(`コミット ${build.commit}${commitAt}`);
   if (build.dirty) lines.push("未コミットの変更を含みます");
   element.title = lines.join("\n");
+}
+
+// 取り込んだデータを出している間だけ、上に帯を出す
+function renderBundleBar(bundle, zone) {
+  $("bundle-bar").hidden = !bundle;
+  renderSourceSelect();
+  if (!bundle) return;
+  const details = [`${bundle.count} 曲`];
+  if (bundle.exportedAtMs) details.push(`${formatBuildTime(bundle.exportedAtMs, zone, false)} に書き出し`);
+  if (bundle.djName) details.push(`DJ ${bundle.djName}`);
+  $("bundle-text").textContent = `取り込んだデータを表示中：${bundle.name}（${details.join("、")}）`;
+}
+
+// 左の上の、一覧に出すデータを選ぶ欄。選んでいるものは get_status の bundle で決まる
+function renderSourceSelect() {
+  const select = $("source-select");
+  const current = lastStatus?.bundle?.id ?? "";
+  const option = (value, label) => {
+    const element = document.createElement("option");
+    element.value = value;
+    element.textContent = label;
+    return element;
+  };
+  select.textContent = "";
+  select.append(option("", "rekordbox の履歴"));
+  const entries = state.library.map((entry) => {
+    const details = [`${entry.count} 曲`];
+    if (entry.djName) details.push(`DJ ${entry.djName}`);
+    return option(entry.id, `${entry.id}（${details.join("、")}）`);
+  });
+  if (current && !state.library.some((entry) => entry.id === current)) entries.push(option(current, current));
+  if (entries.length) {
+    const group = document.createElement("optgroup");
+    group.label = "取り込んだデータ";
+    group.append(...entries);
+    select.append(group);
+  }
+  select.value = current;
 }
 
 // ---- 更新 ----
@@ -705,14 +755,52 @@ function openMenu(x, y, rowIndex) {
       closeMenu,
     ),
   );
+  placeMenu(menu, x, y);
+}
+
+// メニューを、画面からはみ出さない位置に出す
+function placeMenu(menu, x, y) {
   menu.hidden = false;
-  // 画面からはみ出さない位置に置く
   const rect = menu.getBoundingClientRect();
   const left = Math.min(x, window.innerWidth - rect.width - 4);
   const top = Math.min(y, window.innerHeight - rect.height - 4);
   menu.style.left = `${Math.max(4, left)}px`;
   menu.style.top = `${Math.max(4, top)}px`;
   menu.querySelector("button:not(:disabled)")?.focus();
+}
+
+// 左の一覧の項目（月のすべて、1 つの履歴）のメニュー。query は list_tracks に渡すものと同じ
+function openSessionMenu(x, y, query, title) {
+  const menu = $("menu");
+  menu.textContent = "";
+  menu.append(menuLabel(title));
+  const sep = document.createElement("div");
+  sep.className = "menu-sep";
+  menu.append(sep);
+  menu.append(menuButton("すべてのデータをフォルダに書き出す…", false, () => runBundleExport(query), closeMenu));
+  placeMenu(menu, x, y);
+}
+
+// 左の一覧のボタンから、list_tracks の query と見出しを作る
+function sessionQuery(button) {
+  const key = button.dataset.key;
+  if (key.startsWith(MONTH_KEY_PREFIX)) {
+    const month = key.slice(MONTH_KEY_PREFIX.length);
+    return { query: { kind: "month", month }, title: `${monthText(month)}のすべて` };
+  }
+  return { query: { kind: "session", key }, title: sessionTitle(key) };
+}
+
+// 全曲の全項目とアートワークを、選んだフォルダの中の新しいフォルダへ書き出す（別の PC で読み込むため）
+async function runBundleExport(query) {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    const result = await call("export_bundle", query);
+    report(result, (r) => `データ一式を書き出しました（${r.count} 曲、画像 ${r.artworkCount} 枚）：${r.path}`);
+  } finally {
+    state.busy = false;
+  }
 }
 
 function closeMenu() {
@@ -751,6 +839,8 @@ let lastDjName = null;
 // JSON の書き出しの前に DJ 名を尋ねる。やめたら null を返す。設定は書き換えない
 async function askDjName() {
   let initial = lastDjName;
+  // 読み込んだデータは、書き出したときの DJ 名から始める
+  if (initial === null && lastStatus?.bundle?.djName) initial = lastStatus.bundle.djName;
   if (initial === null) {
     // まだ入れていなければ設定の DJ 名
     const data = await call("get_settings");
@@ -920,9 +1010,129 @@ function isHttpsUrl(text) {
   return /^https:\/\/\S+$/i.test(text);
 }
 
+// ---- 取り込んだデータ ----
+
+async function loadLibrary() {
+  const result = await call("list_library");
+  state.library = result.ok ? result.entries : [];
+  renderSourceSelect();
+}
+
+// 一覧の出どころ（rekordbox の DB か、取り込んだデータか）が変わったときに、出している曲と選択を捨てる
+function clearTracks() {
+  tracksRequest++;
+  lastQuery = null;
+  state.sessionKey = null;
+  state.title = "";
+  state.tracks = [];
+  state.selected = new Set();
+  state.anchor = -1;
+  state.cursor = -1;
+  state.baseId = null;
+  renderTracks();
+}
+
+// 出どころが変わった後に、履歴を読み直して最初の一覧を出す。month があればその月のすべて、無ければ最新の履歴
+async function showNewSource(month) {
+  clearTracks();
+  const ok = await loadSessions();
+  if (!ok) {
+    setMonth(null);
+    return;
+  }
+  const months = historyMonths();
+  if (month && months.includes(month)) {
+    setMonth(month);
+    await openMonth(month);
+    return;
+  }
+  setMonth(months[0] ?? null);
+  const first = state.sessions[0];
+  if (first) await openSession(first.key);
+}
+
+// 書き出したデータ一式のフォルダを選んで取り込み（このアプリの中に写す）、rekordbox の DB の代わりに一覧へ出す
+async function importBundle() {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    const result = await call("import_bundle");
+    report(result, (r) =>
+      r.existed
+        ? `同じデータを取り込み済みのため、${r.name} を開きました。`
+        : `${r.name} を取り込みました（${r.count} 曲）。`,
+    );
+    if (!result.ok) return;
+    await loadLibrary();
+    await showNewSource(result.month);
+  } finally {
+    state.busy = false;
+  }
+}
+
+// 左の上の欄で選んだデータを出す（"" は rekordbox の履歴）
+async function changeSource() {
+  const id = $("source-select").value;
+  if (state.busy) {
+    renderSourceSelect();
+    return;
+  }
+  if (id === "") {
+    await closeBundle();
+    return;
+  }
+  state.busy = true;
+  try {
+    const result = await call("open_library", id);
+    if (!result.ok) {
+      showToast(reasonText(result.reason), [], true);
+      await loadLibrary();
+      return;
+    }
+    await showNewSource(result.month);
+  } finally {
+    state.busy = false;
+  }
+}
+
+// 出している取り込んだデータを、確かめてから削除する。元のフォルダと rekordbox の履歴は消さない
+async function deleteBundle() {
+  const id = lastStatus?.bundle?.id;
+  if (state.busy || !id) return;
+  state.busy = true;
+  try {
+    const dialog = $("delete-dialog");
+    $("delete-dialog-text").textContent = `${id} を削除します。`;
+    dialog.returnValue = "";
+    const closed = new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
+    dialog.showModal();
+    $("delete-cancel").focus();
+    await closed;
+    if (dialog.returnValue !== "delete") return;
+    const result = await call("delete_library", id);
+    report(result, () => `${id} を削除しました。`);
+    await loadLibrary();
+    if (result.ok && result.switched) await showNewSource(null);
+  } finally {
+    state.busy = false;
+  }
+}
+
+async function closeBundle() {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    await call("close_bundle");
+    await showNewSource(null);
+  } finally {
+    state.busy = false;
+  }
+}
+
 // ---- 読み込み ----
 
 async function reload() {
+  await loadLibrary();
   const ok = await loadSessions();
   if (!ok) {
     setMonth(null);
@@ -990,6 +1200,17 @@ function bindEvents() {
       event.preventDefault();
     }
   });
+  // 左の一覧の右クリック（キーボードのメニューキーでも同じイベントが来る）
+  $("session-list").addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    const button = event.target.closest("button[data-key]");
+    if (!button) return;
+    const { query, title } = sessionQuery(button);
+    // キーボードから開いたときは座標が無いので、項目の下に出す
+    const rect = button.getBoundingClientRect();
+    const byKeyboard = event.clientX === 0 && event.clientY === 0;
+    openSessionMenu(byKeyboard ? rect.left + 40 : event.clientX, byKeyboard ? rect.bottom : event.clientY, query, title);
+  });
   // 一覧以外での右クリックは WebView の既定のメニューを出さない
   document.addEventListener("contextmenu", (event) => {
     if (!isTyping(event.target)) event.preventDefault();
@@ -1022,6 +1243,11 @@ function bindEvents() {
   });
   bindToast();
   $("reload").addEventListener("click", reload);
+  $("import-bundle").addEventListener("click", importBundle);
+  $("close-bundle").addEventListener("click", closeBundle);
+  $("delete-bundle").addEventListener("click", deleteBundle);
+  $("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
+  $("source-select").addEventListener("change", changeSource);
   $("apply-update").addEventListener("click", applyUpdate);
   $("open-settings").addEventListener("click", openSettings);
   $("settings-form").addEventListener("submit", saveSettings);

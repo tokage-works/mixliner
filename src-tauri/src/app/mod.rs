@@ -6,9 +6,12 @@
 //!
 //! ロック：状態の Mutex を持ったまま、`Host` の関数と DB の読み取りは呼ばない。
 
+mod bundle;
 mod edits;
+mod imported;
 mod input;
 mod json;
+mod library;
 mod preview;
 mod templates;
 
@@ -30,12 +33,13 @@ use crate::history::{list_sessions, list_tracks_in_range, list_tracks_in_session
 use crate::jscompat::py_strip;
 use crate::json_file::write_file_atomic;
 use crate::logs;
-use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
+use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack, Session};
 use crate::rb::key::key_sources::is_key_format;
 use crate::rb::paths::{
     current_env, nt_dirname, read_playback_time, rekordbox_settings_path, resolve_db_path,
     share_dir_of, PlatformEnv,
 };
+use crate::rb::schema::HistoryError;
 use crate::secure_store::{KeyStore, SecureStore};
 use crate::settings::{
     clean_dj_name, load_settings_detailed, normalize, save_settings, Settings, SettingsIssue,
@@ -44,10 +48,16 @@ use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
 use crate::update::{CHECK_INTERVAL, FIRST_CHECK_DELAY};
 
+pub use bundle::{
+    bundle_track_json, BUNDLE_ARTWORK_DIR, BUNDLE_DATA_FILE, BUNDLE_FORMAT, BUNDLE_VERSION,
+};
+use imported::ImportedBundle;
 use input::has_extension;
 pub use input::{parse_elapsed, parse_local_input, parse_month, parse_session_key, session_key};
 pub use json::sanitize;
 use json::{json_strings, played_time_json, rejected_json, session_json, track_json};
+use library::LibraryCache;
+pub use library::LIBRARY_DIR;
 use preview::PreviewState;
 use templates::{sorted_names, template_fallback_warning, TemplateChecks};
 
@@ -98,6 +108,12 @@ pub const MAIN_COMMANDS: &[&str] = &[
     "set_settings",
     "open_preview",
     "apply_update",
+    "export_bundle",
+    "import_bundle",
+    "close_bundle",
+    "list_library",
+    "open_library",
+    "delete_library",
 ];
 
 /// セトリ編集・画像化の画面から呼べる関数
@@ -132,6 +148,8 @@ pub trait Host: Send + Sync {
         type_label: &str,
         extension: &str,
     ) -> Option<String>;
+    /// フォルダを尋ねる。title はダイアログの見出し。取り消されたら None
+    fn ask_folder(&self, window: WindowKind, directory: &str, title: &str) -> Option<String>;
     /// セトリ画像のウィンドウを開く（開いていれば読み直す）。serial は毎回増える番号（URL の ?v= に使う）
     fn open_preview(&self, serial: u64) -> bool;
     /// セトリ画像のウィンドウが開いているか
@@ -172,11 +190,24 @@ struct UpdateStatus {
     ready: bool,
 }
 
+/// 一覧に出す曲の出どころ
+#[derive(Clone)]
+enum Origin {
+    /// rekordbox の DB（毎回読む）
+    Db,
+    /// 読み込んだデータ一式（メモリにだけ持つ）
+    Bundle(Arc<ImportedBundle>),
+}
+
 /// 1 つの Mutex でまとめて守る状態
 struct State {
     settings: Settings,
+    /// 履歴と曲の一覧をどこから読むか。import_bundle と close_bundle だけが変える
+    view: Origin,
     /// 最後に一覧へ出した曲。出力はこの中から選ぶ
     tracks: HashMap<String, PlayedTrack>,
+    /// tracks の出どころ（再生時間設定とアートワークの読み先を決める）。view を変えても、一覧を読み直すまでは変えない
+    tracks_origin: Origin,
     preview: Option<PreviewState>,
     preview_serial: u64,
     last_save_dir: String,
@@ -190,8 +221,10 @@ struct Selected {
     title: Option<String>,
     /// tracks の各曲の、一覧（選んでいない曲も含む）で次にある曲の created_at。最後の曲は None
     next_created_at: Vec<Option<DateTime<Utc>>>,
-    /// options の djName（整えた値）。None なら設定の DJ 名を使う
+    /// options の djName（整えた値）。無ければ読み込んだデータの DJ 名。None なら設定の DJ 名を使う
     dj_name: Option<String>,
+    /// tracks の出どころ
+    origin: Origin,
 }
 
 pub struct Application {
@@ -211,6 +244,43 @@ pub struct Application {
     /// settings.json を書く順番を守るための Mutex。state のロックを持ったまま書かないために別に持つ。
     /// 取る順番は settings_write、state の順（state を持ったまま取らない）
     settings_write: Mutex<()>,
+    /// 取り込んだデータの要約の覚え（library.rs）
+    library_cache: Mutex<LibraryCache>,
+    /// 取り込みと削除を 1 つずつ行うための Mutex。取る順番は library_write、state の順
+    library_write: Mutex<()>,
+}
+
+/// 曲を読む範囲
+enum TrackQuery {
+    /// 履歴プレイリスト（None は HistoryID のない行）
+    Session(Option<String>),
+    /// created_at が [from, to) の曲
+    Range(DateTime<Utc>, DateTime<Utc>),
+}
+
+impl TrackQuery {
+    fn read(&self, db: &rusqlite::Connection) -> Result<Vec<PlayedTrack>, HistoryError> {
+        match self {
+            TrackQuery::Session(history_id) => list_tracks_in_session(db, history_id.as_deref()),
+            TrackQuery::Range(from, to) => list_tracks_in_range(db, *from, *to),
+        }
+    }
+
+    /// 読み込んだデータの曲（再生順）から選ぶ。条件は read と同じ
+    fn pick(&self, tracks: &[PlayedTrack]) -> Vec<PlayedTrack> {
+        tracks
+            .iter()
+            .filter(|track| match self {
+                TrackQuery::Session(history_id) => {
+                    track.history_id.as_deref().filter(|id| !id.is_empty()) == history_id.as_deref()
+                }
+                TrackQuery::Range(from, to) => {
+                    *from <= track.created_at_utc && track.created_at_utc < *to
+                }
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 fn fail(reason: &str) -> Value {
@@ -314,7 +384,9 @@ impl Application {
             env,
             state: Mutex::new(State {
                 settings,
+                view: Origin::Db,
                 tracks: HashMap::new(),
+                tracks_origin: Origin::Db,
                 preview: None,
                 preview_serial: 0,
                 last_save_dir: String::new(),
@@ -325,6 +397,8 @@ impl Application {
             settings_writable,
             settings_issue: loaded.issue,
             settings_write: Mutex::new(()),
+            library_cache: Mutex::new(HashMap::new()),
+            library_write: Mutex::new(()),
         }
     }
 
@@ -402,6 +476,12 @@ impl Application {
             "open_preview" => self.open_preview(arg(0), arg(1)),
             "open_templates_folder" => self.open_templates_folder(),
             "apply_update" => self.apply_update(),
+            "export_bundle" => self.export_bundle(arg(0)),
+            "import_bundle" => self.import_bundle(),
+            "close_bundle" => self.close_bundle(),
+            "list_library" => self.list_library(),
+            "open_library" => self.open_library(arg(0)),
+            "delete_library" => self.delete_library(arg(0)),
             "get_preview" => self.get_preview(arg(0)),
             "update_preview_layout" => self.update_preview_layout(arg(0)),
             "save_preview_image" => self.save_preview_image(arg(0)),
@@ -441,11 +521,62 @@ impl Application {
         }
     }
 
+    // ---- 一覧の出どころ（DB か、読み込んだデータか） ----
+
+    fn view(&self) -> Origin {
+        lock(&self.state).view.clone()
+    }
+
+    /// 開始時刻を求める再生時間設定。読み込んだデータは、書き出したときの値を使う
+    fn played_for(&self, origin: &Origin, settings: &Settings) -> PlayedTime {
+        match origin {
+            Origin::Db => self.played_time(settings),
+            Origin::Bundle(bundle) => bundle.played,
+        }
+    }
+
+    fn artwork_for(&self, origin: &Origin) -> ArtworkLoader {
+        match origin {
+            Origin::Db => self.artwork_loader(),
+            Origin::Bundle(bundle) => bundle.artwork_loader(),
+        }
+    }
+
+    fn read_tracks(
+        &self,
+        origin: &Origin,
+        wanted: &TrackQuery,
+    ) -> Result<Vec<PlayedTrack>, &'static str> {
+        match origin {
+            Origin::Db => self
+                .source()
+                .read(|db| wanted.read(db))
+                .map_err(|err| err.reason),
+            Origin::Bundle(bundle) => Ok(wanted.pick(&bundle.tracks)),
+        }
+    }
+
+    /// 曲と、履歴の一覧。DB からは 1 回の読み取りで読む
+    fn read_tracks_and_sessions(
+        &self,
+        origin: &Origin,
+        wanted: &TrackQuery,
+    ) -> Result<(Vec<PlayedTrack>, Vec<Session>), &'static str> {
+        match origin {
+            Origin::Db => self
+                .source()
+                .read(|db| Ok((wanted.read(db)?, list_sessions(db)?)))
+                .map_err(|err| err.reason),
+            Origin::Bundle(bundle) => Ok((wanted.pick(&bundle.tracks), bundle.sessions.clone())),
+        }
+    }
+
     // ---- 画面から呼ばれる処理（メイン） ----
 
     pub fn get_status(&self) -> Value {
         let settings = self.settings();
-        let played = self.played_time(&settings);
+        let view = self.view();
+        let played = self.played_for(&view, &settings);
         let update = lock(&self.state).update.clone();
         sanitize(json!({
             "version": TOOL_VERSION,
@@ -467,6 +598,11 @@ impl Application {
             "update": update.map_or(Value::Null, |update| {
                 json!({"version": update.version, "ready": update.ready})
             }),
+            // 読み込んだデータを出しているときだけ。フォルダのパスは出さない（名前だけ）
+            "bundle": match &view {
+                Origin::Db => Value::Null,
+                Origin::Bundle(bundle) => imported::status_json(bundle),
+            },
         }))
     }
 
@@ -490,12 +626,16 @@ impl Application {
     }
 
     fn list_sessions_impl(&self) -> Value {
-        let sessions = match self.source().read(list_sessions) {
-            Ok(sessions) => sessions,
-            Err(SourceError { reason }) => return fail(reason),
+        let view = self.view();
+        let sessions = match &view {
+            Origin::Db => match self.source().read(list_sessions) {
+                Ok(sessions) => sessions,
+                Err(SourceError { reason }) => return fail(reason),
+            },
+            Origin::Bundle(bundle) => bundle.sessions.clone(),
         };
         let settings = self.settings();
-        let played = self.played_time(&settings);
+        let played = self.played_for(&view, &settings);
         let rows: Vec<Value> = sessions
             .iter()
             .map(|session| session_json(session, played, &settings.display_time_zone))
@@ -513,48 +653,24 @@ impl Application {
         };
         let settings = self.settings();
         let zone = settings.display_time_zone.as_str();
-        let source = self.source();
-        let tracks = match query.get("kind").and_then(Value::as_str) {
-            Some("session") => {
-                let (valid, history_id) =
-                    parse_session_key(query.get("key").unwrap_or(&Value::Null));
-                if !valid {
-                    return fail("bad_request");
-                }
-                source.read(|db| list_tracks_in_session(db, history_id.as_deref()))
-            }
-            Some("range") => {
-                let start = parse_local_input(query.get("from").unwrap_or(&Value::Null), zone);
-                let end = parse_local_input(query.get("to").unwrap_or(&Value::Null), zone);
-                let (Some(start), Some(end)) = (start, end) else {
-                    return fail("bad_range");
-                };
-                if start >= end {
-                    return fail("bad_range");
-                }
-                source.read(|db| list_tracks_in_range(db, start, end))
-            }
-            Some("month") => {
-                // 開始時刻（記録時刻 − 再生時間設定）がその月に入る曲。セッションの日付と同じ基準
-                let Some((start, end)) =
-                    parse_month(query.get("month").unwrap_or(&Value::Null), zone)
-                else {
-                    return fail("bad_range");
-                };
-                let shift = chrono::TimeDelta::seconds(self.played_time(&settings).seconds);
-                source.read(|db| list_tracks_in_range(db, start + shift, end + shift))
-            }
-            _ => return fail("bad_request"),
+        let view = self.view();
+        let played = self.played_for(&view, &settings);
+        let wanted = match self.track_query(query, &settings, played) {
+            Ok(wanted) => wanted,
+            Err(reason) => return fail(reason),
         };
-        let tracks = match tracks {
+        let tracks = match self.read_tracks(&view, &wanted) {
             Ok(tracks) => tracks,
-            Err(SourceError { reason }) => return fail(reason),
+            Err(reason) => return fail(reason),
         };
-        lock(&self.state).tracks = tracks
-            .iter()
-            .map(|track| (track.song_history_id.clone(), track.clone()))
-            .collect();
-        let played = self.played_time(&settings);
+        {
+            let mut state = lock(&self.state);
+            state.tracks = tracks
+                .iter()
+                .map(|track| (track.song_history_id.clone(), track.clone()))
+                .collect();
+            state.tracks_origin = view;
+        }
         let mut rows = Vec::with_capacity(tracks.len());
         let mut previous: Option<&PlayedTrack> = None;
         for track in &tracks {
@@ -568,6 +684,46 @@ impl Application {
             previous = Some(track);
         }
         json!({"ok": true, "tracks": rows, "playedTime": played_time_json(played)})
+    }
+
+    /// list_tracks の query（kind が session、range、month）を、読む範囲にする。
+    /// played は月の境目を開始時刻で決めるための再生時間設定。
+    fn track_query(
+        &self,
+        query: &Map<String, Value>,
+        settings: &Settings,
+        played: PlayedTime,
+    ) -> Result<TrackQuery, &'static str> {
+        let zone = settings.display_time_zone.as_str();
+        match query.get("kind").and_then(Value::as_str) {
+            Some("session") => {
+                let (valid, history_id) =
+                    parse_session_key(query.get("key").unwrap_or(&Value::Null));
+                if !valid {
+                    return Err("bad_request");
+                }
+                Ok(TrackQuery::Session(history_id))
+            }
+            Some("range") => {
+                let start = parse_local_input(query.get("from").unwrap_or(&Value::Null), zone);
+                let end = parse_local_input(query.get("to").unwrap_or(&Value::Null), zone);
+                let (Some(start), Some(end)) = (start, end) else {
+                    return Err("bad_range");
+                };
+                if start >= end {
+                    return Err("bad_range");
+                }
+                Ok(TrackQuery::Range(start, end))
+            }
+            Some("month") => {
+                // 開始時刻（記録時刻 − 再生時間設定）がその月に入る曲。セッションの日付と同じ基準
+                let (start, end) = parse_month(query.get("month").unwrap_or(&Value::Null), zone)
+                    .ok_or("bad_range")?;
+                let shift = chrono::TimeDelta::seconds(played.seconds);
+                Ok(TrackQuery::Range(start + shift, end + shift))
+            }
+            _ => Err("bad_request"),
+        }
     }
 
     pub fn copy_export(&self, format_id: &Value, ids: &Value, options: &Value) -> Value {
@@ -708,22 +864,22 @@ impl Application {
             wanted.push(item.as_str().ok_or("no_selection")?);
         }
         // ロックの中では値を取り出すだけにする
-        let (mut tracks, mut listed): (Vec<PlayedTrack>, Vec<(DateTime<Utc>, i64)>) = {
+        let (mut tracks, mut listed, origin) = {
             let state = lock(&self.state);
             if wanted.iter().any(|id| !state.tracks.contains_key(*id)) {
                 return Err("stale");
             }
             let unique: HashSet<&str> = wanted.iter().copied().collect();
-            let tracks = unique
+            let tracks: Vec<PlayedTrack> = unique
                 .into_iter()
                 .filter_map(|id| state.tracks.get(id).cloned())
                 .collect();
-            let listed = state
+            let listed: Vec<(DateTime<Utc>, i64)> = state
                 .tracks
                 .values()
                 .map(|track| (track.created_at_utc, track.rowid))
                 .collect();
-            (tracks, listed)
+            (tracks, listed, state.tracks_origin.clone())
         };
         tracks.sort_by_key(|track| (track.created_at_utc, track.rowid));
         // 一覧の並び（history.rs と同じ (created_at_utc, rowid)）で、各曲の次の曲を求める
@@ -758,12 +914,19 @@ impl Application {
                 dj_name = Some(clean_dj_name(raw_dj_name));
             }
         }
+        if dj_name.is_none() {
+            // 読み込んだデータの曲は、書き出したときの DJ 名を使う（この PC の設定は空のことが多いため）
+            if let Origin::Bundle(bundle) = &origin {
+                dj_name = bundle.dj_name.clone();
+            }
+        }
         Ok(Selected {
             tracks,
             base_index,
             title,
             next_created_at,
             dj_name,
+            origin,
         })
     }
 
@@ -795,9 +958,9 @@ impl Application {
                 self.read_template_from(&templates, &settings.html_template)
                     .ok_or("template_missing")?,
             );
-            artwork = Some(self.artwork_loader());
+            artwork = Some(self.artwork_for(&selected.origin));
         }
-        let played = self.played_time(&settings);
+        let played = self.played_for(&selected.origin, &settings);
         let mut request = base_request(
             &settings,
             played,
