@@ -44,6 +44,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 - メイン画面の左上は年月のバー（◀ 年月 ▶、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
 - データ一式の取り込み：上のバーの「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
+  - 写す間は `library/.importing-<名前>/` に書き、`data.json` まで書けてから名前を変える（`.` で始まるので一覧に出ない）。途中で終了して残ったものは、次の取り込みの前に消す。アートワークは 16 本のスレッドで並べて読む（Dropbox のオンラインのみのファイルは 1 枚ごとにダウンロードを待ち、1 枚ずつでは 136 枚で 1 分を超えた）。進み具合は `get_status` の `importing`（`{done, total}`）で、画面は取り込みの間だけ 0.5 秒ごとに読んで上のバーに出す。
   - 左の上の選ぶ欄（`list_library`、`open_library`）で、rekordbox の履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`close_bundle` で DB に戻す。
   - 削除（`delete_library`）は確かめてから `userData/library/<id>` を消す。出していたら DB に戻す。ID は `library` の中の 1 階層のフォルダ名だけを受け、一覧にあるものだけを開く・消す。
   - 一覧は `data.json` の更新時刻と大きさが変わるまで要約を覚える（`Application.library_cache`）。取り込みと削除は `library_write` で 1 つずつ行う（取る順は `library_write` → 状態）。

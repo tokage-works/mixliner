@@ -248,6 +248,8 @@ pub struct Application {
     library_cache: Mutex<LibraryCache>,
     /// 取り込みと削除を 1 つずつ行うための Mutex。取る順番は library_write、state の順
     library_write: Mutex<()>,
+    /// 取り込みの進み具合（写したアートワークの数、全体の数）。取り込んでいる間だけ Some（library.rs）
+    import_progress: Mutex<Option<(usize, usize)>>,
 }
 
 /// 曲を読む範囲
@@ -399,6 +401,7 @@ impl Application {
             settings_write: Mutex::new(()),
             library_cache: Mutex::new(HashMap::new()),
             library_write: Mutex::new(()),
+            import_progress: Mutex::new(None),
         }
     }
 
@@ -603,6 +606,10 @@ impl Application {
                 Origin::Db => Value::Null,
                 Origin::Bundle(bundle) => imported::status_json(bundle),
             },
+            // データ一式を取り込んでいる間だけ（画面は進み具合を出す）
+            "importing": lock(&self.import_progress).map_or(Value::Null, |(done, total)| {
+                json!({"done": done, "total": total})
+            }),
         }))
     }
 

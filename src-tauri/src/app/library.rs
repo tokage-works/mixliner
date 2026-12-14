@@ -4,22 +4,28 @@
 //! 写したものは変えない。rekordbox の履歴の写しではなく、ユーザーが取り込んだものだけを持つ
 //! （DB の履歴は毎回 master.db から読む。AGENTS.md の「記録の持ち方」）。
 //! 一覧の出どころを取り込んだデータに切り替えるのは open_library と import_bundle だけ。
+//!
+//! 写す間は `.importing-<名前>` のフォルダに書き、すべて書けてから名前を変える。途中で終了しても
+//! 一覧には出ず、次の取り込みの前に消す。アートワークは並べて読む（Dropbox のオンラインのみの
+//! ファイルは、読むたびにダウンロードを待つため。1 枚ずつでは 100 枚で 1 分ほどかかった）。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::bundle::{create_fresh_dir, BUNDLE_ARTWORK_DIR, BUNDLE_DATA_FILE};
+use super::bundle::{create_fresh_dir, folder_names, BUNDLE_ARTWORK_DIR, BUNDLE_DATA_FILE};
 use super::imported::{bundle_from, parse_bundle, read_bundle, read_data_text};
 use super::{fail, Application, Origin, WindowKind};
 use crate::artwork::ArtworkLoader;
-use crate::json_file::write_file_atomic;
+use crate::json_file::{rename_with_retry, write_file_atomic};
 use crate::logs;
 use crate::rb::paths::nt_dirname;
 use crate::sync::lock;
@@ -30,6 +36,10 @@ pub const LIBRARY_DIR: &str = "library";
 const DIALOG_TITLE: &str = "取り込むフォルダを選ぶ（書き出した rsr-data_… のフォルダ）";
 /// 選んだフォルダの名前が使えないときの名前
 const FALLBACK_NAME: &str = "rsr-data";
+/// 写している途中のフォルダの名前の頭。is_entry_id が受けない（一覧に出ない）
+const PARTIAL_PREFIX: &str = ".importing-";
+/// アートワークを並べて読む数
+const COPY_WORKERS: usize = 16;
 
 /// 取り込んだデータ 1 つの要約（一覧に出す）
 #[derive(Clone)]
@@ -93,42 +103,149 @@ struct Copied {
     unreadable: usize,
 }
 
-/// source のアートワークのうち、曲が使うものを target/artwork へ写す
+/// 取り込みの進み具合。作ると (0, 0) にし、drop で消す（失敗や panic でも残らない）
+struct Progress<'a>(&'a Mutex<Option<(usize, usize)>>);
+
+impl<'a> Progress<'a> {
+    fn start(slot: &'a Mutex<Option<(usize, usize)>>) -> Self {
+        *lock(slot) = Some((0, 0));
+        Self(slot)
+    }
+
+    /// 写した数を進める。並べて写すので、前より少ない数は捨てる
+    fn set(&self, done: usize, total: usize) {
+        let mut slot = lock(self.0);
+        let done = match *slot {
+            Some((before, before_total)) if before_total == total => before.max(done),
+            _ => done,
+        };
+        *slot = Some((done, total));
+    }
+}
+
+impl Drop for Progress<'_> {
+    fn drop(&mut self) {
+        *lock(self.0) = None;
+    }
+}
+
+/// source のアートワークのうち、曲が使うものを target/artwork へ写す（並べて読む）
 fn copy_artwork(
     source: &ArtworkLoader,
     paths: &[Option<String>],
     target: &Path,
-) -> std::io::Result<Copied> {
+    progress: &Progress,
+) -> io::Result<Copied> {
     let dir = target.join(BUNDLE_ARTWORK_DIR);
-    // 相対パス -> 写せたか
-    let mut done: HashMap<&str, bool> = HashMap::new();
-    let mut written: HashSet<&str> = HashSet::new();
-    let mut unreadable = 0;
-    for relative in paths.iter().flatten() {
-        let relative = relative.as_str();
-        let ok = match done.get(relative) {
-            Some(ok) => *ok,
-            None => {
-                let ok = match (artwork_file_name(relative), source.bytes(Some(relative))) {
-                    (Some(name), Some((data, _))) => {
-                        if written.is_empty() {
-                            fs::create_dir(&dir)?;
-                        }
-                        write_file_atomic(dir.join(name), &data)?;
-                        written.insert(name);
-                        true
+    // 曲が使うアートワーク（同じものは 1 回だけ読む）
+    let mut seen: HashSet<&str> = HashSet::new();
+    let unique: Vec<&str> = paths
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .filter(|relative| seen.insert(relative))
+        .collect();
+    if unique
+        .iter()
+        .any(|relative| artwork_file_name(relative).is_some())
+    {
+        fs::create_dir(&dir)?;
+    }
+    let total = unique.len();
+    progress.set(0, total);
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    // 1 つの作業の流れ：次の画像を取り、読めたら写す。書けなければ全体を止める
+    let work = || -> io::Result<Vec<(usize, bool)>> {
+        let mut results = Vec::new();
+        while !failed.load(Ordering::Relaxed) {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(relative) = unique.get(index) else {
+                break;
+            };
+            let ok = match (artwork_file_name(relative), source.bytes(Some(relative))) {
+                (Some(name), Some((data, _))) => {
+                    if let Err(err) = write_file_atomic(dir.join(name), &data) {
+                        failed.store(true, Ordering::Relaxed);
+                        return Err(err);
                     }
-                    _ => false,
-                };
-                done.insert(relative, ok);
-                ok
+                    true
+                }
+                _ => false,
+            };
+            results.push((index, ok));
+            progress.set(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+        }
+        Ok(results)
+    };
+    let workers = COPY_WORKERS.min(total);
+    let results = std::thread::scope(|scope| -> io::Result<Vec<(usize, bool)>> {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let handle = std::thread::Builder::new()
+                .name("library-copy".to_string())
+                .spawn_scoped(scope, work);
+            match handle {
+                Ok(handle) => handles.push(handle),
+                Err(err) => {
+                    failed.store(true, Ordering::Relaxed);
+                    return Err(err);
+                }
             }
-        };
-        if !ok {
-            unreadable += 1;
+        }
+        let mut results = Vec::with_capacity(total);
+        let mut error = None;
+        for handle in handles {
+            match handle.join() {
+                Ok(Ok(part)) => results.extend(part),
+                Ok(Err(err)) => error = error.or(Some(err)),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        error.map_or(Ok(results), Err)
+    })?;
+    let copied: HashSet<&str> = results
+        .into_iter()
+        .filter(|(_, ok)| *ok)
+        .map(|(index, _)| unique[index])
+        .collect();
+    let unreadable = paths
+        .iter()
+        .flatten()
+        .filter(|relative| !copied.contains(relative.as_str()))
+        .count();
+    Ok(Copied { unreadable })
+}
+
+/// 前の取り込みが途中で終わって残ったフォルダを消す（library_write を持って呼ぶ）
+fn remove_partial_imports(root: &Path) {
+    let Ok(items) = fs::read_dir(root) else {
+        return;
+    };
+    for item in items.flatten() {
+        let partial = item
+            .file_name()
+            .to_string_lossy()
+            .starts_with(PARTIAL_PREFIX);
+        if partial && item.path().is_dir() && fs::remove_dir_all(item.path()).is_err() {
+            logs::failure("library.cleanup", Some("OSError"));
         }
     }
-    Ok(Copied { unreadable })
+}
+
+/// 写し終えたフォルダに、まだ無い名前（base、base_2…）を付ける
+fn finish_partial(root: &Path, partial: &Path, base: &str) -> io::Result<PathBuf> {
+    for name in folder_names(base) {
+        let path = root.join(name);
+        // 取り込みは library_write で 1 つずつなので、確かめてから変える間に作られることはない
+        if fs::symlink_metadata(&path).is_ok() {
+            continue;
+        }
+        rename_with_retry(partial, &path)?;
+        return Ok(path);
+    }
+    Err(io::Error::from(io::ErrorKind::AlreadyExists))
 }
 
 impl Application {
@@ -218,6 +335,8 @@ impl Application {
         else {
             return fail("cancelled");
         };
+        // 画面は get_status の importing で進み具合を出す
+        let progress = Progress::start(&self.import_progress);
         let source = Path::new(&chosen);
         // 写す前に、読めるデータかを確かめる
         let parsed = match read_data_text(source).and_then(|text| Ok((parse_bundle(&text)?, text)))
@@ -255,7 +374,7 @@ impl Application {
                     .iter()
                     .map(|track| track.image_path.clone())
                     .collect();
-                match self.copy_into_library(source, &text, &paths) {
+                match self.copy_into_library(source, &text, &paths, &progress) {
                     Ok((folder, copied)) => {
                         if copied.unreadable > 0 {
                             warnings.push(format!(
@@ -286,33 +405,38 @@ impl Application {
         result
     }
 
-    /// library の中に新しいフォルダを作り、アートワーク、data.json の順に写す（data.json は最後。
-    /// 途中で失敗したフォルダには data.json が無く、一覧に出ない）。失敗したら作ったフォルダを消す
+    /// library の中の途中のフォルダ（.importing-…）へアートワーク、data.json の順に写し、
+    /// 終えてから名前を変える。失敗したら途中のフォルダを消す
     fn copy_into_library(
         &self,
         source: &Path,
         text: &str,
         paths: &[Option<String>],
+        progress: &Progress,
     ) -> Result<(PathBuf, Copied), &'static str> {
         let root = self.library_dir();
-        let folder = match fs::create_dir_all(&root)
-            .and_then(|()| create_fresh_dir(&root, &entry_base_name(source)))
+        let base = entry_base_name(source);
+        remove_partial_imports(&root);
+        let partial = match fs::create_dir_all(&root)
+            .and_then(|()| create_fresh_dir(&root, &format!("{PARTIAL_PREFIX}{base}")))
         {
-            Ok(folder) => folder,
+            Ok(partial) => partial,
             Err(_) => {
                 logs::failure("library.folder", Some("OSError"));
                 return Err("write_failed");
             }
         };
         let loader = ArtworkLoader::new(Some(source.to_string_lossy().into_owned()));
-        let copied = copy_artwork(&loader, paths, &folder).and_then(|copied| {
-            write_file_atomic(folder.join(BUNDLE_DATA_FILE), text).map(|()| copied)
-        });
+        let copied = copy_artwork(&loader, paths, &partial, progress)
+            .and_then(|copied| {
+                write_file_atomic(partial.join(BUNDLE_DATA_FILE), text).map(|()| copied)
+            })
+            .and_then(|copied| Ok((finish_partial(&root, &partial, &base)?, copied)));
         match copied {
-            Ok(copied) => Ok((folder, copied)),
+            Ok(done) => Ok(done),
             Err(_) => {
                 logs::failure("library.write", Some("OSError"));
-                let _ = fs::remove_dir_all(&folder);
+                let _ = fs::remove_dir_all(&partial);
                 Err("write_failed")
             }
         }

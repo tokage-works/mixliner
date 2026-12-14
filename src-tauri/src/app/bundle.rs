@@ -105,12 +105,7 @@ fn artwork_name(data: &[u8], extension: &str) -> String {
 
 /// parent の中に、まだ無い名前のフォルダを作る。同じ名前があれば `_2`、`_3`…を付ける。
 pub(super) fn create_fresh_dir(parent: &Path, base: &str) -> io::Result<PathBuf> {
-    for number in 1..=FOLDER_TRIES {
-        let name = if number == 1 {
-            base.to_string()
-        } else {
-            format!("{base}_{number}")
-        };
+    for name in folder_names(base) {
         let path = parent.join(name);
         match fs::create_dir(&path) {
             Ok(()) => return Ok(path),
@@ -119,6 +114,17 @@ pub(super) fn create_fresh_dir(parent: &Path, base: &str) -> io::Result<PathBuf>
         }
     }
     Err(io::Error::from(io::ErrorKind::AlreadyExists))
+}
+
+/// 新しく作るフォルダの名前の候補（base、base_2、base_3…）
+pub(super) fn folder_names(base: &str) -> impl Iterator<Item = String> + '_ {
+    (1..=FOLDER_TRIES).map(move |number| {
+        if number == 1 {
+            base.to_string()
+        } else {
+            format!("{base}_{number}")
+        }
+    })
 }
 
 /// 書き出した結果

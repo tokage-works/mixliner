@@ -33,8 +33,9 @@ fn rename_retry_delays() -> impl Iterator<Item = std::time::Duration> {
         .map(|ms| std::time::Duration::from_millis(*ms))
 }
 
-/// 置き換える。掴まれていて失敗したときは、待ってから試し直す。
-fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+/// 置き換える（名前を変える）。掴まれていて失敗したときは、待ってから試し直す。
+/// 取り込みの途中のフォルダの名前を変えるのにも使う（app/library.rs）。
+pub(crate) fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     let mut delays = rename_retry_delays();
     loop {
         match fs::rename(from, to) {

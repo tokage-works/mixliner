@@ -498,7 +498,8 @@ fn status_reports_played_time_from_rekordbox_settings() {
             "timeZone",
             "settingsNotice",
             "update",
-            "bundle"
+            "bundle",
+            "importing"
         ]
     );
     // テストのビルドには scripts/build-release.mjs がビルドの情報を渡さない
@@ -3330,6 +3331,55 @@ fn same_bundle_is_not_imported_twice() {
     assert_eq!(third["ok"], true, "{third}");
     assert_eq!(third["id"], "rsr-data_2026-11_2");
     assert_eq!(library_ids(&env.app).len(), 2);
+}
+
+#[test]
+fn interrupted_import_leaves_nothing_listed_and_is_cleaned_up() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    // 前の取り込みが途中で終わったときの残り（data.json まで書いてあっても、名前を変える前なら一覧に出ない）
+    let library = env.ud.join(rsr::app::LIBRARY_DIR);
+    let partial = library.join(".importing-rsr-data_2026-11");
+    fs::create_dir_all(partial.join(rsr::app::BUNDLE_ARTWORK_DIR)).unwrap();
+    fs::copy(
+        folder.join(rsr::app::BUNDLE_DATA_FILE),
+        partial.join(rsr::app::BUNDLE_DATA_FILE),
+    )
+    .unwrap();
+    fs::write(
+        partial.join(rsr::app::BUNDLE_ARTWORK_DIR).join("x.jpg"),
+        b"x",
+    )
+    .unwrap();
+    assert!(library_ids(&env.app).is_empty());
+    assert_eq!(env.app.get_status()["importing"], Value::Null);
+
+    // 次の取り込みの前に消し、同じ名前で取り込む
+    let imported = import(&env, &folder);
+    assert_eq!(imported["ok"], true, "{imported}");
+    assert_eq!(imported["existed"], false);
+    assert_eq!(imported["id"], "rsr-data_2026-11");
+    assert!(!partial.exists());
+    let names: Vec<String> = fs::read_dir(&library)
+        .unwrap()
+        .map(|item| item.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["rsr-data_2026-11"]);
+    // 写したアートワークは、元のフォルダと同じ数
+    let data: Value =
+        serde_json::from_slice(&fs::read(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap())
+            .unwrap();
+    let copied = fs::read_dir(
+        library
+            .join("rsr-data_2026-11")
+            .join(rsr::app::BUNDLE_ARTWORK_DIR),
+    )
+    .unwrap()
+    .count();
+    assert!(copied > 0);
+    assert_eq!(copied, original_artwork_count(&data));
+    // 終えたら進み具合は消える
+    assert_eq!(env.app.get_status()["importing"], Value::Null);
 }
 
 #[test]

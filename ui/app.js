@@ -192,6 +192,12 @@ function renderStatus() {
   const played = status.playedTime;
   const bundle = status.bundle;
   const parts = [];
+  // データ一式を取り込んでいる間は、写したアートワークの数を出す（Dropbox のオンラインのみのファイルは遅い）
+  const importing = status.importing;
+  if (importing) {
+    const count = importing.total ? ` 画像 ${importing.done} / ${importing.total}` : "";
+    parts.push(`<strong>データを取り込んでいます…${count}</strong>`);
+  }
   if (!bundle && status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
   // 読み込んだデータは、書き出したときの再生時間設定で開始時刻を出す（この PC の設定は使わない）
   const playedSource = bundle ? "書き出したときの値" : PLAYED_SOURCES[played.source] || "";
@@ -1056,7 +1062,8 @@ async function importBundle() {
   if (state.busy) return;
   state.busy = true;
   try {
-    const result = await call("import_bundle");
+    const result = await withStatusPolling(call("import_bundle"));
+    await refreshStatus();
     report(result, (r) =>
       r.existed
         ? `同じデータを取り込み済みのため、${r.name} を開きました。`

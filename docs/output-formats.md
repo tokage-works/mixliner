@@ -86,7 +86,7 @@ rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最
   - `tracks[].artwork`：フォルダからの相対パス（`artwork/<名前>`）。画像が無い、読めない曲は `null`。
 - アートワークは、HTML セトリと同じ確認（share の中、jpg と png、2 MiB 以下）を通ったものだけを写す。名前は中身のハッシュなので、同じ画像は 1 つのファイルになり、別の書き出しと混ぜても名前がぶつからない。読めなかった曲があれば、画面に曲数を出す。
 - 元の画像のパス（`ImagePath`）と鍵は書かない。
-- 取り込み：`userData/library/<フォルダ名>/` に、`data.json` をバイト単位でそのまま写し、アートワークは `tracks[].artwork` が `artwork/<名前>.jpg|png` の形で、下の確認を通るものだけを写す。同じ `data.json`（SHA-256）を取り込み済みなら写さない。
+- 取り込み：`userData/library/<フォルダ名>/` に、`data.json` をバイト単位でそのまま写し、アートワークは `tracks[].artwork` が `artwork/<名前>.jpg|png` の形で、下の確認を通るものだけを写す。同じ `data.json`（SHA-256）を取り込み済みなら写さない。写す間は `library/.importing-<名前>/` に書き、すべて書けてから名前を変える（途中で終わったものは一覧に出ず、次の取り込みの前に消す）。
 - 読み込み：`format` が違う、`format_version` がこの版より新しい、`meta.played_time_sec`（0〜9999 の整数）か `tracks` が無いものは読まない。`data.json` は 64 MiB まで、UTF-8。
   - 曲は `song_history_id` と `created_at_utc`（RFC 3339）が読めるものだけを取る（ID が重なれば後のものを除く）。ほかの項目は、型が違えば無いものとみなす。
   - 開始時刻は `created_at_utc − meta.played_time_sec`（`start_utc` は読まない）。履歴は `tracks` から作り直し、`sessions` からは名前だけを使う。
