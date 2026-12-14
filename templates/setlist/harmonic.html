@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre label comment">
+<title>{{title}}</title>
+<style>
+/* 落ち着いた暗い表。色はキーの札だけに使う。色は Camelot ホイールの並び（1 から 12 で色相を一周）で、
+   番号の近いキー（つなぎやすいキー）が近い色になる。長調（B）は塗り、短調（A）は枠だけ（docs/DESIGN.md） */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #17181b; }
+body { width: 1080px; margin: 0; padding: 20px 24px 16px; background: #17181b; color: #e6e7ea;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.4; }
+header { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 10px; }
+.head { flex: 1; min-width: 0; }
+h1 { margin: 0 0 2px; font-size: 24px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0; font-size: 13px; color: #9a9da5; }
+/* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
+/* 札の読み方。キーの列を隠すと一緒に消える */
+.legend { flex: none; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9a9da5; }
+.legend .key { min-width: 18px; height: 12px; }
+.legend .key + span { margin-right: 8px; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th { padding: 2px 8px; font-size: 12px; font-weight: 400; color: #9a9da5; text-align: left; white-space: nowrap; overflow: hidden; border-bottom: 1px solid #3a3d43; }
+/* 1 曲の高さは 30px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+td { height: 30px; padding: 0 8px; border-bottom: 1px solid #2c2e33; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+th[data-col="index"] { width: 40px; text-align: right; }
+th[data-col="start"] { width: 64px; }
+th[data-col="offset"] { width: 72px; }
+/* 曲名の幅は、最初から出す列の合計が本文の幅になるように決める。列を足すと表がはみ出し、プレビューがその分だけ画像を広げる */
+th[data-col="title"] { width: 736px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 120px; }
+th[data-col="bpm"] { width: 52px; text-align: right; }
+th[data-col="key"] { width: 68px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="comment"] { width: 200px; }
+td[data-col="index"] { text-align: right; color: #9a9da5; }
+td[data-col="offset"] { color: #9a9da5; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #c3c5cb; }
+/* 曲名とアーティストを 1 行に並べ、はみ出したら末尾を省く */
+.name { display: inline; font-weight: 600; }
+.artist { display: inline; margin-left: 10px; font-size: 13px; color: #9a9da5; font-weight: 400; }
+.artist:empty { display: none; }
+/* キーの札。--k が色。読めないキーは灰色のまま */
+.key { --k: #9a9da5; display: inline-block; min-width: 48px; height: 20px; padding: 0 6px; border: 1px solid var(--k); border-radius: 4px;
+  background: var(--k); color: #17181b; font-size: 13px; font-weight: 600; line-height: 18px; text-align: center; vertical-align: middle; }
+.key[data-l=""] { display: none; }
+/* 短調：数字の表記は文字が A、アルファベットの表記は m で終わる */
+.key[data-l="A"]:not([data-n=""]), .key[data-n=""][data-l$="m"], .key.minor { background: transparent; color: var(--k); }
+.key[data-n="1"], .key[data-l="Abm"], .key[data-l="G#m"], .key[data-n=""][data-l="B"], .key[data-l="Cb"] { --k: #5eead0; }
+.key[data-n="2"], .key[data-l="Ebm"], .key[data-l="D#m"], .key[data-l="F#"], .key[data-l="Gb"] { --k: #6fe59a; }
+.key[data-n="3"], .key[data-l="Bbm"], .key[data-l="A#m"], .key[data-l="Db"], .key[data-l="C#"] { --k: #a6e36a; }
+.key[data-n="4"], .key[data-l="Fm"], .key[data-l="Ab"], .key[data-l="G#"] { --k: #e3d86a; }
+.key[data-n="5"], .key[data-l="Cm"], .key[data-l="Eb"], .key[data-l="D#"] { --k: #f2b36e; }
+.key[data-n="6"], .key[data-l="Gm"], .key[data-l="Bb"], .key[data-l="A#"] { --k: #f59a8a; }
+.key[data-n="7"], .key[data-l="Dm"], .key[data-l="F"] { --k: #f48fb6; }
+.key[data-n="8"], .key[data-l="Am"], .key[data-l="C"] { --k: #e29af0; }
+.key[data-n="9"], .key[data-l="Em"], .key[data-l="G"] { --k: #c0a4f7; }
+.key[data-n="10"], .key[data-l="Bm"], .key[data-l="D"] { --k: #a3b8f8; }
+.key[data-n="11"], .key[data-l="F#m"], .key[data-l="Gbm"], .key[data-n=""][data-l="A"] { --k: #86cdf5; }
+.key[data-n="12"], .key[data-l="Dbm"], .key[data-l="C#m"], .key[data-l="E"] { --k: #62dfe6; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<div class="head">
+<h1>{{title}}</h1>
+<p class="meta"><span>{{date}}</span><span>{{dj}}</span><span>{{track_count}} 曲</span></p>
+</div>
+<div class="legend" data-col="key"><span class="key"></span><span>長調</span><span class="key minor"></span><span>短調</span><span>色が近いキーはつなぎやすい</span></div>
+</header>
+<table>
+<thead>
+<tr><th data-col="index">#</th><th data-col="start">時刻</th><th data-col="offset">経過</th><th data-col="title">トラックタイトル</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index">{{index}}</td><td data-col="start">{{start}}</td><td data-col="offset">{{offset}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="key" data-n="{{key_num}}" data-l="{{key_letter}}"><span class="kn">{{key_num}}</span>{{key_letter}}</span></td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</body>
+</html>

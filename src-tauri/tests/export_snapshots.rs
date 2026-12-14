@@ -277,6 +277,7 @@ fn snapshots_cover_every_format_and_template() {
     for fmt in ["youtube", "mixcloud_cue", "csv", "json", "html"] {
         assert!(count(fmt) >= 15, "{fmt}: {}", count(fmt));
     }
+    // 期待値があるのは、Python 版にあった 4 種だけ（後から足したものは `template_rules` で確かめる）
     for template in ["default", "rekordbox", "emo-dark", "emo-light"] {
         let n = outputs.iter().filter(|c| c["template"] == template).count();
         assert!(n >= 10, "{template}: {n}");
@@ -285,7 +286,21 @@ fn snapshots_cover_every_format_and_template() {
 
 // ---- 同梱テンプレートの決まりごと ----
 
-const TEMPLATE_NAMES: [&str; 4] = ["default", "rekordbox", "emo-dark", "emo-light"];
+const TEMPLATE_NAMES: [&str; 10] = [
+    "default",
+    "rekordbox",
+    "emo-dark",
+    "emo-light",
+    "playlist",
+    "flyer",
+    "harmonic",
+    "receipt",
+    "liner",
+    "cassette",
+];
+
+/// 表のテンプレート（列の幅を変えられる）
+const TABLE_TEMPLATES: [&str; 5] = ["default", "rekordbox", "flyer", "harmonic", "liner"];
 
 #[test]
 fn bundled_templates_exist() {
@@ -300,6 +315,8 @@ fn bundled_templates_exist() {
     for name in TEMPLATE_NAMES {
         assert!(stems.contains(name), "{name}");
     }
+    // 足したテンプレートを、決まりごとの検査から漏らさない
+    assert_eq!(stems.len(), TEMPLATE_NAMES.len(), "{stems:?}");
 }
 
 #[test]
@@ -341,6 +358,60 @@ fn template_rules() {
             assert!(text.contains(".kn") && text.contains(".kn:empty"), "{name}");
         }
     }
+}
+
+#[test]
+fn table_templates_have_a_header_row_and_others_do_not() {
+    for name in TEMPLATE_NAMES {
+        let text = read_template(name);
+        assert_eq!(
+            text.contains("<th "),
+            TABLE_TEMPLATES.contains(&name),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn track_height_stays_within_one_and_a_half_rekordbox_rows() {
+    // 決定（2026-11-26）：1 曲の高さは rekordbox の 1 行（24px）の 1.5 倍以内。
+    // 行の高さを px で書いているものだけを見る（実際の高さは画像で確かめる）
+    let height =
+        Regex::new(r"(?m)^(?:td|\.row|\.card) \{[^}]*?\b(?:min-)?height: (\d+)px").unwrap();
+    for name in TEMPLATE_NAMES {
+        let text = read_template(name);
+        for caps in height.captures_iter(&text) {
+            let px: u32 = caps[1].parse().unwrap();
+            assert!(px <= 36, "{name}: {px}px");
+        }
+    }
+}
+
+#[test]
+fn harmonic_colors_every_key_in_both_notations() {
+    let text = read_template("harmonic");
+    // Alphanumeric の番号
+    for number in 1..=12 {
+        assert!(
+            text.contains(&format!(".key[data-n=\"{number}\"]")),
+            "{number}"
+        );
+    }
+    // rekordbox の綴り（keys.rs の CLASSIC_OF）と、異名同音の綴り
+    for classic in [
+        "Abm", "Ebm", "Bbm", "Fm", "Cm", "Gm", "Dm", "Am", "Em", "Bm", "F#m", "Dbm", "B", "F#",
+        "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "G#m", "D#m", "A#m", "C#m", "Gbm",
+        "Gb", "C#", "G#", "D#", "A#", "Cb",
+    ] {
+        assert!(
+            text.contains(&format!("[data-l=\"{classic}\"]")),
+            "{classic}"
+        );
+    }
+    // 数字の表記の A、B と紛れる長調の A、B は、数字が空のときだけ当てる
+    assert!(text.contains(".key[data-n=\"\"][data-l=\"A\"]"));
+    assert!(text.contains(".key[data-n=\"\"][data-l=\"B\"]"));
+    assert!(text.contains("data-n=\"{{key_num}}\" data-l=\"{{key_letter}}\""));
 }
 
 #[test]

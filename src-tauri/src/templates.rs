@@ -42,9 +42,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bundled_templates_include_the_four_shipped_ones() {
+    fn bundled_templates_include_the_shipped_ones() {
         let names: Vec<&str> = bundled().iter().map(|(name, _)| *name).collect();
-        for expected in ["default", "emo-dark", "emo-light", "rekordbox"] {
+        for expected in [
+            "cassette",
+            "default",
+            "emo-dark",
+            "emo-light",
+            "flyer",
+            "harmonic",
+            "liner",
+            "playlist",
+            "receipt",
+            "rekordbox",
+        ] {
             assert!(names.contains(&expected), "{expected} がない");
         }
         let mut sorted = names.clone();

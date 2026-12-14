@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre label comment">
+<title>{{title}}</title>
+<style>
+/* クラブイベントのフライヤーに載るタイムテーブルに寄せる。黒い地、縦に詰めた太い書体、黄 1 色。
+   黄は開始時刻と「TIME TABLE」の札だけに使う（docs/DESIGN.md） */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #0c0c0c; }
+body { width: 1080px; margin: 0; padding: 26px 32px 22px; background: #0c0c0c; color: #f4f1e8;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.3; }
+/* 縦に詰めた太い書体（Bahnschrift の幅 75%）。日本語は代わりの書体になる */
+.cap, h1, .meta, th, td.num, td[data-col="start"], td[data-col="offset"], td[data-col="index"] {
+  font-family: "Bahnschrift", "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-stretch: 75%; }
+.cap { display: inline-block; padding: 3px 8px 1px; background: #ffe500; color: #0c0c0c; font-size: 14px; font-weight: 700; line-height: 1.2; letter-spacing: .14em; }
+h1 { margin: 8px 0 0; font-size: 56px; font-weight: 700; line-height: 1.02; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 8px 0 14px; padding-top: 8px; border-top: 4px solid #f4f1e8; font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: .04em; }
+/* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  /  "; white-space: pre; color: #9a968a; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th { height: 22px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .12em; color: #9a968a; text-align: left; white-space: nowrap; overflow: hidden; border-bottom: 2px solid #f4f1e8; }
+/* 1 曲の高さは 30px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+td { height: 30px; padding: 0 8px; border-bottom: 1px solid #33322e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+th[data-col="start"] { width: 84px; }
+th[data-col="offset"] { width: 84px; }
+th[data-col="index"] { width: 40px; text-align: right; }
+/* 曲名の幅は、最初から出す列の合計が本文の幅になるように決める。列を足すと表がはみ出し、プレビューがその分だけ画像を広げる */
+th[data-col="title"] { width: 688px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 130px; }
+th[data-col="bpm"] { width: 58px; text-align: right; }
+th[data-col="key"] { width: 62px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="comment"] { width: 200px; }
+td[data-col="start"] { font-size: 24px; font-weight: 700; line-height: 1; color: #ffe500; }
+td[data-col="offset"] { font-size: 18px; font-weight: 600; color: #9a968a; }
+td[data-col="index"] { text-align: right; font-size: 16px; font-weight: 600; color: #9a968a; }
+td.num { font-size: 18px; font-weight: 600; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #c9c5b9; }
+/* 曲名とアーティストを 1 行に並べ、はみ出したら末尾を省く */
+.name { display: inline; font-size: 16px; font-weight: 700; }
+.artist { display: inline; margin-left: 12px; font-size: 13px; color: #c9c5b9; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<div class="cap">TIME TABLE</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{date}}</span><span>{{dj}}</span><span>{{track_count}} TRACKS</span></p>
+</header>
+<table>
+<thead>
+<tr><th data-col="start">TIME</th><th data-col="offset">ELAPSED</th><th data-col="index">#</th><th data-col="title">TRACK</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="start">{{start}}</td><td data-col="offset">{{offset}}</td><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</body>
+</html>

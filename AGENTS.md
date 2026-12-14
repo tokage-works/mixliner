@@ -60,7 +60,9 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
   - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
   - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、送り終えてから画像を作り直す。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
-  - テンプレートは `default`、`rekordbox`、`emo-dark`、`emo-light`。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
+  - テンプレートは 10 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
+    - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。足した 6 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
+    - テンプレートは外部の資源を読めないので、書体は Windows に入っているものだけを使う。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
   - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
   - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。

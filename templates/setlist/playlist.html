@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="720">
+<meta name="rsr:columns" content="artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;length=時間;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key length label comment">
+<title>{{title}}</title>
+<style>
+/* 配信アプリの再生リストの画面に寄せる。色はジャケットに任せ、地と文字は無彩色だけにする（docs/DESIGN.md） */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #111214; }
+body { width: 720px; margin: 0; padding: 24px 20px 18px; background: #111214; color: #f2f2f3;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; line-height: 1.2; }
+h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0 0 14px; padding-bottom: 12px; font-size: 13px; color: #a3a6ad; border-bottom: 1px solid #2a2c31; }
+/* DJ 名が空のときに区切りが続かないよう、空でない項目の間にだけ区切りを入れる */
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: " ・ "; }
+/* 1 曲は 32px の行と 4px の間隔（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+.list { display: flex; flex-direction: column; gap: 4px; }
+.row { display: flex; align-items: center; gap: 12px; height: 32px; }
+.no { flex: none; width: 22px; text-align: right; font-size: 13px; color: #a3a6ad; font-variant-numeric: tabular-nums; }
+/* ジャケットの無い曲は、同じ大きさの地だけを残して列をそろえる */
+.art { flex: none; width: 32px; height: 32px; border-radius: 4px; overflow: hidden; background: #26282d; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+img[src=""] { display: none; }
+/* 曲名の下にアーティストなどを小さく並べる。下の段に出すものが無い曲は、曲名が行の中央に来る */
+.main { flex: 1; min-width: 0; }
+.title { font-size: 14px; font-weight: 600; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { display: flex; gap: 10px; font-size: 12px; line-height: 15px; color: #a3a6ad; white-space: nowrap; overflow: hidden; }
+.sub span { flex: 0 4 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sub .artist { flex-shrink: 1; }
+.sub span:empty { display: none; }
+/* 右側は幅を決めて右にそろえる（空の値でも場所を残し、時刻の位置を行ごとに変えない） */
+.side { flex: none; display: flex; align-items: baseline; gap: 12px; font-size: 13px; color: #a3a6ad; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bpm { min-width: 3ch; text-align: right; }
+.key { min-width: 4ch; }
+.len { min-width: 4ch; text-align: right; }
+.off { text-align: right; }
+.start { color: #f2f2f3; font-weight: 600; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}</span><span>{{track_count}} 曲</span></p>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="art" data-col="artwork"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="sub"><span class="artist" data-col="artist">{{artist}}</span><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></div></div><div class="side"><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span class="len" data-col="length">{{length}}</span><span class="off" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

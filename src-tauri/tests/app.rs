@@ -1647,6 +1647,27 @@ fn emo_templates_are_not_resizable() {
 }
 
 #[test]
+fn added_templates_open_and_only_tables_are_resizable() {
+    let p = PreviewEnv::new();
+    p.open();
+    for (name, resizable, width) in [
+        ("playlist", false, 720),
+        ("flyer", true, 1080),
+        ("harmonic", true, 1080),
+        ("receipt", false, 480),
+        ("liner", true, 1080),
+        ("cassette", false, 760),
+    ] {
+        let data = p.app().get_preview(&json!({"template": name}));
+        assert_eq!(data["ok"], true, "{data}");
+        assert_eq!(data["template"], name);
+        assert_eq!(data["resizable"], resizable, "{name}");
+        assert_eq!(data["width"], width, "{name}");
+        assert!(!data["columns"].as_array().unwrap().is_empty(), "{name}");
+    }
+}
+
+#[test]
 fn unknown_preview_template_falls_back_to_default() {
     let p = PreviewEnv::new();
     p.open();

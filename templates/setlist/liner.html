@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key label comment">
+<title>{{title}}</title>
+<style>
+/* レコードの裏ジャケットとライナーノーツの曲目表に寄せる。生成りの紙、明朝、細い罫。
+   色は曲の番号の朱 1 色（レコードの帯の色）だけ（docs/DESIGN.md） */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f3efe4; }
+body { width: 1080px; margin: 0; padding: 30px 40px 26px; background: #f3efe4; color: #22201c;
+  font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", Georgia, serif; font-size: 15px; line-height: 1.4; }
+h1 { margin: 0 0 6px; font-size: 32px; font-weight: 600; line-height: 1.2; letter-spacing: .02em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0 0 16px; padding-bottom: 12px; font-size: 14px; color: #6a655b; border-bottom: 3px double #22201c; }
+.meta span:empty { display: none; }
+.meta span + span { margin-left: 1.4em; }
+/* DJ 名があるときだけ「Mixed by」を付ける */
+.meta .dj:not(:empty)::before { content: "Mixed by "; font-family: Georgia, serif; font-style: italic; }
+.meta .count::after { content: " tracks"; font-family: Georgia, serif; font-style: italic; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th { padding: 2px 8px 4px; font-size: 12px; font-weight: 400; letter-spacing: .04em; color: #6a655b; text-align: left; white-space: nowrap; overflow: hidden; border-bottom: 1px solid #22201c; }
+/* 1 曲の高さは 32px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+td { height: 32px; padding: 0 8px; border-bottom: 1px solid #cfc8b6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+tbody tr:last-child td { border-bottom-color: #22201c; }
+th[data-col="index"] { width: 48px; text-align: right; }
+/* 曲名の幅は、最初から出す列の合計が本文の幅になるように決める。列を足すと表がはみ出し、プレビューがその分だけ画像を広げる */
+th[data-col="title"] { width: 800px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 120px; }
+th[data-col="bpm"] { width: 56px; text-align: right; }
+th[data-col="key"] { width: 56px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="comment"] { width: 200px; }
+th[data-col="start"] { width: 68px; text-align: right; }
+th[data-col="offset"] { width: 84px; text-align: right; }
+/* 桁をそろえる数字は Cambria（Georgia の数字は高さがそろわない） */
+td[data-col="index"], td[data-col="start"], td[data-col="offset"], td[data-col="bpm"], td[data-col="key"] {
+  font-family: Cambria, Georgia, "Yu Mincho", serif; font-variant-numeric: lining-nums tabular-nums; }
+td[data-col="index"] { text-align: right; font-size: 17px; color: #a5321f; }
+td[data-col="index"]::after { content: "."; }
+td[data-col="start"] { text-align: right; font-size: 16px; }
+td[data-col="offset"] { text-align: right; color: #6a655b; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #4d483f; }
+/* 曲名とアーティストを 1 行に並べ、はみ出したら末尾を省く */
+.name { display: inline; font-size: 16px; font-weight: 600; }
+.artist { display: inline; margin-left: 14px; font-size: 13px; color: #4d483f; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{date}}</span><span class="dj">{{dj}}</span><span class="count">{{track_count}}</span></p>
+</header>
+<table>
+<thead>
+<tr><th data-col="index">No.</th><th data-col="title">トラックタイトル</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="offset">経過</th><th data-col="start">時刻</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</body>
+</html>

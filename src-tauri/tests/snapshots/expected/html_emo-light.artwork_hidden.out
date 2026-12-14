@@ -27,7 +27,7 @@ h1 { margin: 0 0 4px; font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho Pro
 .list { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .card { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 3px 14px 3px 6px; border-radius: 10px;
   background: rgba(255,255,255,.72); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 4px 12px rgba(160,110,190,.18), 0 1px 3px rgba(160,110,190,.10); }
-.no { flex: none; width: 32px; text-align: center; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 20px; line-height: 1;
+.no { flex: none; width: 32px; text-align: center; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-weight: 600; font-size: 20px; line-height: 1;
   background: linear-gradient(135deg, #f0709f, #8f6be0); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
 /* アートワークはカードの背景に敷く。文字が読めるよう、薄くぼかして白い膜を重ねる（膜は文字の多い左右を濃くする） */
 .art { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
