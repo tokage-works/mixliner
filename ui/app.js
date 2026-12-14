@@ -483,6 +483,8 @@ function sessionButton(key, dateText, countText, metaText) {
 
 function renderSessions() {
   const list = $("session-list");
+  // 作り直すとフォーカスが外れるので、一覧の中にあったなら、開いている項目へ戻す（上下キーで続けて動かすため）
+  const hadFocus = list.contains(document.activeElement);
   list.textContent = "";
   const empty = (text) => {
     const item = document.createElement("li");
@@ -524,6 +526,19 @@ function renderSessions() {
     item.append(button);
     list.append(item);
   }
+  if (hadFocus) list.querySelector('button[aria-current="true"]')?.focus();
+}
+
+// 左の一覧の項目にフォーカスがあるとき、上下キーで前後の項目を開く（月の中だけ。端では何もしない）
+function sessionListKey(event) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const current = event.target.closest("button[data-key]");
+  if (!current) return;
+  event.preventDefault();
+  const buttons = [...$("session-list").querySelectorAll("button[data-key]")];
+  const next = buttons[buttons.indexOf(current) + (event.key === "ArrowDown" ? 1 : -1)];
+  next?.click();
 }
 
 function sessionTitle(key) {
@@ -1207,6 +1222,7 @@ function bindEvents() {
       event.preventDefault();
     }
   });
+  $("session-list").addEventListener("keydown", sessionListKey);
   // 左の一覧の右クリック（キーボードのメニューキーでも同じイベントが来る）
   $("session-list").addEventListener("contextmenu", (event) => {
     event.preventDefault();
