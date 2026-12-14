@@ -208,7 +208,6 @@ function renderStatus() {
   }
   $("status").innerHTML = parts.join(" ・ ");
   renderBundleBar(bundle, status.timeZone);
-  renderBuild(status.version, status.build, status.timeZone);
   renderUpdate(status.update);
 }
 
@@ -234,22 +233,35 @@ function formatBuildTime(ms, zone, withSeconds) {
   return `${get("year")}-${get("month")}-${get("day")} ${time}`;
 }
 
-// どのビルドが動いているかを、ステータスバーの右に出す（版、ビルド日時、コミット）。
+// どのビルドが動いているかを、ヘルプの「バージョン情報」に出す（版、ビルド日時、コミット）。
 // 配布用のビルド（npm run build、dist:dev、CI）でないときは build が null で「開発中」と出す
-function renderBuild(version, build, zone) {
-  const element = $("build-info");
+function renderAbout(version, build, zone) {
+  const rows = [["版", version]];
   if (!build) {
-    element.textContent = `v${version} ・ 開発中`;
-    element.title = "npm run build を通していないビルドです";
-    return;
+    rows.push(["ビルド", "開発中（npm run build を通していないビルド）"]);
+  } else {
+    rows.push(["ビルド", formatBuildTime(build.builtAt, zone, true)]);
+    const commitAt = build.commitAt ? `（${formatBuildTime(build.commitAt, zone, false)}）` : "";
+    rows.push(["コミット", `${build.commit}${commitAt}`]);
+    if (build.dirty) rows.push(["", "未コミットの変更を含みます"]);
   }
-  const dirty = build.dirty ? "（未コミットの変更あり）" : "";
-  element.textContent = `v${version} ・ ${formatBuildTime(build.builtAt, zone, false)} ・ ${build.commit}${dirty}`;
-  const lines = [`版 ${version}`, `ビルド ${formatBuildTime(build.builtAt, zone, true)}`];
-  const commitAt = build.commitAt ? `（${formatBuildTime(build.commitAt, zone, false)}）` : "";
-  lines.push(`コミット ${build.commit}${commitAt}`);
-  if (build.dirty) lines.push("未コミットの変更を含みます");
-  element.title = lines.join("\n");
+  const list = $("about-list");
+  list.textContent = "";
+  for (const [term, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = term;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    list.append(dt, dd);
+  }
+}
+
+async function openAbout() {
+  await refreshStatus();
+  if (!lastStatus) return;
+  renderAbout(lastStatus.version, lastStatus.build, lastStatus.timeZone);
+  $("about-dialog").showModal();
+  $("about-close").focus();
 }
 
 // 取り込んだデータを出している間だけ、上に帯を出す
@@ -714,6 +726,17 @@ function selectAll() {
   updateRowStates();
 }
 
+function clearSelection() {
+  state.selected.clear();
+  updateRowStates();
+}
+
+// index の曲を 0:00 にする。-1 なら指定を解除する（選んだ範囲の最初の曲が 0:00）
+function setBase(index) {
+  state.baseId = index >= 0 ? state.tracks[index].id : null;
+  renderTracks();
+}
+
 function moveCursor(delta, extend) {
   if (!state.tracks.length) return;
   const next = Math.max(0, Math.min(state.tracks.length - 1, (state.cursor < 0 ? -1 : state.cursor) + delta));
@@ -755,26 +778,10 @@ function openMenu(x, y, rowIndex) {
   sep.className = "menu-sep";
   menu.append(sep);
   menu.append(
-    menuButton(
-      "この曲を 0:00 にする",
-      rowIndex < 0,
-      () => {
-        state.baseId = state.tracks[rowIndex].id;
-        renderTracks();
-      },
-      closeMenu,
-    ),
+    menuButton("この曲を 0:00 にする", rowIndex < 0, () => setBase(rowIndex), closeMenu),
   );
   menu.append(
-    menuButton(
-      "0:00 の指定を解除",
-      state.baseId === null,
-      () => {
-        state.baseId = null;
-        renderTracks();
-      },
-      closeMenu,
-    ),
+    menuButton("0:00 の指定を解除", state.baseId === null, () => setBase(-1), closeMenu),
   );
   placeMenu(menu, x, y);
 }
@@ -802,9 +809,8 @@ function openSessionMenu(x, y, query, title) {
   placeMenu(menu, x, y);
 }
 
-// 左の一覧のボタンから、list_tracks の query と見出しを作る
-function sessionQuery(button) {
-  const key = button.dataset.key;
+// 左の一覧の項目の key から、list_tracks の query と見出しを作る
+function sessionQuery(key) {
   if (key.startsWith(MONTH_KEY_PREFIX)) {
     const month = key.slice(MONTH_KEY_PREFIX.length);
     return { query: { kind: "month", month }, title: `${monthText(month)}のすべて` };
@@ -1092,9 +1098,13 @@ async function importBundle() {
   }
 }
 
-// 左の上の欄で選んだデータを出す（"" は rekordbox の履歴）
-async function changeSource() {
-  const id = $("source-select").value;
+// 左の上の欄で選んだデータを出す
+function changeSource() {
+  return selectSource($("source-select").value);
+}
+
+// 一覧に出すデータを切り替える（"" は rekordbox の履歴）
+async function selectSource(id) {
   if (state.busy) {
     renderSourceSelect();
     return;
@@ -1148,6 +1158,249 @@ async function closeBundle() {
     await showNewSource(null);
   } finally {
     state.busy = false;
+  }
+}
+
+// ---- メインメニュー ----
+
+// メニューのバーの状態。変えるのはこの節の関数だけ（menubar.js は描いて、クリックを渡すだけ）
+const menubar = {
+  // 開いているメニューの番号。閉じていれば -1
+  open: -1,
+  // キーでバーに移ったときに選んでいるメニューの番号（開いていなくても）。使っていなければ -1
+  active: -1,
+  // 開いたメニューで光らせている項目の番号
+  item: -1,
+  // Alt だけを押している間 true（離したときにバーへ移る）
+  altDown: false,
+  model: [],
+};
+
+// メニューの中身。押せるか、どれを選んでいるかは、開くたびに今の状態から決める
+function menuModel() {
+  const count = state.selected.size;
+  const bundleId = lastStatus?.bundle?.id ?? "";
+  const months = historyMonths();
+  const exportItems = [{ heading: true, label: count ? `${count} 曲を書き出す` : "曲を選んでください" }];
+  for (const group of MENU) {
+    exportItems.push({ separator: true }, { heading: true, label: group.label });
+    for (const item of group.items) {
+      exportItems.push({ label: item.label, disabled: count === 0, run: () => runExport(item.action, item.format) });
+    }
+  }
+  const sources = [
+    { label: "rekordbox の履歴", checked: bundleId === "", run: () => selectSource("") },
+    ...state.library.map((entry) => ({
+      label: entry.id,
+      checked: entry.id === bundleId,
+      run: () => selectSource(entry.id),
+    })),
+  ];
+  const update = lastStatus?.update;
+  return [
+    {
+      label: "ファイル",
+      key: "F",
+      items: [
+        { label: "データを取り込む…", run: importBundle },
+        {
+          label: "表示中の一覧のデータ一式を書き出す…",
+          disabled: !state.sessionKey,
+          run: () => runBundleExport(sessionQuery(state.sessionKey).query),
+        },
+      ],
+    },
+    {
+      label: "編集",
+      key: "E",
+      items: [
+        { label: "すべて選択", shortcut: "Ctrl+A", disabled: !state.tracks.length, run: selectAll },
+        { label: "選択を解除", shortcut: "Esc", disabled: count === 0, run: clearSelection },
+        { separator: true },
+        { label: "カーソルの曲を 0:00 にする", disabled: state.cursor < 0, run: () => setBase(state.cursor) },
+        { label: "0:00 の指定を解除", disabled: state.baseId === null, run: () => setBase(-1) },
+        { separator: true },
+        { label: "設定…", run: openSettings },
+      ],
+    },
+    {
+      label: "表示",
+      key: "V",
+      items: [
+        { label: "再読み込み", shortcut: "F5", run: reload },
+        { separator: true },
+        {
+          label: "前の月",
+          disabled: !state.month || state.month <= months[months.length - 1],
+          run: () => stepMonth(-1),
+        },
+        { label: "次の月", disabled: !state.month || state.month >= months[0], run: () => stepMonth(1) },
+        { separator: true },
+        { heading: true, label: "一覧に出すデータ" },
+        ...sources,
+        { separator: true },
+        { label: "この取り込んだデータを削除…", disabled: !bundleId, run: deleteBundle },
+      ],
+    },
+    { label: "書き出し", key: "X", items: exportItems },
+    {
+      label: "ヘルプ",
+      key: "H",
+      items: [
+        {
+          label: update?.ready ? `v${update.version} に更新して再起動` : "新しい版はありません",
+          disabled: !update?.ready || applyingUpdate,
+          run: applyUpdate,
+        },
+        { separator: true },
+        { label: "バージョン情報…", run: openAbout },
+      ],
+    },
+  ];
+}
+
+const MENUBAR_HANDLERS = {
+  top: (index) => (menubar.open === index ? closeMenubar() : openMenubar(index, -1)),
+  hoverTop: (index) => {
+    if (menubar.open >= 0 && menubar.open !== index) openMenubar(index, -1);
+  },
+  item: (index) => activateMenuItem(index),
+  hoverItem: (index) => {
+    if (menubar.item === index) return;
+    menubar.item = index;
+    renderMenu();
+  },
+};
+
+function renderMenu() {
+  menubar.model = menuModel();
+  renderMenubar($("menubar"), $("menubar-panel"), menubar.model, menubar, MENUBAR_HANDLERS);
+}
+
+function menubarEngaged() {
+  return menubar.open >= 0 || menubar.active >= 0;
+}
+
+// 押せる項目の番号
+function enabledItems(index) {
+  const items = menubar.model[index]?.items ?? [];
+  return items.flatMap((item, i) => (item.run && !item.disabled ? [i] : []));
+}
+
+function openMenubar(index, item) {
+  closeMenu();
+  closeMonthPicker();
+  menubar.open = index;
+  menubar.active = index;
+  menubar.item = item;
+  renderMenu();
+}
+
+// キーで開くときは、最初（up なら最後）の押せる項目を光らせる
+function openMenubarByKey(index, last) {
+  menubar.model = menuModel();
+  const enabled = enabledItems(index);
+  openMenubar(index, (last ? enabled[enabled.length - 1] : enabled[0]) ?? -1);
+}
+
+function closeMenubar() {
+  if (!menubarEngaged()) return;
+  menubar.open = -1;
+  menubar.active = -1;
+  menubar.item = -1;
+  renderMenu();
+}
+
+function moveMenuItem(delta) {
+  const enabled = enabledItems(menubar.open);
+  if (!enabled.length) return;
+  const at = enabled.indexOf(menubar.item);
+  const next = at < 0 ? (delta > 0 ? 0 : enabled.length - 1) : (at + delta + enabled.length) % enabled.length;
+  menubar.item = enabled[next];
+  renderMenu();
+}
+
+// 項目を押した。メニューを閉じてから、その処理を始める（処理は state.busy で 1 つずつ）
+function activateMenuItem(index) {
+  const item = menubar.model[menubar.open]?.items[index];
+  if (!item || !item.run || item.disabled) return;
+  closeMenubar();
+  item.run();
+}
+
+function consumeKey(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+// メニューのキー操作。ウィンドウで先に受け、メニューを使っている間は一覧へ渡さない。
+// Alt か F10 でバーへ、Alt+文字でそのメニューへ。←→ でメニュー、↑↓ で項目、Enter で実行、Esc で閉じる
+function menubarKey(event) {
+  if (isImeKey(event) || document.querySelector("dialog[open]")) return;
+  const key = event.key;
+  // Alt の押下そのものは止めない（Alt+F4 などを OS へ通すため）
+  if (key === "Alt") {
+    if (!event.repeat) menubar.altDown = true;
+    return;
+  }
+  menubar.altDown = false;
+  const model = menubar.model;
+  const byLetter = (letter) => model.findIndex((menu) => menu.key.toLowerCase() === letter.toLowerCase());
+  if (event.altKey && !event.ctrlKey && key.length === 1) {
+    const index = byLetter(key);
+    if (index >= 0) {
+      consumeKey(event);
+      openMenubarByKey(index, false);
+    }
+    return;
+  }
+  if (key === "F10" && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+    consumeKey(event);
+    if (menubarEngaged()) {
+      closeMenubar();
+    } else {
+      closeMenu();
+      menubar.active = 0;
+      renderMenu();
+    }
+    return;
+  }
+  if (!menubarEngaged()) return;
+  consumeKey(event);
+  const current = menubar.open >= 0 ? menubar.open : menubar.active;
+  if (key === "Escape" || key === "Tab") {
+    closeMenubar();
+  } else if (key === "ArrowLeft" || key === "ArrowRight") {
+    const next = (current + (key === "ArrowRight" ? 1 : -1) + model.length) % model.length;
+    if (menubar.open >= 0) {
+      openMenubarByKey(next, false);
+    } else {
+      menubar.active = next;
+      renderMenu();
+    }
+  } else if (key === "ArrowDown" || key === "ArrowUp") {
+    if (menubar.open >= 0) moveMenuItem(key === "ArrowDown" ? 1 : -1);
+    else openMenubarByKey(current, key === "ArrowUp");
+  } else if (key === "Enter" || key === " ") {
+    if (menubar.open >= 0) activateMenuItem(menubar.item);
+    else openMenubarByKey(current, false);
+  } else if (key.length === 1 && menubar.open < 0 && byLetter(key) >= 0) {
+    openMenubarByKey(byLetter(key), false);
+  }
+}
+
+// Alt だけを押して離したら、バーへ移る（使っていたら閉じる）
+function menubarKeyUp(event) {
+  if (event.key !== "Alt" || !menubar.altDown) return;
+  menubar.altDown = false;
+  if (document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  if (menubarEngaged()) {
+    closeMenubar();
+  } else {
+    closeMenu();
+    menubar.active = 0;
+    renderMenu();
   }
 }
 
@@ -1228,7 +1481,7 @@ function bindEvents() {
     event.preventDefault();
     const button = event.target.closest("button[data-key]");
     if (!button) return;
-    const { query, title } = sessionQuery(button);
+    const { query, title } = sessionQuery(button.dataset.key);
     // キーボードから開いたときは座標が無いので、項目の下に出す
     const rect = button.getBoundingClientRect();
     const byKeyboard = event.clientX === 0 && event.clientY === 0;
@@ -1238,17 +1491,28 @@ function bindEvents() {
   document.addEventListener("contextmenu", (event) => {
     if (!isTyping(event.target)) event.preventDefault();
   });
+  window.addEventListener("keydown", menubarKey, true);
+  window.addEventListener("keyup", menubarKeyUp, true);
   document.addEventListener("mousedown", (event) => {
+    // メニューは押したときに描き直すので、押した時点の並び（composedPath）で中か外かを見る
+    const path = event.composedPath();
+    const inMenubar = path.includes($("menubar")) || path.includes($("menubar-panel"));
+    if (!inMenubar) closeMenubar();
     if (!$("menu").contains(event.target)) closeMenu();
     const insidePicker = $("month-picker").contains(event.target) || $("month-label").contains(event.target);
     if (!insidePicker) closeMonthPicker();
   });
   $("menu").addEventListener("keydown", menuKey);
   window.addEventListener("blur", () => {
+    menubar.altDown = false;
+    closeMenubar();
     closeMenu();
     closeMonthPicker();
   });
-  window.addEventListener("resize", closeMenu);
+  window.addEventListener("resize", () => {
+    closeMenubar();
+    closeMenu();
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "F5") {
       event.preventDefault();
@@ -1260,19 +1524,15 @@ function bindEvents() {
       closeMonthPicker();
       $("month-label").focus();
     } else if (event.key === "Escape" && $("menu").hidden && !isTyping(event.target)) {
-      state.selected.clear();
-      updateRowStates();
+      clearSelection();
     }
   });
   bindToast();
-  $("reload").addEventListener("click", reload);
-  $("import-bundle").addEventListener("click", importBundle);
   $("close-bundle").addEventListener("click", closeBundle);
   $("delete-bundle").addEventListener("click", deleteBundle);
   $("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
   $("source-select").addEventListener("change", changeSource);
   $("apply-update").addEventListener("click", applyUpdate);
-  $("open-settings").addEventListener("click", openSettings);
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());
   $("dj-cancel").addEventListener("click", () => $("dj-dialog").close());
@@ -1316,6 +1576,7 @@ function start() {
   guardBrowserBehavior();
   addSystemZone();
   bindEvents();
+  renderMenu();
   reload();
   watchUpdate();
 }

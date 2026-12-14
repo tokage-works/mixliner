@@ -172,6 +172,11 @@ fn app_js_parses() {
 }
 
 #[test]
+fn menubar_js_parses() {
+    node_check("menubar.js");
+}
+
+#[test]
 fn preview_js_parses() {
     node_check("preview.js");
 }

@@ -53,10 +53,11 @@ body {
   cursor: default;
 }
 
-/* 知らせ（エラーの文、保存先のパス）は写せるように選べるままにする */
+/* 知らせ（エラーの文、保存先のパス）と版の情報は写せるように選べるままにする */
 input,
 textarea,
-.toast {
+.toast,
+.about-list {
   user-select: text;
 }
 
@@ -100,6 +101,34 @@ select {
   outline-offset: 1px;
 }
 
+/* ---- メインメニュー ---- */
+/* Windows のメニューのバーと同じく、名前を並べるだけの 1 行。開いたメニューは右クリックのメニューと同じ見た目 */
+.menubar {
+  display: flex;
+  align-items: stretch;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.menubar-top {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+}
+
+.menubar-top:hover,
+.menubar-top.is-active {
+  border-color: transparent;
+  background: var(--select);
+}
+
+.menubar-key {
+  margin-left: 1px;
+}
+
 /* ---- 上のバー ---- */
 .bar {
   display: flex;
@@ -132,20 +161,6 @@ select {
 .bar-actions button {
   flex: none;
   white-space: nowrap;
-}
-
-/* 動いているビルド（版、ビルド日時、コミット）。補足なので muted の小さい文字。写せるように選べる。
-   入りきらなければ末尾を省く（全文は title） */
-.build-info {
-  min-width: 0;
-  margin-right: 4px;
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--font-num);
-  font-size: 13px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  user-select: text;
 }
 
 .notice {
@@ -518,7 +533,10 @@ td.dim {
 }
 
 .menu button {
-  display: block;
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
   width: 100%;
   padding: 4px 12px 4px 24px;
   border: 0;
@@ -528,7 +546,8 @@ td.dim {
 }
 
 .menu button:hover,
-.menu button:focus-visible {
+.menu button:focus-visible,
+.menu button.is-active {
   outline: none;
   background: var(--select);
 }
@@ -536,6 +555,41 @@ td.dim {
 .menu button:disabled {
   color: var(--muted);
   cursor: default;
+}
+
+/* 選んでいるもの（表示 › 一覧に出すデータ）に印を付ける */
+.menu button[aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  left: 8px;
+}
+
+.menu-shortcut {
+  color: var(--muted);
+  font-family: var(--font-num);
+  font-size: 13px;
+}
+
+/* ---- バージョン情報 ---- */
+.about-name {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.about-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0 0 16px;
+}
+
+.about-list dt {
+  color: var(--muted);
+}
+
+.about-list dd {
+  margin: 0;
+  font-family: var(--font-num);
 }
 
 /* ---- 結果の表示 ---- */

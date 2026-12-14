@@ -68,7 +68,7 @@ FILE "<タイトル>.wav" WAVE
 
 ## データ一式（フォルダ）
 
-左の一覧の右クリックで、1 か月分か 1 つの履歴の全曲を、1 つのフォルダに書き出す（`src-tauri/src/app/bundle.rs`）。別の PC で読み込んでセトリやセトリ画像を作り直すためのもの。取り込みは上のバーの「データを取り込む…」（`src-tauri/src/app/library.rs`。読むのは `src-tauri/src/app/imported.rs`）。
+左の一覧の右クリックで、1 か月分か 1 つの履歴の全曲を、1 つのフォルダに書き出す（`src-tauri/src/app/bundle.rs`）。別の PC で読み込んでセトリやセトリ画像を作り直すためのもの。取り込みはメニューの「ファイル」→「データを取り込む…」（`src-tauri/src/app/library.rs`。読むのは `src-tauri/src/app/imported.rs`）。
 
 ```
 rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最初の曲の開始 YYYY-MM-DD_HHMM>（表示の時刻帯）

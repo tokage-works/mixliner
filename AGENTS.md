@@ -28,7 +28,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
   - 開発用の更新元（dev-feed）：cargo の feature `dev-feed` を付けたビルドだけ、`FileSource` で `<Dropbox>\.rekordbox-setlist-recorder\releases` から更新を探す（起動の 20 秒後と 10 分ごと。チャネルは `dev`）。`npm run dist:dev` が作って置く。版は `<Cargo.toml の patch+1>-dev.<UTC 日時>` で、`APP_PACK_VERSION` で exe に入れる（`lib.rs` の `VERSION`。画面とログの版もこれ）。公開版（CI のリリース）には `dev-feed` を付けない。Dropbox のフォルダ名は `update.rs` の `DEV_FEED_DIR` と `scripts/dist-dev.mjs` の `FEED_DIR_NAME` でそろえる。
   - `npm run dist:dev` は、この PC のインストール版（パスが `%LOCALAPPDATA%\RekordboxSetlistRecorder\` の中のもの）だけを止めて入れ直し、動いていたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルドは止めない。
-  - 版とビルドの表記：メイン画面の上のバーの右に、版、ビルド日時、コミット 7 桁、未コミットの変更の有無を出す（`get_status` の `build`）。`build-release.mjs` が JSON を環境変数 `RSR_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中」と出す。パスは入れない。
+  - 版とビルドの表記：メインメニューの「ヘルプ」→「バージョン情報…」に、版、ビルド日時、コミット 7 桁、未コミットの変更の有無を出す（`get_status` の `build`）。`build-release.mjs` が JSON を環境変数 `RSR_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中」と出す。パスは入れない。
   - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
@@ -41,9 +41,13 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきでセトリ編集・画像化の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
   - テンプレートは読むときに改行を LF にそろえる（`templates::normalize_newlines`）。そろえないと、git の設定で CRLF になった環境で出力が変わる。
   - セトリ編集・画像化の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
+- メインメニュー（2026-12-14）：ウィンドウの一番上に、画面の部品（HTML）でメニューのバーを作る（ファイル、編集、表示、書き出し、ヘルプ）。Windows 標準のメニューにしないのは、ダークテーマで白いままになり、押したときの処理が Rust 側から始まるため。
+  - `ui/menubar.js` は描くだけ（中身と押せるかは `app.js` の `menuModel`、開閉は `menubar` の状態）。開閉とキーの判断は `app.js` の「メインメニュー」の節だけで行う。
+  - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
+  - 右クリックのメニュー（曲の書き出し、左の一覧のデータ一式）は残す。上のバーは状態の表示と「更新して再起動」のボタンだけ。
 - メイン画面の左上は年月のバー（◀ 年月 ▶、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
-- データ一式の取り込み：上のバーの「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
+- データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
   - 写す間は `library/.importing-<名前>/` に書き、`data.json` まで書けてから名前を変える（`.` で始まるので一覧に出ない）。途中で終了して残ったものは、次の取り込みの前に消す。アートワークは 16 本のスレッドで並べて読む（Dropbox のオンラインのみのファイルは 1 枚ごとにダウンロードを待ち、1 枚ずつでは 136 枚で 1 分を超えた）。進み具合は `get_status` の `importing`（`{done, total}`）で、画面は取り込みの間だけ 0.5 秒ごとに読んで上のバーに出す。
   - 左の上の選ぶ欄（`list_library`、`open_library`）で、rekordbox の履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`close_bundle` で DB に戻す。
   - 削除（`delete_library`）は確かめてから `userData/library/<id>` を消す。出していたら DB に戻す。ID は `library` の中の 1 階層のフォルダ名だけを受け、一覧にあるものだけを開く・消す。

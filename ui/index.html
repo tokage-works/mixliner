@@ -8,14 +8,13 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <nav id="menubar" class="menubar" aria-label="メインメニュー"></nav>
+    <div id="menubar-panel" class="menu" role="menu" hidden></div>
+
     <header class="bar">
       <p id="status" class="status">読み込み中…</p>
       <div class="bar-actions">
-        <span id="build-info" class="build-info"></span>
         <button type="button" id="apply-update" class="primary" hidden></button>
-        <button type="button" id="import-bundle" title="書き出したデータ一式のフォルダを選んで取り込みます（このアプリの中に写して残します）">データを取り込む…</button>
-        <button type="button" id="reload" title="F5">再読み込み</button>
-        <button type="button" id="open-settings">設定</button>
       </div>
     </header>
 
@@ -208,7 +207,19 @@
       </form>
     </dialog>
 
+    <dialog id="about-dialog" class="dialog">
+      <form method="dialog">
+        <h2>バージョン情報</h2>
+        <p class="about-name">rekordbox Setlist Recorder</p>
+        <dl id="about-list" class="about-list"></dl>
+        <div class="dialog-actions">
+          <button type="submit" id="about-close" class="primary">閉じる</button>
+        </div>
+      </form>
+    </dialog>
+
     <script src="common.js"></script>
+    <script src="menubar.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
