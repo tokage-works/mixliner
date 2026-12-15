@@ -90,7 +90,13 @@ body.capturing .pv-bar {
 }
 
 /* ---- 編集表 ---- */
+/* 編集のタブは、表だけをウィンドウの残りの高さの中でスクロールさせる（列の見出しと上のバーを見えたままにする）。
+   --bar-height は preview.js が上のバーの高さに合わせる */
 .pv-editor {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--bar-height, 0px));
+  min-height: 200px;
   padding: 8px 16px 16px;
 }
 
@@ -112,7 +118,10 @@ body.capturing .pv-bar {
 }
 
 .pv-editor-wrap {
-  overflow-x: auto;
+  min-height: 0;
+  overflow: auto;
+  /* 矢印キーや Tab で移った欄が、貼り付いた見出し（30px）の下に隠れないようにする */
+  scroll-padding-top: 30px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -126,6 +135,7 @@ body.capturing .pv-bar {
 .pv-edit-table th {
   position: sticky;
   top: 0;
+  z-index: 1;
   padding: 4px 6px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
@@ -248,7 +258,7 @@ body.capturing .pv-bar {
 
 /* 編集のタブの間も、枠は画面の外で描き続ける（大きさを測れるようにするため display:none にしない） */
 .pv-stage.is-offstage {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: -100000px;
   visibility: hidden;

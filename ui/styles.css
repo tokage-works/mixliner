@@ -73,11 +73,15 @@ button {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-  cursor: pointer;
 }
 
-button:hover {
+button:not(:disabled):hover {
   border-color: var(--muted);
+}
+
+/* 押せないことが見て分かるよう薄くする */
+button:disabled {
+  opacity: 0.5;
 }
 
 button.primary {
@@ -119,7 +123,7 @@ select {
   color: var(--fg);
 }
 
-.menubar-top:hover,
+.menubar:not(.is-engaged) .menubar-top:hover,
 .menubar-top.is-active {
   border-color: transparent;
   background: var(--select);
@@ -279,13 +283,6 @@ textarea {
   font-weight: 600;
 }
 
-/* 端の月と年では矢印を押せない。押せないことが見て分かるよう薄くする */
-.month-step:disabled {
-  color: var(--muted);
-  opacity: 0.4;
-  cursor: default;
-}
-
 .month-label[aria-expanded="true"] {
   border-color: var(--accent);
 }
@@ -329,7 +326,6 @@ textarea {
   border-color: transparent;
   background: transparent;
   color: var(--muted);
-  opacity: 0.5;
 }
 
 .month-grid button[aria-current="true"] {
@@ -355,6 +351,11 @@ textarea {
   border-radius: 0;
   background: transparent;
   text-align: left;
+}
+
+/* 枠は項目の内側に描く（外側だと一覧の端で切れる） */
+.session-list button:focus-visible {
+  outline-offset: -2px;
 }
 
 .session-list button[aria-current="true"] {
@@ -415,6 +416,8 @@ textarea {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* キーで動かした行が、貼り付いた見出し（30px）の下に隠れないようにする */
+  scroll-padding-top: 30px;
   border-top: 1px solid var(--line);
 }
 
@@ -545,16 +548,20 @@ td.dim {
   text-align: left;
 }
 
-.menu button:hover,
-.menu button:focus-visible,
-.menu button.is-active {
+/* 光らせるのは 1 つだけ。右クリックのメニューはフォーカスのある項目（マウスを動かすと移る）、バーのメニューは is-active */
+.menu:focus,
+.menu button:focus {
   outline: none;
+}
+
+.menu button:focus,
+.menu button.is-active {
   background: var(--select);
 }
 
 .menu button:disabled {
   color: var(--muted);
-  cursor: default;
+  opacity: 1;
 }
 
 /* 選んでいるもの（表示 › 一覧に出すデータ）に印を付ける */
@@ -590,6 +597,33 @@ td.dim {
 .about-list dd {
   margin: 0;
   font-family: var(--font-num);
+}
+
+.about-author {
+  margin: 0 0 4px;
+}
+
+.about-links {
+  margin: 0 0 16px;
+  padding: 0;
+  color: var(--muted);
+  list-style: none;
+}
+
+.about-links li {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+/* 既定のブラウザで開くもの。ページの移動ではないので a ではなく button にする */
+button.link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* ---- 結果の表示 ---- */

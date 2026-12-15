@@ -27,6 +27,8 @@ fn main() {
             "list_library",
             "open_library",
             "delete_library",
+            "open_link",
+            "quit",
             "get_preview",
             "update_preview_layout",
             "save_preview_image",
@@ -34,6 +36,7 @@ fn main() {
             "freeze_preview",
             "save_preview_html",
             "edit_preview",
+            "set_preview_typing",
             "copy_preview_export",
             "save_preview_export",
         ]));

@@ -889,6 +889,7 @@ const UNSAFE_FILES: &[&str] = &[
     "host.rs",
     "secure_store.rs",
     "shell.rs",
+    "window_state.rs",
 ];
 
 #[test]
@@ -941,6 +942,29 @@ fn files_are_written_only_by_expected_files() {
         expected,
         "ファイルに書くファイルが想定と違います（増えたら、rekordbox のフォルダに書かないことを確かめて WRITE_FILES に足す）"
     );
+}
+
+// ---------------------------------------------------------------- 14. 制作者のリンク
+
+#[test]
+fn author_links_are_fixed_and_match_readme_and_about() {
+    let readme = read_text(&root().join("README.md"));
+    let about = read_text(&root().join("ui").join("index.html"));
+    let mut kinds = BTreeSet::new();
+    for (kind, url) in rsr::app::LINKS {
+        assert!(url.starts_with("https://"), "{url} が https ではありません");
+        assert!(
+            readme.contains(&format!("({url})")),
+            "README の「作った人」に {url} がありません"
+        );
+        kinds.insert(kind.to_string());
+    }
+    let button = Regex::new(r#"data-link="([a-z]+)""#).unwrap();
+    let shown: BTreeSet<String> = button
+        .captures_iter(&about)
+        .map(|c| c[1].to_string())
+        .collect();
+    assert_eq!(shown, kinds, "バージョン情報のリンクの種類が違います");
 }
 
 // ---------------------------------------------------------------- 検査そのものの確認

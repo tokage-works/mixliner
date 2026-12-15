@@ -10,12 +10,13 @@ use sha2::{Digest, Sha256};
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, HANDLE,
+    HWND,
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow, MB_ICONERROR,
-    MB_SETFOREGROUND, SW_RESTORE,
+    FindWindowW, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow, IDOK,
+    MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND, SW_RESTORE,
 };
 
 use crate::runtime::{self, WINDOW_TITLE};
@@ -94,6 +95,21 @@ pub fn show_error(message: &str) {
             MB_ICONERROR | MB_SETFOREGROUND,
         );
     }
+}
+
+/// 取り消せない操作の前に、OK か キャンセルかを尋ねる。既定のボタンは「キャンセル」。答えるまで戻らない
+/// （UI スレッドから呼ばない）。owner は、その間操作できなくするウィンドウ。
+pub fn confirm(owner: Option<HWND>, title: &str, message: &str) -> bool {
+    // SAFETY: 文字列は呼び出しの間だけ生きる HSTRING。owner が無効なら失敗が返り、キャンセルとして扱う
+    let answer = unsafe {
+        MessageBoxW(
+            owner,
+            &HSTRING::from(message),
+            &HSTRING::from(title),
+            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+        )
+    };
+    answer == IDOK
 }
 
 /// プロセスが終わるまで持ち続ける mutex。閉じない。

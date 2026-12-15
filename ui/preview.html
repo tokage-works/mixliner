@@ -50,7 +50,7 @@
         <button type="button" id="save-html">HTML を保存…</button>
         <div class="pv-export">
           <button type="button" id="export-button" aria-haspopup="true" aria-expanded="false">書き出し ▾</button>
-          <div id="export-menu" class="menu pv-export-menu" role="menu" hidden></div>
+          <div id="export-menu" class="menu pv-export-menu" role="menu" tabindex="-1" hidden></div>
         </div>
         <p id="info" class="pv-info"></p>
       </div>
@@ -59,7 +59,7 @@
     <section id="editor" class="pv-editor" role="tabpanel" aria-labelledby="tab-edit" hidden>
       <div class="pv-editor-head">
         <p class="note">
-          文字と経過を直せます（Enter か、欄から離れたときに反映）。経過を変えると、後ろの曲もすべて同じだけずれます。
+          文字と経過を直せます（Enter か、欄から離れたときに反映。↑ ↓ で上下の行へ、Esc で入力を取り消し）。経過を変えると、後ろの曲もすべて同じだけずれます。
           編集は rekordbox には書き戻さず、このウィンドウを開き直すと消えます。
         </p>
         <button type="button" id="reset-edits" disabled>編集をすべて戻す</button>
@@ -94,6 +94,17 @@
         <div id="resize-layer" class="pv-resize-layer" aria-hidden="true"></div>
       </div>
     </main>
+
+    <dialog id="reset-dialog" class="dialog">
+      <form method="dialog">
+        <h2>編集をすべて戻す</h2>
+        <p>このウィンドウで直した文字と経過を、すべて元の値に戻します。この操作は取り消せません。</p>
+        <div class="dialog-actions">
+          <button type="button" id="reset-cancel">キャンセル</button>
+          <button type="submit" id="reset-confirm" class="primary" value="reset">すべて戻す</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="toast" class="toast" role="status" hidden></div>
     <script src="common.js"></script>

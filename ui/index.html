@@ -89,7 +89,7 @@
       </section>
     </main>
 
-    <div id="menu" class="menu" role="menu" hidden></div>
+    <div id="menu" class="menu" role="menu" tabindex="-1" hidden></div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <dialog id="settings-dialog" class="dialog">
@@ -212,6 +212,12 @@
         <h2>バージョン情報</h2>
         <p class="about-name">rekordbox Setlist Recorder</p>
         <dl id="about-list" class="about-list"></dl>
+        <p class="about-author">制作：<button type="button" class="link" data-link="site">tokage works</button></p>
+        <ul class="about-links">
+          <li><button type="button" class="link" data-link="github">このツールのページ（GitHub）</button>使い方、更新履歴、不具合の報告</li>
+          <li><button type="button" class="link" data-link="x">X（@vrctokage）</button></li>
+          <li><button type="button" class="link" data-link="booth">BOOTH</button></li>
+        </ul>
         <div class="dialog-actions">
           <button type="submit" id="about-close" class="primary">閉じる</button>
         </div>

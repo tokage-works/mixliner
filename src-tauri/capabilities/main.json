@@ -21,6 +21,8 @@
     "allow-close-bundle",
     "allow-list-library",
     "allow-open-library",
-    "allow-delete-library"
+    "allow-delete-library",
+    "allow-open-link",
+    "allow-quit"
   ]
 }

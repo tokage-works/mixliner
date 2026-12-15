@@ -34,7 +34,7 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
 - 記録の持ち方（2026-12-14 に改めた。`docs/requirements.md` の決定事項 3）：
   - rekordbox の履歴は毎回 `master.db` から読み、写しを持たない（正は DB）。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
-  - アプリが自分で作るデータは `userData` に持ってよい。今あるのは、取り込んだデータ一式（`userData/library/`）だけ。手での修正の保存は未実装。
+  - アプリが自分で作るデータは `userData` に持ってよい。今あるのは、取り込んだデータ一式（`userData/library/`）と、ウィンドウの位置（`userData/window.json`）。手での修正の保存は未実装。
   - 取り込んだデータ一式は、取り込んだときのまま変えない（`data.json` はバイト単位で同じ）。修正を持つときは別のファイルにする。
 - 出力形式：YouTube のタイムスタンプ、Mixcloud CUE、CSV、JSON、HTML セトリ（`templates/setlist/*.html`。`userData/templates/` に置いたもので足したり差し替えたりできる）。
   - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
@@ -43,8 +43,14 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - セトリ編集・画像化の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
 - メインメニュー（2026-12-14）：ウィンドウの一番上に、画面の部品（HTML）でメニューのバーを作る（ファイル、編集、表示、書き出し、ヘルプ）。Windows 標準のメニューにしないのは、ダークテーマで白いままになり、押したときの処理が Rust 側から始まるため。
   - `ui/menubar.js` は描くだけ（中身と押せるかは `app.js` の `menuModel`、開閉は `menubar` の状態）。開閉とキーの判断は `app.js` の「メインメニュー」の節だけで行う。
-  - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
+  - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ と Home、End で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
   - 右クリックのメニュー（曲の書き出し、左の一覧のデータ一式）は残す。上のバーは状態の表示と「更新して再起動」のボタンだけ。
+  - 「ファイル」→「終了」は `quit`。メインのウィンドウを `close()` し、閉じるボタンと同じ道を通す。
+- ウィンドウの位置と大きさ（2026-12-15。`window_state.rs`）：メインとセトリ編集・画像化のそれぞれを `userData/window.json` に物理ピクセルで持つ。隠したまま戻し、最大化は見せるときに行う。タイトルバーがどの作業領域にも見えない位置なら、いちばん重なる作業領域に収める（`fit`）。保存は、閉じるときと、ほかのウィンドウへ移ったとき。壊れたファイルは無かったことにする。
+- 直した内容を消す前の確認（2026-12-15）：`has_unsaved_edits`（セトリ編集・画像化が開いていて、編集か、まだ反映していない入力がある）のときだけ、`Host::confirm_discard` で尋ねる。対象は、両方のウィンドウの `CloseRequested`、`open_preview`、`apply_update`。文は `app/mod.rs` の `Discard`。やめたら `cancelled` を返し、画面は何も出さない。
+  - 反映していない入力は、画面が `set_preview_typing` で知らせる（`preview.js` の `syncTyping`）。
+  - ダイアログは `shell::confirm`（`MessageBoxW`。既定は「キャンセル」）。答えるまで戻らないので UI スレッドから呼ばない。尋ねている間に重ねて起きた操作は、やめたものとして扱う。
+- 制作者の表記（2026-12-15。tokage works の名義で公開する）：「バージョン情報」に「制作：tokage works」とリンクを出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
 - メイン画面の左上は年月のバー（◀ 年月 ▶、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
@@ -87,8 +93,9 @@ v0.3.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/app/` | 画面から呼ぶ処理（Tauri に依存しない。ウィンドウや OS の操作は `Host` トレイトで受ける） |
 | `src-tauri/src/main.rs` | Velopack の起動時の処理と `host::run` を呼ぶだけ |
 | `src-tauri/src/host.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、WebView の設定、`Host` の実装、画面からの呼び出しの受け口（`commands!`） |
+| `src-tauri/src/window_state.rs` | ウィンドウの位置と大きさを覚えて戻す |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 16 個、セトリ編集・画像化 10 個。両方で呼べるものは無い） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 18 個、セトリ編集・画像化 11 個。両方で呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
@@ -118,6 +125,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 拡大（Ctrl+ホイール、ピンチ）は止める（`zoom_hotkeys_enabled(false)`。セトリ画像の撮影の幅がずれないように）。`tests/guards.rs` が確かめる。
 - 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグを止める（`common.js` の `guardBrowserBehavior`。両方のウィンドウで呼ぶ）。文字は入力欄とトーストだけ選べる。
 - Enter や Esc を見るキーの処理は、IME の変換中（`isImeKey`）には何もしない。
+- 操作（キー、フォーカス、スクロール、Esc）の決まりは `docs/DESIGN.md` の「操作」。一覧や欄を作り直す処理を足すときは、フォーカスとスクロールの位置を残す。項目をマウスで光らせるときは `isRealMove` を見る（描き直すと、止まっているマウスにも動きのイベントが来る）。
 - ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#f4f5f6`、ダーク `#16171a`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
 - CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。
 - セトリの iframe は `sandbox="allow-same-origin"` で、テンプレートのスクリプトは動かない（コンソールに「Blocked script execution in 'about:srcdoc'」と出るのは、Tauri が差し込むスクリプトが止められているためで、正常）。

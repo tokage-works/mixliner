@@ -30,3 +30,4 @@ mod sync;
 pub mod templates;
 pub mod timing;
 pub mod update;
+pub mod window_state;

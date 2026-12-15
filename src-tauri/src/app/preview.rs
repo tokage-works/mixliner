@@ -12,7 +12,7 @@ use super::edits::{field_text, PreviewEdits, EDIT_FIELDS};
 use super::input::{int_or_none, number_of, parse_elapsed};
 use super::json::{json_strings, rejected_json, sanitize, widths_json};
 use super::templates::{sorted_names, template_fallback_warning};
-use super::{base_request, fail, Application, Origin, Settings, State, WindowKind};
+use super::{base_request, fail, Application, Discard, Origin, Settings, State, WindowKind};
 use crate::artwork::ArtworkLoader;
 use crate::capture::Clip;
 use crate::export::common::{make_file_name, ExportError, ExportRequest, ExportResult, Layout};
@@ -46,6 +46,8 @@ pub(super) struct PreviewState {
     /// None なら設定の DJ 名
     dj_name: Option<String>,
     edits: PreviewEdits,
+    /// 編集表に、まだ反映していない入力がある（画面が知らせる）
+    typing: bool,
     artwork: Arc<ArtworkLoader>,
     /// 読み込んだデータの曲なら、書き出したときの再生時間設定。None なら今の設定を使う
     played: Option<PlayedTime>,
@@ -235,6 +237,10 @@ impl Application {
             Ok(selected) => selected,
             Err(reason) => return fail(reason),
         };
+        // 開いているウィンドウは同じものを使い回すので、直した内容が残っていれば先に確かめる
+        if !self.may_discard(WindowKind::Main, Discard::ReopenPreview) {
+            return fail("cancelled");
+        }
         let count = selected.tracks.len();
         // アートワークの読み先と再生時間設定は、曲の出どころ（DB か読み込んだデータか）で決まる。
         // ロックの外で作る（DB の場所を読むため）
@@ -254,6 +260,7 @@ impl Application {
                 title: selected.title,
                 dj_name: selected.dj_name,
                 edits: PreviewEdits::default(),
+                typing: false,
                 artwork,
                 played,
             });
@@ -443,6 +450,34 @@ impl Application {
 
     /// 曲の文字か経過を編集する。`{index, field, value}`、`{index, offset}`、`{reset: true}`。
     /// 返り値は編集表の行（HTML は get_preview で作り直す）。
+    /// 編集表に、まだ反映していない入力があるかを覚える。
+    pub fn set_preview_typing(&self, typing: &Value) -> Value {
+        let Some(typing) = typing.as_bool() else {
+            return fail("bad_request");
+        };
+        match lock(&self.state).preview.as_mut() {
+            Some(preview) => preview.typing = typing,
+            None => return fail("no_preview"),
+        }
+        json!({"ok": true})
+    }
+
+    /// セトリ編集・画像化のウィンドウが開いていて、直した内容（入力中のものも）が残っているか。
+    pub fn has_unsaved_edits(&self) -> bool {
+        if !self.host.preview_is_open() {
+            return false;
+        }
+        lock(&self.state)
+            .preview
+            .as_ref()
+            .is_some_and(|preview| preview.typing || !preview.edits.is_empty())
+    }
+
+    /// 直した内容が消える操作をしてよいか。残っていなければ尋ねない。
+    pub(super) fn may_discard(&self, window: WindowKind, discard: Discard) -> bool {
+        !self.has_unsaved_edits() || self.host.confirm_discard(window, discard)
+    }
+
     pub fn edit_preview(&self, options: &Value) -> Value {
         sanitize(self.edit_preview_impl(options))
     }

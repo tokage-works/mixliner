@@ -12,6 +12,7 @@ mod imported;
 mod input;
 mod json;
 mod library;
+mod links;
 mod preview;
 mod templates;
 
@@ -58,6 +59,7 @@ pub use json::sanitize;
 use json::{json_strings, played_time_json, rejected_json, session_json, track_json};
 use library::LibraryCache;
 pub use library::LIBRARY_DIR;
+pub use links::LINKS;
 use preview::PreviewState;
 use templates::{sorted_names, template_fallback_warning, TemplateChecks};
 
@@ -114,6 +116,8 @@ pub const MAIN_COMMANDS: &[&str] = &[
     "list_library",
     "open_library",
     "delete_library",
+    "open_link",
+    "quit",
 ];
 
 /// セトリ編集・画像化の画面から呼べる関数
@@ -121,6 +125,7 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
     "get_preview",
     "update_preview_layout",
     "edit_preview",
+    "set_preview_typing",
     "copy_preview_export",
     "save_preview_export",
     "save_preview_image",
@@ -134,6 +139,38 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
 pub enum WindowKind {
     Main,
     Preview,
+}
+
+/// セトリ編集・画像化で直した内容が消える操作。消す前に確かめるときの文を決める。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discard {
+    /// セトリ編集・画像化のウィンドウを閉じる
+    ClosePreview,
+    /// 別の曲で開き直す
+    ReopenPreview,
+    /// アプリを終了する（メインのウィンドウを閉じる）
+    Quit,
+    /// 更新して再起動する
+    Update,
+}
+
+impl Discard {
+    pub fn message(self) -> &'static str {
+        match self {
+            Discard::ClosePreview => {
+                "直した内容が残っています。閉じると消えます。\n\n閉じますか？"
+            }
+            Discard::ReopenPreview => {
+                "セトリ編集・画像化に、直した内容が残っています。開き直すと消えます。\n\n開き直しますか？"
+            }
+            Discard::Quit => {
+                "セトリ編集・画像化に、直した内容が残っています。終了すると消えます。\n\n終了しますか？"
+            }
+            Discard::Update => {
+                "セトリ編集・画像化に、直した内容が残っています。再起動すると消えます。\n\n更新して再起動しますか？"
+            }
+        }
+    }
 }
 
 /// ウィンドウや OS に関わる操作。Tauri 側と、試験の偽物が実装する。
@@ -160,6 +197,12 @@ pub trait Host: Send + Sync {
     fn freeze_preview(&self, frozen: bool);
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()>;
     fn open_folder(&self, path: &str) -> std::io::Result<()>;
+    /// 既定のブラウザで開く。url は links.rs に固定したものだけ
+    fn open_url(&self, url: &'static str) -> std::io::Result<()>;
+    /// 直した内容を消してよいか尋ねる。消してよければ true。すでに尋ねている間は false
+    fn confirm_discard(&self, window: WindowKind, discard: Discard) -> bool;
+    /// メインのウィンドウを閉じる（閉じるボタンと同じ。直した内容が残っていれば尋ねる）
+    fn quit(&self);
     /// 新しい版を探す（通信する）。見つかったら版の文字列。
     /// 配布用のインストールでない、新しい版がない、失敗したときは None
     fn find_update(&self) -> Option<String>;
@@ -485,6 +528,8 @@ impl Application {
             "list_library" => self.list_library(),
             "open_library" => self.open_library(arg(0)),
             "delete_library" => self.delete_library(arg(0)),
+            "open_link" => self.open_link(arg(0)),
+            "quit" => self.quit(),
             "get_preview" => self.get_preview(arg(0)),
             "update_preview_layout" => self.update_preview_layout(arg(0)),
             "save_preview_image" => self.save_preview_image(arg(0)),
@@ -492,11 +537,18 @@ impl Application {
             "freeze_preview" => self.freeze_preview(arg(0)),
             "save_preview_html" => self.save_preview_html(arg(0)),
             "edit_preview" => self.edit_preview(arg(0)),
+            "set_preview_typing" => self.set_preview_typing(arg(0)),
             "copy_preview_export" => self.copy_preview_export(arg(0)),
             "save_preview_export" => self.save_preview_export(arg(0)),
             _ => return None,
         };
         Some(value)
+    }
+
+    /// アプリを終える。終わるのは、この応答を返した後のことがある。
+    pub fn quit(&self) -> Value {
+        self.host.quit();
+        json!({"ok": true})
     }
 
     // ---- 再生時間設定 ----
@@ -621,6 +673,9 @@ impl Application {
             .is_some_and(|update| update.ready);
         if !ready {
             return fail("update_not_ready");
+        }
+        if !self.may_discard(WindowKind::Main, Discard::Update) {
+            return fail("cancelled");
         }
         if !self.host.apply_update() {
             return fail("update_failed");

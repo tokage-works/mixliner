@@ -84,6 +84,8 @@ function guardBrowserBehavior() {
 // ---- トースト ----
 
 let toastTimer = 0;
+// 出しているトーストを消すまでの時間
+let toastMs = 0;
 
 // トーストに箇条書きで出す警告の数
 const TOAST_WARNING_LIMIT = 10;
@@ -111,13 +113,21 @@ function showToast(message, warnings, isError) {
     toast.append(list);
   }
   toast.hidden = false;
-  clearTimeout(toastTimer);
   // 警告があるときは読む時間を長くとる。クリックでも閉じる（bindToast）
-  toastTimer = setTimeout(() => (toast.hidden = true), warnings.length || isError ? 12000 : 4000);
+  toastMs = warnings.length || isError ? 12000 : 4000;
+  startToastTimer();
 }
 
-// トーストをクリックで閉じる。文字を選んだとき（写すため）は閉じない。起動時に 1 回呼ぶ
+function startToastTimer() {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), toastMs);
+}
+
+// トーストをクリックで閉じる。文字を選んだとき（写すため）は閉じない。
+// マウスを置いている間は消さない（読んだり写したりしている途中で消えないように）。起動時に 1 回呼ぶ
 function bindToast() {
+  $("toast").addEventListener("mouseenter", () => clearTimeout(toastTimer));
+  $("toast").addEventListener("mouseleave", startToastTimer);
   $("toast").addEventListener("click", () => {
     if (String(window.getSelection() ?? "") !== "") return;
     $("toast").hidden = true;
@@ -135,7 +145,13 @@ function report(result, message) {
 
 // ---- メニュー ----
 
-// メニューの項目。close はクリックで onClick の前に呼ぶ（メニューを閉じる関数）
+// マウスが本当に動いたか。項目を描き直したときなど、止まっているマウスにも動きのイベントが来るので、
+// それで光らせる項目を変えると、キーで動かした位置が引き戻される
+function isRealMove(event) {
+  return event.movementX !== 0 || event.movementY !== 0;
+}
+
+// メニューの項目。光らせるのはフォーカスのある 1 つだけで、マウスを動かすとそこへ移る。close はクリックで onClick の前に呼ぶ（メニューを閉じる関数）
 function menuButton(label, disabled, onClick, close) {
   const button = document.createElement("button");
   button.type = "button";
@@ -146,7 +162,52 @@ function menuButton(label, disabled, onClick, close) {
     close();
     onClick();
   });
+  button.addEventListener("mousemove", (event) => {
+    if (isRealMove(event)) button.focus({ preventScroll: true });
+  });
   return button;
+}
+
+// 開いたメニューにフォーカスを移す。キーで開いたときは最初の項目、マウスで開いたときは枠（どの項目も光らせない）
+function focusMenu(menu, byKeyboard) {
+  const first = byKeyboard ? menu.querySelector("button:not(:disabled)") : null;
+  (first ?? menu).focus({ preventScroll: true });
+}
+
+// メニューを使っている間のキー。↑ ↓、Home、End で移り、Esc と Tab で閉じる。Enter と Space は項目のボタンに任せる。
+// ほかのキーも後ろの一覧へは渡さない（Esc で選択まで外れる、などを防ぐ）
+function menuListKey(event, menu, close) {
+  if (event.altKey) return;
+  event.stopPropagation();
+  const buttons = [...menu.querySelectorAll("button:not(:disabled)")];
+  const index = buttons.indexOf(document.activeElement);
+  const last = buttons.length - 1;
+  const target = {
+    ArrowDown: index >= last ? 0 : index + 1,
+    ArrowUp: index <= 0 ? last : index - 1,
+    Home: 0,
+    End: last,
+  }[event.key];
+  if (target !== undefined) {
+    buttons[target]?.focus();
+  } else if (event.key === "Escape" || event.key === "Tab") {
+    close();
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
+
+// ---- ダイアログ ----
+
+// <dialog> を開き、閉じるまで待つ。押したボタンの value を返す（Esc とキャンセルは空）。first は最初にフォーカスを置く要素
+async function askDialog(dialog, first) {
+  dialog.returnValue = "";
+  const closed = new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
+  dialog.showModal();
+  first.focus();
+  await closed;
+  return dialog.returnValue;
 }
 
 // メニューの見出し

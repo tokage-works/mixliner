@@ -13,7 +13,7 @@ use common::{
 };
 use rsr::app::{
     parse_elapsed, parse_local_input, parse_month, parse_session_key, sanitize, session_key,
-    AppOptions, Application, Host, WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
+    AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
 };
 use rsr::capture::{CaptureError, Clip};
 use rsr::jscompat::now_ms;
@@ -57,6 +57,12 @@ struct HostState {
     copied_images: Vec<Vec<u8>>,
     opened_folders: Vec<String>,
     fail_open_folder: bool,
+    opened_urls: Vec<&'static str>,
+    fail_open_url: bool,
+    /// confirm_discard が返す答え（true = 消してよい）
+    discard_choice: bool,
+    discards: Vec<(WindowKind, Discard)>,
+    quits: usize,
     /// find_update が返す新しい版
     update_version: Option<String>,
     fail_download: bool,
@@ -183,6 +189,30 @@ impl Host for FakeHost {
             s.opened_folders.push(path.to_string());
             Ok(())
         })
+    }
+
+    fn open_url(&self, url: &'static str) -> std::io::Result<()> {
+        self.run_hook();
+        self.with(|s| {
+            if s.fail_open_url {
+                return Err(std::io::Error::other("no browser"));
+            }
+            s.opened_urls.push(url);
+            Ok(())
+        })
+    }
+
+    fn confirm_discard(&self, window: WindowKind, discard: Discard) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.discards.push((window, discard));
+            s.discard_choice
+        })
+    }
+
+    fn quit(&self) {
+        self.run_hook();
+        self.with(|s| s.quits += 1);
     }
 
     fn find_update(&self) -> Option<String> {
@@ -389,8 +419,8 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 #[test]
 fn dispatch_matches_command_lists() {
     let env = Env::new();
-    assert_eq!(MAIN_COMMANDS.len(), 16);
-    assert_eq!(PREVIEW_COMMANDS.len(), 10);
+    assert_eq!(MAIN_COMMANDS.len(), 18);
+    assert_eq!(PREVIEW_COMMANDS.len(), 11);
     for name in MAIN_COMMANDS {
         assert!(
             env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
@@ -2153,6 +2183,118 @@ fn failed_update_download_is_not_shown() {
         env.host.with(|s| s.update_calls.clone()),
         ["find", "download"]
     );
+}
+
+// ---- 直した内容を消す前の確認、終了、制作者のリンク ----
+
+#[test]
+fn unsaved_edits_are_confirmed_before_they_are_lost() {
+    let p = PreviewEnv::new();
+    p.open();
+    p.set_open(true);
+    let app = p.app();
+    let discards = || p.env.host.with(|s| std::mem::take(&mut s.discards));
+
+    // 直していなければ尋ねずに開き直す
+    assert!(!app.has_unsaved_edits());
+    assert_eq!(app.open_preview(&p.ids(), &json!({}))["ok"], true);
+    assert!(discards().is_empty());
+
+    // 直したら尋ね、やめたら内容を残す
+    let edit = json!({"index": 0, "field": "title", "value": "直した曲名"});
+    assert_eq!(app.edit_preview(&edit)["ok"], true);
+    assert!(app.has_unsaved_edits());
+    let serials = p.env.host.with(|s| s.preview_serials.len());
+    assert_eq!(
+        app.open_preview(&p.ids(), &json!({})),
+        json!({"ok": false, "reason": "cancelled"})
+    );
+    assert_eq!(discards(), [(WindowKind::Main, Discard::ReopenPreview)]);
+    assert_eq!(p.env.host.with(|s| s.preview_serials.len()), serials);
+    assert!(app.has_unsaved_edits());
+
+    // 更新して再起動するときも同じ
+    p.env
+        .host
+        .with(|s| s.update_version = Some("0.4.0".to_string()));
+    app.check_update();
+    assert_eq!(app.apply_update()["reason"], "cancelled");
+    assert_eq!(discards(), [(WindowKind::Main, Discard::Update)]);
+    assert!(!p.env.host.with(|s| s.update_calls.contains(&"apply")));
+
+    // ウィンドウを閉じた後は、残っていないのと同じ
+    p.set_open(false);
+    assert!(!app.has_unsaved_edits());
+    p.set_open(true);
+
+    // よければ開き直し、直した内容は消える
+    p.env.host.with(|s| s.discard_choice = true);
+    assert_eq!(app.open_preview(&p.ids(), &json!({}))["ok"], true);
+    assert_eq!(discards().len(), 1);
+    assert!(!app.has_unsaved_edits());
+}
+
+#[test]
+fn typing_in_the_edit_table_counts_as_unsaved() {
+    let p = PreviewEnv::new();
+    let typing = |value: Value| {
+        p.app()
+            .dispatch(WindowKind::Preview, "set_preview_typing", &[value])
+            .unwrap()
+    };
+    assert_eq!(typing(json!(true))["reason"], "no_preview");
+    p.open();
+    p.set_open(true);
+    assert_eq!(typing(json!("yes"))["reason"], "bad_request");
+    assert!(!p.app().has_unsaved_edits());
+    assert_eq!(typing(json!(true)), json!({"ok": true}));
+    assert!(p.app().has_unsaved_edits());
+    assert_eq!(typing(json!(false)), json!({"ok": true}));
+    assert!(!p.app().has_unsaved_edits());
+    // 編集をすべて戻したら、残っていない
+    p.app()
+        .edit_preview(&json!({"index": 0, "field": "title", "value": "直した曲名"}));
+    assert!(p.app().has_unsaved_edits());
+    p.app().edit_preview(&json!({"reset": true}));
+    assert!(!p.app().has_unsaved_edits());
+}
+
+#[test]
+fn quit_closes_the_main_window() {
+    let env = Env::new();
+    assert_eq!(
+        env.app.dispatch(WindowKind::Main, "quit", &[]),
+        Some(json!({"ok": true}))
+    );
+    assert_eq!(env.host.with(|s| s.quits), 1);
+    assert_eq!(env.app.dispatch(WindowKind::Preview, "quit", &[]), None);
+}
+
+#[test]
+fn open_link_takes_only_a_kind() {
+    let env = Env::new();
+    let open = |kind: Value| {
+        env.app
+            .dispatch(WindowKind::Main, "open_link", &[kind])
+            .unwrap()
+    };
+    for (kind, url) in rsr::app::LINKS {
+        assert_eq!(open(json!(kind)), json!({"ok": true}));
+        assert_eq!(env.host.with(|s| s.opened_urls.pop()), Some(*url));
+    }
+    // URL やパスをそのまま渡しても開かない
+    for bad in [
+        json!("https://tokage-lab.com/"),
+        json!("C:\\Windows"),
+        json!(""),
+        json!(0),
+        Value::Null,
+    ] {
+        assert_eq!(open(bad)["reason"], "bad_request");
+    }
+    assert!(env.host.with(|s| s.opened_urls.is_empty()));
+    env.host.with(|s| s.fail_open_url = true);
+    assert_eq!(open(json!("x"))["reason"], "link_failed");
 }
 
 // ---- ロック ----

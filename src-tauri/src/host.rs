@@ -20,10 +20,11 @@ use windows::core::{Interface, HSTRING, PCWSTR};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-use crate::app::{AppOptions, Application, Host, WindowKind};
+use crate::app::{AppOptions, Application, Discard, Host, WindowKind};
 use crate::capture::{self, CaptureError, Clip};
 use crate::runtime::{self, WINDOW_TITLE};
 use crate::update::{apply_pending_on_startup, Updater};
+use crate::window_state::{self, Rect, Screens, WindowStates, WINDOW_FILE};
 use crate::{clipboard, freeze, logs, shell};
 
 const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
@@ -45,16 +46,22 @@ struct TauriHost {
     main_loaded: AtomicBool,
     preview_loaded: AtomicBool,
     updater: Updater,
+    /// ウィンドウの位置と大きさ
+    windows: WindowStates,
+    /// 直した内容を消してよいか尋ねている間 true（重ねて尋ねない）
+    asking: AtomicBool,
 }
 
 impl TauriHost {
-    fn new(storage: PathBuf, updater: Updater) -> Self {
+    fn new(storage: PathBuf, updater: Updater, windows: WindowStates) -> Self {
         Self {
             handle: OnceLock::new(),
             storage,
             main_loaded: AtomicBool::new(false),
             preview_loaded: AtomicBool::new(false),
             updater,
+            windows,
+            asking: AtomicBool::new(false),
         }
     }
 
@@ -65,6 +72,116 @@ impl TauriHost {
         };
         self.handle.get()?.get_webview_window(label)
     }
+
+    fn loaded(&self, label: &str) -> &AtomicBool {
+        if label == MAIN_LABEL {
+            &self.main_loaded
+        } else {
+            &self.preview_loaded
+        }
+    }
+
+    /// 作ったばかりの（隠れている）ウィンドウを、前に閉じた位置と大きさにする。
+    /// 隠したまま最大化するとその場で見えてしまうので、最大化は見せるときに行う（base_builder の on_page_load）。
+    fn restore_window(&self, window: &WebviewWindow) {
+        if let (Some(placement), Ok(hwnd)) = (self.windows.get(window.label()), window.hwnd()) {
+            window_state::apply(hwnd, &placement, &screens(window));
+        }
+    }
+
+    /// 今の位置と大きさを覚える。変わっていれば true。まだ見せていないウィンドウは覚えない
+    fn record_window(&self, window: &WebviewWindow) -> bool {
+        if !self.loaded(window.label()).load(Ordering::SeqCst) {
+            return false;
+        }
+        let Ok(hwnd) = window.hwnd() else {
+            return false;
+        };
+        window_state::capture(hwnd, &screens(window))
+            .is_some_and(|placement| self.windows.set(window.label(), placement))
+    }
+
+    /// 開いているウィンドウの位置と大きさを保存する。閉じる前に呼ぶ。
+    /// 変わっていなくても書く（ほかのウィンドウへ移ったときの保存が、終了までに終わらないことがあるため）
+    fn remember_windows(&self) {
+        for kind in [WindowKind::Main, WindowKind::Preview] {
+            if let Some(window) = self.window(kind) {
+                self.record_window(&window);
+            }
+        }
+        self.windows.save();
+    }
+}
+
+/// モニターの作業領域。主モニターを先頭にする
+fn screens(window: &WebviewWindow) -> Screens {
+    let area = |monitor: &tauri::Monitor| {
+        let work = monitor.work_area();
+        Rect {
+            x: work.position.x,
+            y: work.position.y,
+            width: i32::try_from(work.size.width).unwrap_or(i32::MAX),
+            height: i32::try_from(work.size.height).unwrap_or(i32::MAX),
+        }
+    };
+    let mut screens = Screens::default();
+    if let Ok(Some(primary)) = window.primary_monitor() {
+        let work = area(&primary);
+        screens.work_offset = (work.x - primary.position().x, work.y - primary.position().y);
+        screens.work_areas.push(work);
+    }
+    for monitor in window.available_monitors().unwrap_or_default() {
+        let work = area(&monitor);
+        if !screens.work_areas.contains(&work) {
+            screens.work_areas.push(work);
+        }
+    }
+    screens
+}
+
+/// ファイルを関連付けで、フォルダをエクスプローラーで、URL を既定のブラウザで開く。
+fn shell_open(target: &str) -> std::io::Result<()> {
+    // SAFETY: 引数は呼び出しの間だけ生きる HSTRING と null で、親ウィンドウは持たない。戻り値は下で確かめる
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &HSTRING::from(target),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // 32 以下は失敗
+    if result.0 as usize <= 32 {
+        return Err(std::io::Error::other("shell_open"));
+    }
+    Ok(())
+}
+
+/// 閉じるボタンや Alt+F4 が押された。直した内容が残っていれば、閉じるのを止めて尋ね、よければ閉じる。
+fn close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    let host = Arc::clone(&window.state::<Arc<TauriHost>>());
+    if !window.state::<Arc<Application>>().has_unsaved_edits() {
+        host.remember_windows();
+        return;
+    }
+    api.prevent_close();
+    let window = window.clone();
+    // 答えを待つ間も UI スレッドを止めない
+    let _ = std::thread::Builder::new()
+        .name("confirm-close".to_string())
+        .spawn(move || {
+            let (kind, discard) = if window.label() == MAIN_LABEL {
+                (WindowKind::Main, Discard::Quit)
+            } else {
+                (WindowKind::Preview, Discard::ClosePreview)
+            };
+            if host.confirm_discard(kind, discard) {
+                host.remember_windows();
+                let _ = window.destroy();
+            }
+        });
 }
 
 impl Host for TauriHost {
@@ -145,6 +262,7 @@ impl Host for TauriHost {
         };
         match builder.build() {
             Ok(window) => {
+                self.restore_window(&window);
                 harden(&window);
                 true
             }
@@ -190,22 +308,31 @@ impl Host for TauriHost {
     }
 
     fn open_folder(&self, path: &str) -> std::io::Result<()> {
-        // SAFETY: 引数は呼び出しの間だけ生きる HSTRING と null で、親ウィンドウは持たない。戻り値は下で確かめる
-        let result = unsafe {
-            ShellExecuteW(
-                None,
-                &HSTRING::from("open"),
-                &HSTRING::from(path),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        // 32 以下は失敗
-        if result.0 as usize <= 32 {
-            return Err(std::io::Error::other("open_folder"));
+        shell_open(path)
+    }
+
+    fn open_url(&self, url: &'static str) -> std::io::Result<()> {
+        shell_open(url)
+    }
+
+    fn confirm_discard(&self, window: WindowKind, discard: Discard) -> bool {
+        if self.asking.swap(true, Ordering::SeqCst) {
+            return false;
         }
-        Ok(())
+        let owner = self.window(window).and_then(|w| w.hwnd().ok());
+        let title = match window {
+            WindowKind::Main => WINDOW_TITLE,
+            WindowKind::Preview => PREVIEW_TITLE,
+        };
+        let confirmed = shell::confirm(owner, title, discard.message());
+        self.asking.store(false, Ordering::SeqCst);
+        confirmed
+    }
+
+    fn quit(&self) {
+        if let Some(main) = self.window(WindowKind::Main) {
+            let _ = main.close();
+        }
     }
 
     fn find_update(&self) -> Option<String> {
@@ -223,6 +350,7 @@ impl Host for TauriHost {
         if !self.updater.apply_after_exit() {
             return false;
         }
+        self.remember_windows();
         // 通常の終了（RunEvent::Exit の後始末）を通す。Velopack はこのプロセスの終了を待って入れ替える
         handle.exit(0);
         true
@@ -268,15 +396,16 @@ fn base_builder<'a>(
                 return;
             }
             let host = window.state::<Arc<TauriHost>>();
-            let flag = if window.label() == MAIN_LABEL {
-                &host.main_loaded
-            } else {
+            if window.label() == PREVIEW_LABEL {
                 // 撮影の途中で読み直された（F5 など）ら、止めた見た目を戻す
                 let _ = window.run_on_main_thread(freeze::clear);
-                &host.preview_loaded
-            };
+            }
             // loaded は移動のたびに来る。見せるのは最初の 1 回だけ
-            if !flag.swap(true, Ordering::SeqCst) {
+            if !host.loaded(window.label()).swap(true, Ordering::SeqCst) {
+                let saved = host.windows.get(window.label());
+                if saved.is_some_and(|placement| placement.maximized) {
+                    let _ = window.maximize();
+                }
                 let _ = window.show();
                 let _ = window.set_focus();
             }
@@ -368,6 +497,8 @@ commands!(
     list_library,
     open_library,
     delete_library,
+    open_link,
+    quit,
     get_preview,
     update_preview_layout,
     save_preview_image,
@@ -375,6 +506,7 @@ commands!(
     freeze_preview,
     save_preview_html,
     edit_preview,
+    set_preview_typing,
     copy_preview_export,
     save_preview_export,
 );
@@ -408,7 +540,8 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
     // 前回の終了で消し残した一時データを消す
     shell::remove_storage(&storage, Duration::ZERO);
 
-    let host = Arc::new(TauriHost::new(storage.clone(), updater));
+    let windows = WindowStates::load(user_data.join(WINDOW_FILE));
+    let host = Arc::new(TauriHost::new(storage.clone(), updater, windows));
     let application = Arc::new(Application::new(AppOptions {
         user_data,
         dev_db_path: runtime::dev_db_path(),
@@ -440,14 +573,26 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
             .inner_size(1180.0, 700.0)
             .min_inner_size(820.0, 520.0)
             .build()?;
+            setup_host.restore_window(&window);
             harden(&window);
             Ok(())
         })
         .on_window_event(|window, event| {
-            if !matches!(event, WindowEvent::Destroyed) {
-                return;
-            }
             let host = window.state::<Arc<TauriHost>>();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => return close_requested(window, api),
+                // ほかのウィンドウへ移ったときにも保存する（開いたまま PC を終了しても覚えているように）
+                WindowEvent::Focused(false) => {
+                    let current = window.app_handle().get_webview_window(window.label());
+                    if current.is_some_and(|current| host.record_window(&current)) {
+                        let host = Arc::clone(&host);
+                        std::thread::spawn(move || host.windows.save());
+                    }
+                    return;
+                }
+                WindowEvent::Destroyed => {}
+                _ => return,
+            }
             if window.label() == PREVIEW_LABEL {
                 host.preview_loaded.store(false, Ordering::SeqCst);
                 // 重ねていた窓はウィンドウと一緒に消えている。覚えている分を手放す

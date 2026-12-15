@@ -32,10 +32,15 @@ const state = {
   editQueue: [],
   // 編集を送っている途中なら、その完了（送り終えたら null）
   editing: null,
+  // 反映していない入力があると、アプリに最後に知らせた値と、知らせている途中か
+  typingSent: false,
+  typingSending: false,
   // 最後に受け取った編集表の行
   rows: [],
   // テキストの形式（{id, label}）
   formats: [],
+  // 画像のタブを離れたときのスクロールの位置
+  imageScroll: 0,
 };
 
 // ---- 表示 ----
@@ -101,26 +106,33 @@ function renderRejected(rejected) {
   note.hidden = items.length === 0;
 }
 
-function renderControls(data) {
+// 選択肢が変わったときだけ作り直す（開いている欄を閉じないため）
+function renderTemplates(names, current) {
   const select = $("template");
-  select.textContent = "";
-  for (const name of data.templates) {
-    const option = document.createElement("option");
-    option.value = name;
-    option.textContent = name;
-    option.selected = name === data.template;
-    select.append(option);
+  const shown = [...select.options].map((option) => option.value);
+  if (JSON.stringify(shown) !== JSON.stringify(names)) {
+    select.textContent = "";
+    for (const name of names) {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      select.append(option);
+    }
   }
-  renderRejected(data.rejectedTemplates);
-  const title = $("title");
-  if (document.activeElement !== title) title.value = data.title;
-  title.placeholder = data.defaultTitle;
-  const djName = $("dj-name");
-  if (document.activeElement !== djName) djName.value = data.djName ?? "";
+  select.value = current;
+}
 
+// 列の並びが同じなら、チェックだけを書き換える（操作した欄のフォーカスを残すため）
+function renderColumns(columns) {
   const list = $("column-list");
+  const boxes = [...list.querySelectorAll("input[type=checkbox]")];
+  const same = boxes.length === columns.length && columns.every((column, i) => boxes[i].value === column.id);
+  if (same) {
+    columns.forEach((column, i) => (boxes[i].checked = !column.hidden));
+    return;
+  }
   list.textContent = "";
-  for (const column of data.columns) {
+  for (const column of columns) {
     const label = document.createElement("label");
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -130,6 +142,18 @@ function renderControls(data) {
     label.append(box, ` ${column.label}`);
     list.append(label);
   }
+}
+
+function renderControls(data) {
+  renderTemplates(data.templates, data.template);
+  renderRejected(data.rejectedTemplates);
+  const title = $("title");
+  if (document.activeElement !== title) title.value = data.title;
+  title.placeholder = data.defaultTitle;
+  const djName = $("dj-name");
+  if (document.activeElement !== djName) djName.value = data.djName ?? "";
+
+  renderColumns(data.columns);
   $("columns").hidden = data.columns.length === 0;
   $("reset-widths").hidden = !layout.resizable;
   $("reset-widths").disabled = Object.keys(layout.widths).length === 0;
@@ -254,9 +278,12 @@ function fitFrame() {
   // 枠の中にスクロールバーが出ると、画像に写り込み、下の行も隠れるため
   const width = Math.max(base, Math.ceil(doc.documentElement.scrollWidth));
   frame.style.width = `${width}px`;
-  // scrollHeight は枠の高さより小さくならないので、いったん縮めてから測る
+  // scrollHeight は枠の高さより小さくならないので、いったん縮めてから測る。
+  // 縮めるとページのスクロールが先頭へ戻るので、測った後に元の位置へ戻す
+  const { scrollX, scrollY } = window;
   frame.style.height = "0px";
   frame.style.height = `${Math.ceil(doc.documentElement.scrollHeight)}px`;
+  if (window.scrollX !== scrollX || window.scrollY !== scrollY) window.scrollTo(scrollX, scrollY);
   updateInfo();
 }
 
@@ -457,17 +484,26 @@ function onEditKey(event) {
   if (!(input instanceof HTMLInputElement) || input.dataset.field === undefined) return;
   // 変換中の Enter（確定）と Esc（変換の取り消し）では、欄を動かさない
   if (isImeKey(event)) return;
-  if (event.key === "Enter") {
-    // 下の行の同じ列へ移る（離れたときに change が起きて反映される）
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const up = event.key === "ArrowUp" || (event.key === "Enter" && event.shiftKey);
+  if (up || ((event.key === "ArrowDown" || event.key === "Enter") && !event.shiftKey)) {
+    // 上下の行の同じ列へ移る（離れたときに change が起きて反映される）。Tab と同じく、移った先は全部選ぶ
     event.preventDefault();
     const next = $("edit-body").querySelector(
-      `input[data-index="${Number(input.dataset.index) + 1}"][data-field="${input.dataset.field}"]`,
+      `input[data-index="${Number(input.dataset.index) + (up ? -1 : 1)}"][data-field="${input.dataset.field}"]`,
     );
-    if (next) next.focus();
-    else input.blur();
+    if (next) {
+      next.focus();
+      next.select();
+    } else if (event.key === "Enter") {
+      input.blur();
+    }
   } else if (event.key === "Escape") {
+    // 入力を取り消す。欄からは離れない
+    event.preventDefault();
     input.value = input.dataset.original;
-    input.blur();
+    input.select();
+    syncTyping();
   }
 }
 
@@ -495,6 +531,30 @@ async function sendEdits() {
     if (changed) await load({});
   } finally {
     state.editing = null;
+    syncTyping();
+  }
+}
+
+// 編集表に、まだ反映していない入力があるか
+function hasPendingInput() {
+  if (state.editing) return true;
+  return [...$("edit-body").querySelectorAll("input")].some((input) => input.value !== input.dataset.original);
+}
+
+// 反映していない入力があるかを知らせる（閉じる前に、アプリの側が確かめるため）。
+// 順番が入れ替わらないように 1 つずつ送り、送る間に変わっていたら送り直す
+async function syncTyping() {
+  if (state.typingSending) return;
+  state.typingSending = true;
+  try {
+    while (hasPendingInput() !== state.typingSent) {
+      const typing = !state.typingSent;
+      const result = await call("set_preview_typing", typing);
+      if (!result.ok) return;
+      state.typingSent = typing;
+    }
+  } finally {
+    state.typingSending = false;
   }
 }
 
@@ -503,7 +563,9 @@ async function flushEdits() {
   while (state.editing) await state.editing;
 }
 
-function resetEdits() {
+// 直した分をすべて捨てるので、確かめてから戻す
+async function resetEdits() {
+  if ((await askDialog($("reset-dialog"), $("reset-cancel"))) !== "reset") return;
   queueEdit({ reset: true });
 }
 
@@ -511,15 +573,31 @@ function resetEdits() {
 
 // 画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測れるように display:none にはしない）
 function setTab(tab) {
+  if (state.tab === "image" && tab !== "image") state.imageScroll = window.scrollY;
+  const back = tab === "image" && state.tab !== "image";
   state.tab = tab;
-  $("tab-edit").setAttribute("aria-selected", String(tab === "edit"));
-  $("tab-image").setAttribute("aria-selected", String(tab === "image"));
+  for (const id of ["edit", "image"]) {
+    $(`tab-${id}`).setAttribute("aria-selected", String(tab === id));
+    // Tab キーでは選んでいるタブだけに止まる。隣へは ← → で移る
+    $(`tab-${id}`).tabIndex = tab === id ? 0 : -1;
+  }
   $("editor").hidden = tab !== "edit";
   $("stage").classList.toggle("is-offstage", tab !== "image");
   if (tab === "image") {
     fitFrame();
     drawGrips();
+    if (back) window.scrollTo(window.scrollX, state.imageScroll);
   }
+}
+
+// タブの ← →
+function onTabKey(event) {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  const tab = event.key === "ArrowLeft" ? "edit" : "image";
+  if (state.tab !== tab) setTab(tab);
+  $(`tab-${tab}`).focus();
 }
 
 // ---- 書き出し ----
@@ -570,6 +648,8 @@ const EXPORT_BUTTONS = ["save-image", "copy-image", "save-html", "export-button"
 async function run(task) {
   if (state.busy) return;
   state.busy = true;
+  // ボタンを止めるとフォーカスが外れるので、終わったら押したボタンへ戻す
+  const focused = document.activeElement;
   for (const id of EXPORT_BUTTONS) $(id).disabled = true;
   try {
     // 入力中の欄があれば確定させ、送っている編集と、待っているタイトルと DJ 名を反映してから書き出す
@@ -580,6 +660,9 @@ async function run(task) {
   } finally {
     state.busy = false;
     for (const id of EXPORT_BUTTONS) $(id).disabled = false;
+    if (EXPORT_BUTTONS.includes(focused?.id) && document.activeElement === document.body) {
+      focused.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -625,7 +708,7 @@ function saveHtml() {
 
 // ---- テキストの形式の書き出し（編集を当てた曲） ----
 
-function openExportMenu() {
+function openExportMenu(event) {
   const menu = $("export-menu");
   if (!menu.hidden) {
     closeExportMenu();
@@ -642,15 +725,23 @@ function openExportMenu() {
       menu.append(menuButton(text, false, () => exportText(action, format), closeExportMenu));
     }
   }
+  menu.style.left = "";
   menu.hidden = false;
+  // ウィンドウの右からはみ出すなら、その分だけ左へ寄せる
+  const over = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 4);
+  if (over > 0) menu.style.left = `${-Math.ceil(over)}px`;
   $("export-button").setAttribute("aria-expanded", "true");
-  menu.querySelector("button")?.focus();
+  // キーで押したクリックは detail が 0
+  focusMenu(menu, event.detail === 0);
 }
 
 function closeExportMenu() {
-  if ($("export-menu").hidden) return;
-  $("export-menu").hidden = true;
+  const menu = $("export-menu");
+  if (menu.hidden) return;
+  const hadFocus = menu.contains(document.activeElement);
+  menu.hidden = true;
   $("export-button").setAttribute("aria-expanded", "false");
+  if (hadFocus) $("export-button").focus({ preventScroll: true });
 }
 
 function exportText(action, format) {
@@ -713,22 +804,36 @@ async function flushHeader() {
   await headerApplied;
 }
 
+// 上のバーの高さ（幅が狭いと折り返して変わる）を CSS に渡す。編集の表の高さと、隠れない位置までのスクロールに使う
+function watchBarHeight() {
+  const bar = document.querySelector(".pv-bar");
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--bar-height", `${bar.offsetHeight}px`);
+  }).observe(bar);
+}
+
 function start() {
   guardBrowserBehavior();
+  watchBarHeight();
+  setTab(state.tab);
   $("template").addEventListener("change", () => load({ template: $("template").value }));
   $("title").addEventListener("input", scheduleHeader);
   $("dj-name").addEventListener("input", scheduleHeader);
   $("tab-edit").addEventListener("click", () => setTab("edit"));
   $("tab-image").addEventListener("click", () => setTab("image"));
+  document.querySelector(".pv-tabs").addEventListener("keydown", onTabKey);
+  $("edit-body").addEventListener("input", syncTyping);
   $("edit-body").addEventListener("change", onEditChange);
   $("edit-body").addEventListener("keydown", onEditKey);
   $("reset-edits").addEventListener("click", resetEdits);
+  $("reset-cancel").addEventListener("click", () => $("reset-dialog").close());
   $("export-button").addEventListener("click", openExportMenu);
+  $("export-menu").addEventListener("keydown", (event) => menuListKey(event, $("export-menu"), closeExportMenu));
+  $("export-menu").addEventListener("mouseleave", () => {
+    if (!$("export-menu").hidden) focusMenu($("export-menu"), false);
+  });
   document.addEventListener("mousedown", (event) => {
     if (!event.target.closest(".pv-export")) closeExportMenu();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeExportMenu();
   });
   window.addEventListener("blur", closeExportMenu);
   window.addEventListener("resize", closeExportMenu);

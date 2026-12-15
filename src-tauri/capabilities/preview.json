@@ -13,6 +13,7 @@
     "allow-freeze-preview",
     "allow-save-preview-html",
     "allow-edit-preview",
+    "allow-set-preview-typing",
     "allow-copy-preview-export",
     "allow-save-preview-export",
     "allow-open-templates-folder"

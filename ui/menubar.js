@@ -7,6 +7,8 @@
 // view: { open: 開いているメニューの番号か -1, active: キーで選んでいるメニューの番号か -1, item: 光らせる項目の番号か -1 }
 // handlers: { top(index), hoverTop(index), item(index), hoverItem(index) }
 function renderMenubar(root, panel, model, view, handlers) {
+  // メニューを使っている間は、光らせるのを view の 1 つだけにする（マウスの下は光らせない）
+  root.classList.toggle("is-engaged", view.open >= 0 || view.active >= 0);
   root.textContent = "";
   model.forEach((menu, index) => {
     const button = document.createElement("button");
@@ -27,7 +29,9 @@ function renderMenubar(root, panel, model, view, handlers) {
       event.preventDefault();
       if (event.button === 0) handlers.top(index);
     });
-    button.addEventListener("mouseenter", () => handlers.hoverTop(index));
+    button.addEventListener("mousemove", (event) => {
+      if (isRealMove(event)) handlers.hoverTop(index);
+    });
     root.append(button);
   });
 
@@ -71,7 +75,9 @@ function renderMenubar(root, panel, model, view, handlers) {
     }
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", () => handlers.item(index));
-    button.addEventListener("mouseenter", () => handlers.hoverItem(index));
+    button.addEventListener("mousemove", (event) => {
+      if (isRealMove(event)) handlers.hoverItem(index);
+    });
     panel.append(button);
   });
   // 開いたメニューの名前の下に出す（画面の右からはみ出さないように）
