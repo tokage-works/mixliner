@@ -18,6 +18,8 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // WebView2 の一時フォルダと開発用のビルド先に使っていて、アンインストールでフォルダごと消されるため。
 export const PACK_ID = "RekordboxSetlistRecorder";
 export const PACK_TITLE = "rekordbox Setlist Recorder";
+// Windows の「設定」→「アプリ」に出る発行元。指定しないとパッケージ ID になる
+export const PACK_AUTHORS = "tokage works";
 export const MAIN_EXE = "rekordbox-setlist-recorder.exe";
 
 function fail(message) {

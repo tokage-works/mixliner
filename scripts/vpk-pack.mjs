@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-import { MAIN_EXE, PACK_ID, PACK_TITLE, root } from "./release-info.mjs";
+import { MAIN_EXE, PACK_AUTHORS, PACK_ID, PACK_TITLE, root } from "./release-info.mjs";
 
 // packDir の中身から outputDir に Setup、nupkg、releases.<channel>.json を作る。
 // channel を渡すと別のチャンネルになる（既定は win）。失敗したら終了する。
@@ -19,6 +19,7 @@ export function vpkPack({ version, channel, packDir, outputDir, notesPath }) {
     "--packDir", packDir,
     "--mainExe", MAIN_EXE,
     "--packTitle", PACK_TITLE,
+    "--packAuthors", PACK_AUTHORS,
     // 指定しないと x86 として作られる（exe は x64）
     "--runtime", "win-x64",
     // WebView2 のランタイムが無い PC では、Setup がインストールしてから本体を入れる

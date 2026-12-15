@@ -168,7 +168,7 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 
 [tokage works](https://tokage-lab.com/)
 
-- [このツールのページ（GitHub）](https://github.com/khlizard/rekordbox-setlist-recorder)：使い方、更新履歴、不具合の報告
+- [このツールのページ（GitHub）](https://github.com/tokage-works/rekordbox-setlist-recorder)：使い方、更新履歴、不具合の報告
 - [X（@vrctokage）](https://x.com/vrctokage)
 - [BOOTH](https://tokageworks.booth.pm/)
 
