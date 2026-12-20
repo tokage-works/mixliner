@@ -60,7 +60,7 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 - `scripts/with-target.mjs` は、Rust が exe に埋め込むパスのうち、ホームフォルダを `~`、プロジェクトのフォルダを `.` に置き換える。
 - OpenSSL は自分のビルド先のパスを exe に埋め込み、これは置き換えられない。そのため `npm run build` は、ユーザー名を含まない `%ProgramData%` でビルドする。
 - `npm run build` は、できた exe にユーザー名を含むパスがあれば失敗する。問題なければ `dist\rekordbox-setlist-recorder.exe` にコピーする。配布物は、この exe を Velopack で包んだもの（下の「リリース」）。
-- `npm run build` は、ビルド日時、コミット、未コミットの変更の有無を JSON にして環境変数 `RSR_BUILD_INFO` で渡す（`src-tauri/build.rs` が exe に入れる）。メインメニューの「ヘルプ」→「rekordbox Setlist Recorder について…」に版、ビルド日時、コミット 7 桁が出る（未コミットの変更を含めば「未コミットの変更を含みます」）。`npm run dev` などでは「開発中」と出る。パスは入れない。
+- `npm run build` は、ビルド日時、コミット、未コミットの変更の有無を JSON にして環境変数 `RSR_BUILD_INFO` で渡す（`src-tauri/build.rs` が exe に入れる）。メインメニューの「ヘルプ」→「rekordbox Setlist Recorder について…」に「v0.5.0 · ビルド 0AX2Z · 7ca7ba0」の形で出る。ビルドの記号は、2026-01-01 UTC からの分を 36 進の大文字 5 桁にしたもの（時刻に戻すときは、2026-01-01 UTC に `parseInt("0AX2Z", 36)` 分を足す）。未コミットの変更を含めば「未コミットの変更あり」が付く。`npm run dev` などでは「開発中のビルド」と出る。パスは入れない。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）が変わると、全体のビルドのやり直しになる（パスの置き換えの指定が変わるため）。いつも同じ書き方で `cd` する。
 
 ## リリース

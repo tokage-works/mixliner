@@ -57,7 +57,7 @@ body {
 input,
 textarea,
 .toast,
-.about-list {
+.about-build {
   user-select: text;
 }
 
@@ -579,42 +579,36 @@ td.dim {
 }
 
 /* ---- rekordbox Setlist Recorder について（About） ---- */
-.about-name {
-  margin: 0 0 8px;
-  font-weight: 600;
+#about-dialog {
+  width: min(420px, calc(100vw - 32px));
 }
 
-.about-list {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 16px;
-  margin: 0 0 16px;
+#about-dialog h2 {
+  margin-bottom: 2px;
 }
 
-.about-list dt {
+/* 版、ビルドの記号、コミットの 1 行。問い合わせで写せるように選べる */
+.about-build {
+  margin: 0 0 20px;
   color: var(--muted);
-}
-
-.about-list dd {
-  margin: 0;
   font-family: var(--font-num);
+  font-size: 13px;
 }
 
 .about-author {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
 }
 
 .about-links {
-  margin: 0 0 16px;
-  padding: 0;
-  color: var(--muted);
-  list-style: none;
+  display: flex;
+  gap: 16px;
+  margin: 0 0 6px;
 }
 
-.about-links li {
-  display: flex;
-  gap: 12px;
-  padding: 2px 0;
+.about-note {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* 既定のブラウザで開くもの。ページの移動ではないので a ではなく button にする */

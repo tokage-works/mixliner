@@ -218,7 +218,7 @@ function renderStatus() {
 }
 
 // 日時を「2026-12-06 21:05」の形にする（表示の時刻帯で）
-function formatBuildTime(ms, zone, withSeconds) {
+function formatDateTime(ms, zone) {
   const options = {
     year: "numeric",
     month: "2-digit",
@@ -227,7 +227,6 @@ function formatBuildTime(ms, zone, withSeconds) {
     minute: "2-digit",
     hour12: false,
   };
-  if (withSeconds) options.second = "2-digit";
   let parts;
   try {
     parts = new Intl.DateTimeFormat("ja-JP", { ...options, timeZone: zone }).formatToParts(new Date(ms));
@@ -235,31 +234,29 @@ function formatBuildTime(ms, zone, withSeconds) {
     parts = new Intl.DateTimeFormat("ja-JP", options).formatToParts(new Date(ms));
   }
   const get = (type) => parts.find((p) => p.type === type)?.value ?? "";
-  const time = withSeconds ? `${get("hour")}:${get("minute")}:${get("second")}` : `${get("hour")}:${get("minute")}`;
-  return `${get("year")}-${get("month")}-${get("day")} ${time}`;
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
-// どのビルドが動いているかを、ヘルプの「rekordbox Setlist Recorder について」に出す（版、ビルド日時、コミット）。
-// 配布用のビルド（npm run build、dist:dev、CI）でないときは build が null で「開発中」と出す
-function renderAbout(version, build, zone) {
-  const rows = [["版", version]];
+// ビルドの記号。起点（2026-01-01 UTC）からの分を 36 進の大文字 5 桁にする。
+// 作業の時刻をそのまま見せないため（戻せば時刻は分かる）。桁をそろえるので、文字の順に並べると古い順になる
+const BUILD_EPOCH_MS = Date.UTC(2026, 0, 1);
+function buildCode(builtAt) {
+  const minutes = Math.max(0, Math.floor((builtAt - BUILD_EPOCH_MS) / 60000));
+  return minutes.toString(36).toUpperCase().padStart(5, "0");
+}
+
+// どのビルドが動いているかを、ヘルプの「rekordbox Setlist Recorder について」に 1 行で出す
+// （「v0.5.0 · ビルド 0AB3C · 7ca7ba0」）。問い合わせのときに伝えてもらう。
+// 配布用のビルド（npm run build、dist:dev、CI）でないときは build が null で「開発中のビルド」と出す
+function aboutBuildText(version, build) {
+  const parts = [`v${version}`];
   if (!build) {
-    rows.push(["ビルド", "開発中（npm run build を通していないビルド）"]);
+    parts.push("開発中のビルド");
   } else {
-    rows.push(["ビルド", formatBuildTime(build.builtAt, zone, true)]);
-    const commitAt = build.commitAt ? `（${formatBuildTime(build.commitAt, zone, false)}）` : "";
-    rows.push(["コミット", `${build.commit}${commitAt}`]);
-    if (build.dirty) rows.push(["", "未コミットの変更を含みます"]);
+    parts.push(`ビルド ${buildCode(build.builtAt)}`, build.commit);
+    if (build.dirty) parts.push("未コミットの変更あり");
   }
-  const list = $("about-list");
-  list.textContent = "";
-  for (const [term, value] of rows) {
-    const dt = document.createElement("dt");
-    dt.textContent = term;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    list.append(dt, dd);
-  }
+  return parts.join(" · ");
 }
 
 // 制作者のリンクを既定のブラウザで開く。開く URL はアプリの側で決め、ここからは種類だけを渡す
@@ -284,7 +281,7 @@ async function openRanking() {
 async function openAbout() {
   await refreshStatus();
   if (!lastStatus) return;
-  renderAbout(lastStatus.version, lastStatus.build, lastStatus.timeZone);
+  $("about-build").textContent = aboutBuildText(lastStatus.version, lastStatus.build);
   $("about-dialog").showModal();
   $("about-close").focus();
 }
@@ -295,7 +292,7 @@ function renderBundleBar(bundle, zone) {
   renderSourceSelect();
   if (!bundle) return;
   const details = [`${bundle.count} 曲`];
-  if (bundle.exportedAtMs) details.push(`${formatBuildTime(bundle.exportedAtMs, zone, false)} に書き出し`);
+  if (bundle.exportedAtMs) details.push(`${formatDateTime(bundle.exportedAtMs, zone)} に書き出し`);
   if (bundle.djName) details.push(`DJ ${bundle.djName}`);
   $("bundle-text").textContent = `取り込んだデータを表示中：${bundle.name}（${details.join("、")}）`;
 }
