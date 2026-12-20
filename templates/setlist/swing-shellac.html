@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="760">
-<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key label comment">
 <meta name="rsr:group" content="Electro Swing">
 <title>{{title}}</title>
@@ -24,7 +24,9 @@ header { display: flex; align-items: center; gap: 24px; padding-bottom: 16px; bo
     repeating-radial-gradient(circle, #15110e 0 2px, #2d2622 2px 3px); }
 .disc span { position: absolute; left: 0; right: 0; text-align: center; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-stretch: 87%; font-size: 12px; font-weight: 600; letter-spacing: .12em; color: #e9cf8f; white-space: nowrap; }
 .disc .up { top: 46px; }
-.disc .down { top: 104px; }
+.disc .down { top: 98px; }
+/* セットの開始時刻は、日付の下の行に出す */
+.disc .down .st { position: static; display: block; margin-top: 2px; }
 .head { flex: 1; min-width: 0; }
 .cap { font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .3em; color: #5e4c34; }
 h1 { margin: 6px 0 8px; font-size: 34px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; word-break: auto-phrase; }
@@ -55,7 +57,7 @@ h1 { margin: 6px 0 8px; font-size: 34px; font-weight: 700; line-height: 1.15; ov
 </head>
 <body>
 <header>
-<div class="disc"><span class="up">{{track_count}} SIDES</span><span class="down">{{date}}</span></div>
+<div class="disc"><span class="up">{{track_count}} SIDES</span><span class="down">{{date}}<span class="st" data-col="set_start">{{set_start}}</span></span></div>
 <div class="head">
 <div class="cap">ELECTRICALLY RECORDED</div>
 <h1>{{title}}</h1>

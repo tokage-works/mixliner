@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="720">
-<meta name="rsr:columns" content="start=開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;start=開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key label comment">
 <meta name="rsr:group" content="Electro Swing">
 <title>{{title}}</title>
@@ -53,7 +53,7 @@ h1 { margin: 14px 0 8px; font-family: Impact, "Bahnschrift", "Yu Gothic UI", "Me
 <p class="by">Mixed by</p>
 <p class="dj">{{dj}}</p>
 <div class="stars">★★★</div>
-<p class="info"><span>{{date}}</span><span>{{track_count}} NUMBERS</span></p>
+<p class="info"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} NUMBERS</span></p>
 </header>
 <div class="list">
 <!--tracks-->

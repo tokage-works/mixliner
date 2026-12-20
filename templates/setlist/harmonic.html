@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre label comment">
 <meta name="rsr:group" content="基本">
 <title>{{title}}</title>
@@ -76,7 +76,7 @@ td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="c
 <header>
 <div class="head">
 <h1>{{title}}</h1>
-<p class="meta"><span>{{date}}</span><span>{{dj}}</span><span>{{track_count}} 曲</span></p>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{dj}}</span><span>{{track_count}} 曲</span></p>
 </div>
 <div class="legend" data-col="key"><span class="key"></span><span>長調</span><span class="key minor"></span><span>短調</span><span>色が近いキーはつなぎやすい</span></div>
 </header>

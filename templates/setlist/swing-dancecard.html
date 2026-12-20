@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="560">
-<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=開始時刻;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=開始時刻;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key offset label comment">
 <meta name="rsr:group" content="Electro Swing">
 <title>{{title}}</title>
@@ -51,7 +51,7 @@ h1 { margin: 0 0 4px; font-family: Gabriola, Georgia, "Yu Mincho", serif; font-s
 <header>
 <div class="cap">Order of Dances</div>
 <h1>{{title}}</h1>
-<p class="meta"><span>{{dj}}</span><span>{{date}}</span><span>{{track_count}} dances</span></p>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} dances</span></p>
 <div class="rule"><span></span></div>
 </header>
 <div class="list">

@@ -840,6 +840,28 @@ mod tests {
     }
 
     #[test]
+    fn html_set_start_is_the_first_track_start() {
+        // 1 曲目の開始は 03:00 UTC（日本時間 12:00）。2 曲目は 10 分後
+        let tracks = spaced(2, 600.0);
+        let tpl =
+            "<p>{{date}} {{set_start}}</p><!--tracks-->[{{set_start}}|{{start}}]<!--/tracks-->";
+        let mut req = make_request(&tracks);
+        assert!(ok("html", &req, Some(tpl))
+            .text
+            .contains("<p>2026-11-01 12:00</p>[12:00|12:00][12:00|12:10]"));
+        // 0:00 の曲を変えても、日付と同じく最初の曲の開始のまま
+        req.base_index = 1;
+        assert!(ok("html", &req, Some(tpl))
+            .text
+            .contains("<p>2026-11-01 12:00</p>"));
+        // 表示の時刻帯に従う
+        req.zone_name = "Asia/Kolkata";
+        assert!(ok("html", &req, Some(tpl))
+            .text
+            .contains("<p>2026-11-01 08:30</p>"));
+    }
+
+    #[test]
     fn html_hidden_columns_style() {
         let tracks = spaced(1, 120.0);
         let req = make_request(&tracks);

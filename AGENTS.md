@@ -66,8 +66,8 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
   - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
   - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、送り終えてから画像を作り直す。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
-  - テンプレートは 16 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」と「Electro Swing 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
-    - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 12 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
+  - テンプレートは 19 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
+    - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 15 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
     - テンプレートは外部の資源を読めないので、書体は Windows に入っているものだけを使う。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
   - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
@@ -75,7 +75,8 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
   - 撮影は WebView2 の表示を一時的に撮る範囲へ切り替えるので、ウィンドウの中身が一瞬変わって見える。画面の JS は撮る前に `freeze_preview(true)` で今の見た目の静止画をウィンドウに重ね（`freeze.rs`。クリックは素通し、UI スレッドで作って消す）、元の見た目に戻してから `freeze_preview(false)` で外す。保存ではダイアログを閉じるまで重ねたまま。読み直しとウィンドウを閉じたときにも外す。
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
-  - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="rsr:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `rsr:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
+  - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`rsr:columns` の先頭の列 `set_start`（「DJ の開始時刻」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
+  - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="rsr:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `rsr:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
 - 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
 - 見た目の決定事項は `docs/DESIGN.md`。
 

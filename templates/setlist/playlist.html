@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="720">
-<meta name="rsr:columns" content="artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;length=時間;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;length=時間;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key length label comment">
 <meta name="rsr:group" content="基本">
 <title>{{title}}</title>
@@ -49,7 +49,7 @@ img[src=""] { display: none; }
 <body>
 <header>
 <h1>{{title}}</h1>
-<p class="meta"><span>{{dj}}</span><span>{{date}}</span><span>{{track_count}} 曲</span></p>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} 曲</span></p>
 </header>
 <div class="list">
 <!--tracks-->

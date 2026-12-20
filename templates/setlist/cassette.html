@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="760">
-<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key label comment">
 <meta name="rsr:group" content="印刷物">
 <title>{{title}}</title>
@@ -15,7 +15,7 @@
 * { box-sizing: border-box; }
 html { background: #fbf9f1; }
 body { width: 760px; margin: 0; padding: 0 0 22px; background: #fbf9f1; color: #1c2a4a;
-  font-family: "Segoe Print", "UD デジタル 教科書体 NK-R", "UD Digi Kyokasho NK-R", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; line-height: 1.2; }
+  font-family: "Segoe Print", "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-R", "UD Digi Kyokasho NK-R", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; line-height: 1.2; }
 /* 帯：太い線と細い線 */
 .band { height: 16px; border-top: 10px solid #c2421d; border-bottom: 2px solid #c2421d; }
 header { padding: 14px 28px 0; }
@@ -27,6 +27,8 @@ header { padding: 14px 28px 0; }
 .fields { display: flex; gap: 20px; margin-top: 6px; }
 .fields .field { flex: 1; }
 .fields .field.short { flex: none; width: 150px; }
+/* 日付の欄は、セットの開始時刻まで入る幅にする */
+.fields .field.date { width: 210px; }
 /* 1 曲の高さは 32px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26）。行ごとに罫線を引く */
 .list { margin: 14px 28px 0; border-top: 1px solid #aebccb; }
 .row { display: flex; align-items: stretch; height: 32px; border-bottom: 1px solid #aebccb; white-space: nowrap; }
@@ -57,7 +59,7 @@ header { padding: 14px 28px 0; }
 <div class="band"></div>
 <header>
 <div class="field name"><span class="lb">TITLE</span><span class="val">{{title}}</span></div>
-<div class="fields"><div class="field short"><span class="lb">DATE</span><span class="val">{{date}}</span></div><div class="field"><span class="lb">DJ</span><span class="val">{{dj}}</span></div><div class="field short"><span class="lb">TRACKS</span><span class="val">{{track_count}}</span></div></div>
+<div class="fields"><div class="field short date"><span class="lb">DATE</span><span class="val">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></div><div class="field"><span class="lb">DJ</span><span class="val">{{dj}}</span></div><div class="field short"><span class="lb">TRACKS</span><span class="val">{{track_count}}</span></div></div>
 </header>
 <div class="list">
 <!--tracks-->

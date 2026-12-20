@@ -36,7 +36,7 @@ pub(super) struct TemplateCheck {
 pub(super) type TemplateChecks = HashMap<PathBuf, ((u128, u64), TemplateCheck)>;
 
 /// 一覧の見出しの順。同梱のテンプレートが `rsr:group` に書いている名前
-const GROUP_ORDER: [&str; 4] = ["基本", "印刷物", "エモ", "Electro Swing"];
+const GROUP_ORDER: [&str; 5] = ["基本", "印刷物", "エモ", "Electro Swing", "Kawaii Future"];
 /// `rsr:group` を書いていないテンプレートの見出し
 const GROUP_UNSET: &str = "自分で置いたもの";
 

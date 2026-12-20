@@ -286,7 +286,10 @@ fn snapshots_cover_every_format_and_template() {
 
 // ---- 同梱テンプレートの決まりごと ----
 
-const TEMPLATE_NAMES: [&str; 16] = [
+const TEMPLATE_NAMES: [&str; 19] = [
+    "kawaii-magical",
+    "kawaii-sticker",
+    "kawaii-profile",
     "swing-deco",
     "swing-marquee",
     "swing-shellac",
@@ -306,7 +309,8 @@ const TEMPLATE_NAMES: [&str; 16] = [
 ];
 
 /// 表のテンプレート（列の幅を変えられる）
-const TABLE_TEMPLATES: [&str; 7] = [
+const TABLE_TEMPLATES: [&str; 8] = [
+    "kawaii-magical",
     "default",
     "rekordbox",
     "flyer",

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="480">
-<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;length=時間;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;length=時間;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre length label comment">
 <meta name="rsr:group" content="印刷物">
 <title>{{title}}</title>
@@ -21,6 +21,8 @@ h1 { margin: 0 0 6px; font-size: 19px; font-weight: 700; line-height: 1.25; over
 .meta { margin: 0; color: #55544e; }
 .meta span { display: block; }
 .meta span:empty { display: none; }
+/* セットの開始時刻は、日付と同じ行に出す */
+.meta .st { display: inline; }
 .rule { margin: 12px 0 10px; border-top: 1px dashed #1d1d1b; }
 /* 1 曲は 2 段で 34px、間隔 2px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
 .list { display: flex; flex-direction: column; gap: 2px; }
@@ -47,7 +49,7 @@ h1 { margin: 0 0 6px; font-size: 19px; font-weight: 700; line-height: 1.25; over
 <body>
 <header>
 <h1>{{title}}</h1>
-<p class="meta"><span>{{date}}</span><span>{{dj}}</span></p>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{dj}}</span></p>
 </header>
 <div class="rule"></div>
 <div class="list">

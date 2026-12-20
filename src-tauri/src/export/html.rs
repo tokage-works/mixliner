@@ -401,6 +401,8 @@ pub fn render_html(
             .map_or_else(|| format!("Setlist {date}"), str::to_string),
     );
     common.insert("date", date);
+    // セットの開始時刻（最初の曲の開始。日付と同じ曲から取る）。テンプレートは日付の横に出す
+    common.insert("set_start", first_local.format("%H:%M").to_string());
     common.insert("time_zone", request.zone_name.to_string());
     common.insert("played_time_sec", request.played_time.seconds.to_string());
     common.insert(

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="15">
 <meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key label comment">
 <meta name="rsr:group" content="基本">
 <title></title>
@@ -48,7 +48,7 @@ td[data-col="bpm"] { text-align: right; }
 <style data-rsr-hidden>[data-col="album"],[data-col="bpm"],[data-col="comment"],[data-col="genre"],[data-col="key"],[data-col="label"]{display:none!important}</style></head>
 <body>
 <h1></h1>
-<p class="meta"><span>2026-11-01</span><span></span><span>101 曲</span></p>
+<p class="meta"><span>2026-11-01<span class="st" data-col="set_start"> 12:00</span></span><span></span><span>101 曲</span></p>
 <table>
 <thead>
 <tr><th data-col="index">#</th><th data-col="start">時刻</th><th data-col="offset">経過</th><th data-col="title">トラックタイトル</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th></tr>

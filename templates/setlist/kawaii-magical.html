@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre label comment">
+<meta name="rsr:group" content="Kawaii Future">
+<title>{{title}}</title>
+<style>
+/* 魔法少女アニメのタイトルカード（題名のロゴ）に寄せる。ピンクから水色へ移るパステルの空、白いふちどりの丸い題字、星。
+   目立たせるのは題字だけにして、表は白い板に濃い紫の文字で静かにする。ピンクは題字と開始時刻に使う */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #e8e4ff; }
+/* slop-ok: 魔法少女アニメのタイトルカードの、パステルの空の地 */
+body { width: 1080px; margin: 0; padding: 26px 36px 28px; color: #4b3f72; background: linear-gradient(180deg, #ffe0ef 0, #e8e4ff 46%, #d9f1ff 100%);
+  font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-R", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.3; }
+header { text-align: center; }
+.cap { font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 14px; letter-spacing: .3em; text-indent: .3em; color: #8d78d6; }
+.cap::before { content: "✦  "; white-space: pre; color: #ffb000; }
+.cap::after { content: "  ✦"; white-space: pre; color: #ffb000; }
+/* 題字：白い太いふちどりの上に、ピンクで塗る */
+h1 { margin: 4px 0 2px; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 54px; line-height: 1.25; color: #ff5fa2;
+  -webkit-text-stroke: 9px #ffffff; paint-order: stroke fill; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0 0 16px; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 16px; color: #6a5aa8; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  ☆  "; white-space: pre; color: #ff8cbd; }
+/* 表は白い板に載せる */
+.panel { background: #ffffff; border-radius: 18px; overflow: hidden; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th { height: 30px; padding: 0 8px; background: #efe9ff; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 13px; letter-spacing: .08em; color: #6a5aa8; text-align: left; white-space: nowrap; overflow: hidden; }
+/* 1 曲の高さは 32px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+td { height: 32px; padding: 0 8px; border-top: 1px solid #ebe4f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+th[data-col="start"] { width: 84px; padding-left: 20px; }
+td[data-col="start"] { padding-left: 20px; }
+th[data-col="offset"] { width: 84px; }
+th[data-col="index"] { width: 40px; text-align: right; }
+/* 曲名の幅は、最初から出す列の合計が本文の幅になるように決める */
+th[data-col="title"] { width: 672px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 130px; }
+th[data-col="bpm"] { width: 58px; text-align: right; }
+th[data-col="key"] { width: 70px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="comment"] { width: 200px; }
+td[data-col="start"] { font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 17px; color: #f0468f; }
+td[data-col="offset"], td[data-col="index"] { color: #8478a8; }
+td[data-col="index"] { text-align: right; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #8478a8; }
+/* 曲名とアーティストを 1 行に並べ、はみ出したら末尾を省く */
+.name { display: inline; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 16px; }
+.artist { display: inline; margin-left: 12px; font-size: 13px; color: #8478a8; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<div class="cap">SET LIST</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} 曲</span></p>
+</header>
+<div class="panel">
+<table>
+<thead>
+<tr><th data-col="start">TIME</th><th data-col="offset">ELAPSED</th><th data-col="index">No.</th><th data-col="title">TITLE</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="start">{{start}}</td><td data-col="offset">{{offset}}</td><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div>
+</body>
+</html>

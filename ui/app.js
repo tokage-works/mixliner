@@ -47,8 +47,14 @@ const PLAYED_SOURCES = {
   fallback: "設定を読めないため 0 秒",
 };
 
-// 右クリックのメニュー。format は export の FORMATS の id
+// 右クリックのメニュー。format は export の FORMATS の id。
+// いちばん使う「編集・画像」を先頭に置く（決定 2026-12-20）
 const MENU = [
+  {
+    // HTML セトリと画像は、このウィンドウで編集してから書き出す
+    label: "編集・画像",
+    items: [{ action: "preview", format: "html", label: "セトリ編集・画像化…" }],
+  },
   {
     label: "コピー",
     items: [
@@ -66,11 +72,6 @@ const MENU = [
       { action: "save", format: "json", label: "JSON…" },
       { action: "save", format: "youtube", label: "YouTube タイムスタンプ（テキスト）…" },
     ],
-  },
-  {
-    // HTML セトリと画像は、このウィンドウで編集してから書き出す
-    label: "編集・画像",
-    items: [{ action: "preview", format: "html", label: "セトリ編集・画像化…" }],
   },
 ];
 

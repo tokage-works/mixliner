@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="720">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=開始時刻;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key offset label comment">
+<meta name="rsr:group" content="Kawaii Future">
+<title>{{title}}</title>
+<style>
+/* プロフ帳（友だちに書いてもらうプロフィール帳の 1 ページ）に寄せる。ピンクのギンガムチェックの台紙、白い用紙、
+   欄の名前と点線の記入欄、丸い番号。ピンクは台紙、欄の名前、番号、点線に使う */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #ffe9f0; }
+/* slop-ok: プロフ帳の台紙のギンガムチェック（縦と横の縞を重ねる） */
+body { width: 720px; margin: 0; padding: 18px; color: #5a4650; background-color: #ffe9f0;
+  background-image: linear-gradient(90deg, rgba(255, 143, 177, .28) 50%, transparent 50%), linear-gradient(rgba(255, 143, 177, .28) 50%, transparent 50%);
+  background-size: 24px 24px;
+  font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-R", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+.sheet { padding: 18px 24px 20px; background: #fffdf8; border: 2px solid #ff8fb1; border-radius: 14px; }
+.lb { flex: none; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 13px; color: #f0608f; }
+/* 欄の名前の右に、点線の上へ書き込む */
+.field { display: flex; align-items: flex-end; gap: 10px; min-width: 0; border-bottom: 2px dotted #ffb3c9; }
+.field .lb { padding-bottom: 4px; }
+.val { flex: 1; min-width: 0; min-height: 26px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field.name .val { min-height: 40px; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 26px; line-height: 40px; white-space: normal; overflow-wrap: anywhere; word-break: auto-phrase; }
+.fields { display: flex; gap: 18px; margin-top: 6px; }
+.fields .field { flex: 1; }
+.fields .field.short { flex: none; width: 150px; }
+/* 日付の欄は、セットの開始時刻まで入る幅にする */
+.fields .field.date { width: 200px; }
+.head { display: inline-block; margin: 16px 0 6px; padding: 3px 14px 2px; border-radius: 999px; background: #ff8fb1; color: #fffdf8; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 14px; }
+/* 1 曲の高さは 34px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+.row { display: flex; align-items: center; gap: 10px; height: 34px; border-bottom: 2px dotted #ffb3c9; white-space: nowrap; }
+.no { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #ffd9e4; color: #d94a7b; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 13px; line-height: 24px; text-align: center; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 16px; }
+.artist { flex: 0 3 auto; font-size: 13px; color: #8a7480; }
+.more { flex: 0 9 auto; display: flex; gap: 10px; font-size: 12px; color: #8a7480; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: #8a7480; font-variant-numeric: tabular-nums; }
+.side span:empty { display: none; }
+.start { min-width: 46px; text-align: right; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 16px; color: #d94a7b; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="sheet">
+<header>
+<div class="field name"><span class="lb">タイトル</span><span class="val">{{title}}</span></div>
+<div class="fields"><div class="field"><span class="lb">DJ</span><span class="val">{{dj}}</span></div><div class="field short date"><span class="lb">ひにち</span><span class="val">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></div><div class="field short"><span class="lb">きょくすう</span><span class="val">{{track_count}} きょく</span></div></div>
+<div class="head">かけた きょく</div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<!--/tracks-->
+</div>
+</div>
+</body>
+</html>

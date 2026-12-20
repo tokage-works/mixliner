@@ -1560,7 +1560,7 @@ fn get_preview_switches_template_title_and_columns() {
     assert_eq!(rb["title"], "VRCRD");
     assert_eq!(rb["width"], 1280);
     let hidden = hidden_ids(&rb);
-    // 最初に見えるのは アート、アーティスト、アルバム、BPM、キー、時刻、経過
+    // 最初に見えるのは DJ の開始時刻（日付の横）、アート、アーティスト、アルバム、BPM、キー、時刻、経過
     let all: HashSet<String> = rb["columns"]
         .as_array()
         .unwrap()
@@ -1570,8 +1570,20 @@ fn get_preview_switches_template_title_and_columns() {
     let shown: HashSet<String> = all.difference(&hidden).cloned().collect();
     assert_eq!(
         shown,
-        set_of(&["artwork", "artist", "album", "bpm", "key", "start", "offset"])
+        set_of(&[
+            "set_start",
+            "artwork",
+            "artist",
+            "album",
+            "bpm",
+            "key",
+            "start",
+            "offset"
+        ])
     );
+    // DJ の開始時刻は、切り替えの欄の先頭
+    assert_eq!(rb["columns"][0]["id"], "set_start");
+    assert_eq!(rb["columns"][0]["label"], "DJ の開始時刻");
     for id in ["comment", "label", "my_tag", "play_count"] {
         assert!(hidden.contains(id), "{id}");
     }
@@ -1694,6 +1706,9 @@ fn added_templates_open_and_only_tables_are_resizable() {
         ("swing-speakeasy", false, 760),
         ("swing-playbill", false, 720),
         ("swing-dancecard", false, 560),
+        ("kawaii-magical", true, 1080),
+        ("kawaii-sticker", false, 760),
+        ("kawaii-profile", false, 720),
     ] {
         let data = p.app().get_preview(&json!({"template": name}));
         assert_eq!(data["ok"], true, "{data}");
@@ -3664,6 +3679,7 @@ fn preview_templates_are_grouped_by_the_meta() {
             "印刷物",
             "エモ",
             "Electro Swing",
+            "Kawaii Future",
             "Party",
             "自分で置いたもの"
         ]
@@ -3689,6 +3705,10 @@ fn preview_templates_are_grouped_by_the_meta() {
             "swing-shellac",
             "swing-speakeasy"
         ]
+    );
+    assert_eq!(
+        names_of("Kawaii Future"),
+        ["kawaii-magical", "kawaii-profile", "kawaii-sticker"]
     );
     assert_eq!(names_of("Party"), ["party"]);
     assert_eq!(names_of("自分で置いたもの"), ["flyer", "mine"]);

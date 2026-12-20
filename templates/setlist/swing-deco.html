@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="{{played_time_sec}}">
 <meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre label comment">
 <meta name="rsr:group" content="Electro Swing">
 <title>{{title}}</title>
@@ -64,7 +64,7 @@ td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="c
 <div class="fan"></div>
 <h1>{{title}}</h1>
 <div class="rule"><span></span></div>
-<p class="meta"><span>{{date}}</span><span>{{dj}}</span><span>{{track_count}} TRACKS</span></p>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{dj}}</span><span>{{track_count}} TRACKS</span></p>
 </header>
 <table>
 <thead>

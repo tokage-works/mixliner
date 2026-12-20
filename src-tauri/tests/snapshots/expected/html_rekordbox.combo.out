@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="15">
 <meta name="rsr:width" content="1280">
-<meta name="rsr:columns" content="artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="rsr:columns" content="set_start=DJ の開始時刻;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
 <meta name="rsr:hidden" content="genre rating length label remixer composer original_artist year play_count my_tag comment">
 <meta name="rsr:group" content="基本">
 <title>Night &lt;1&gt; &amp; &quot;2&quot;</title>
@@ -56,7 +56,7 @@ th[data-col="comment"] { width: 240px; }
 </style>
 <style data-rsr-hidden>[data-col="album"],[data-col="comment"],[data-col="label"]{display:none!important}</style><style data-rsr-layout>th[data-col="title"]{width:300px!important;min-width:300px!important;max-width:300px!important}th[data-col="artist"]{width:220px!important;min-width:220px!important;max-width:220px!important}th[data-col="key"]{width:90px!important;min-width:90px!important;max-width:90px!important}th[data-col="bpm"]{width:16px!important;min-width:16px!important;max-width:16px!important}table{width:1400px!important}body{width:1500px!important}</style></head>
 <body>
-<div class="band"><b>Night &lt;1&gt; &amp; &quot;2&quot;</b><span class="sub"><span>2026-10-31</span><span>DJ &#x27;Q&#x27;</span><span>8 曲</span></span></div>
+<div class="band"><b>Night &lt;1&gt; &amp; &quot;2&quot;</b><span class="sub"><span>2026-10-31<span class="st" data-col="set_start"> 23:00</span></span><span>DJ &#x27;Q&#x27;</span><span>8 曲</span></span></div>
 <table>
 <thead>
 <tr><th data-col="index">#</th><th data-col="artwork">アート</th><th data-col="title">トラックタイトル</th><th data-col="artist">アーティスト</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="rating">評価</th><th data-col="length">時間</th><th data-col="start">時刻</th><th data-col="offset">経過</th><th data-col="label">レーベル</th><th data-col="remixer">リミキサー</th><th data-col="composer">作曲者</th><th data-col="original_artist">オリジナルアーティスト</th><th data-col="year">リリース年</th><th data-col="play_count">再生回数</th><th data-col="my_tag">マイタグ</th><th data-col="comment">コメント</th></tr>
