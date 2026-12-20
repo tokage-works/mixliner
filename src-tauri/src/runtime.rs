@@ -32,6 +32,14 @@ pub fn dev_plain_db() -> bool {
     dev_env("RSR_DEV_PLAIN_DB").as_deref() == Some("1")
 }
 
+/// 開発時のコピー先のフォルダ。指定すると、クリップボードの代わりに
+/// `clipboard.txt`／`clipboard.png` へ書く（使い勝手のテストで、人のクリップボードを上書きしないため）。
+pub fn dev_clipboard_dir() -> Option<PathBuf> {
+    dev_env("RSR_DEV_CLIPBOARD")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
 /// 環境変数の値。未設定と空は None。
 fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)

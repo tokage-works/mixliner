@@ -25,7 +25,7 @@ use crate::capture::{self, CaptureError, Clip};
 use crate::runtime::{self, WINDOW_TITLE};
 use crate::update::{apply_pending_on_startup, Updater};
 use crate::window_state::{self, Rect, Screens, WindowStates, WINDOW_FILE};
-use crate::{clipboard, freeze, logs, shell};
+use crate::{clipboard, freeze, json_file, logs, shell};
 
 const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
 const MAIN_LABEL: &str = "main";
@@ -309,7 +309,10 @@ fn close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
 
 impl Host for TauriHost {
     fn copy_text(&self, text: &str) -> std::io::Result<()> {
-        clipboard::copy_text(text)
+        match runtime::dev_clipboard_dir() {
+            Some(dir) => json_file::write_file_atomic(dir.join("clipboard.txt"), text),
+            None => clipboard::copy_text(text),
+        }
     }
 
     fn ask_save_path(
@@ -405,7 +408,10 @@ impl Host for TauriHost {
     }
 
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
-        clipboard::copy_png(png)
+        match runtime::dev_clipboard_dir() {
+            Some(dir) => json_file::write_file_atomic(dir.join("clipboard.png"), png),
+            None => clipboard::copy_png(png),
+        }
     }
 
     fn open_folder(&self, path: &str) -> std::io::Result<()> {
