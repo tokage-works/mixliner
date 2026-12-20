@@ -208,7 +208,7 @@ Windows 11 の名前は「UD デジタル 教科書体 NK」なので、それ�
 | `chart` | #111214 | #f2f2f3 | #a3a6ad | #2a2c31 | なし（棒は文字の色、棒の地とジャケットの無い曲の地は #26282d） |
 | `podium` | #f5f5f3 | #1b1b1d | #5d5d62 | #dcdcd8、4 位の上は #1b1b1d | 金 #b8902a、銀 #8c939b、銅 #a5653a（台の面だけ。4 位以下が台に乗ることは無いが、そのときは #b9bcc1） |
 | `swing` | #0f1418 | #efe6d2 | #b9ae95 | #262c31 | 金 #d8b56a（`swing-deco` と同じ） |
-| `kawaii` | #dff4ec に水玉 #f6fffb、シール #ffffff | #44505a | #6f7c86 | シールのふち #b9d6ca、上位 3 曲と見出しは #ff9ebb | 番号の丸は `kawaii-sticker` と同じ 4 色。NEW の札は #ff9ebb |
+| `kawaii` | #dff4ec に水玉 #f6fffb、シール #ffffff | #44505a | #6f7c86 | シールのふち #b9d6ca、上位 3 曲と見出しは #ff9ebb | 番号の丸は `kawaii-sticker` と同じ 4 色 |
 
 ### 書体
 
@@ -216,8 +216,9 @@ Windows 11 の名前は「UD デジタル 教科書体 NK」なので、それ�
 
 ### 決まり
 
-- 差し込みの名前：全体は `heading`、`period`、`dj`、`set_count`、`track_count`、`top`。曲ごとは `rank`、`title`、`artist`、`album`、`sets`、`plays`、`date_added`、`new`（NEW なら `new`）、`medal`（順位が 1〜3 なら `r1`〜`r3`）、`share`（1 位を 100 とした整数）、`artwork`、`bpm`、`key_num`、`key_letter`
-- NEW の札の class は `mark` にする。行の class の `new` と同じ名前にすると、札を隠す規則が行ごと隠す（作ったときに踏んだ）
+- 差し込みの名前：全体は `heading`、`period`、`dj`、`set_count`、`track_count`、`top`。曲ごとは `rank`、`title`、`artist`、`album`、`sets`、`plays`、`date_added`、`medal`（順位が 1〜3 なら `r1`〜`r3`）、`share`（1 位を 100 とした整数）、`artwork`、`bpm`、`key_num`、`key_letter`
+- 期間の中で追加した曲に NEW の札は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）
+- `podium` の 3 列は `minmax(0, 1fr)` にする。`1fr` だけだと、台の長い曲名の幅まで列が広がり、ページの右がはみ出す。台の曲名は 2 行まで折り返す
 - 選ぶ欄に出す名前は `<meta name="rsr:label">` に書く
 - DJ 名が空のときは、セトリと同じく区切りごと消す
 

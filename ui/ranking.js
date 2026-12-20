@@ -118,13 +118,7 @@ function buildRow(entry) {
   plays.textContent = `記録 ${entry.plays}`;
   sets.append(plays);
   cell(tr, entry.lastDate ?? "", "time");
-  const added = cell(tr, entry.dateAdded ?? "", "time");
-  if (entry.isNew) {
-    const badge = document.createElement("span");
-    badge.className = "rk-new";
-    badge.textContent = "NEW";
-    added.append(badge);
-  }
+  cell(tr, entry.dateAdded ?? "", "time");
   const bpm = typeof entry.bpm === "number" ? String(Math.round(entry.bpm)) : "";
   cell(tr, bpm, "num");
   cell(tr, entry.key ?? "");

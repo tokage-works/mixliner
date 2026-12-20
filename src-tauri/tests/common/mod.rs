@@ -796,7 +796,7 @@ fn insert_demo_session(
 }
 
 /// デモの曲の追加日（djmdContent.StockDate。曲の番号は DEMO_TRACKS の順）。
-/// 年ごとのランキングで、期間内に追加した曲（NEW）とそうでない曲が混ざるようにしている
+/// 年ごとのランキングで、期間内に追加した曲とそうでない曲が混ざるようにしている
 const DEMO_STOCK_DATES: [&str; 10] = [
     "2024-06-15",
     "2025-03-02",

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::offset::LocalResult;
 use chrono::{DateTime, Months, NaiveDate, Offset, TimeDelta, TimeZone, Utc};
 
-use crate::model::{clean_date, display_line, display_title, PlayedTrack, Session};
+use crate::model::{display_line, display_title, PlayedTrack, Session};
 use crate::timing::{resolve_zone, start_time, to_local};
 
 /// 数える期間
@@ -18,7 +18,7 @@ pub enum RankPeriod {
 }
 
 /// 期間。`from..to` は「開始時刻（記録時刻 − 再生時間設定）」で比べる UTC の範囲（`to` は含まない）。
-/// `first_day..=last_day` は表示の時刻帯での日付（NEW の判定と表示に使う）。
+/// `first_day..=last_day` は表示の時刻帯での日付（期間の表示に使う）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PeriodRange {
     pub from: DateTime<Utc>,
@@ -91,8 +91,6 @@ pub struct RankEntry {
     /// 期間内で最初に掛けた開始時刻
     pub first_start: DateTime<Utc>,
     pub last_start: DateTime<Utc>,
-    /// `track.date_added` が期間の日付（first_day..=last_day）に入る
-    pub is_new: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,13 +171,6 @@ pub fn rank(
             Some(prev) if prev.sets == sets => prev.rank,
             _ => index + 1,
         };
-        let is_new = acc
-            .track
-            .date_added
-            .as_deref()
-            .and_then(clean_date)
-            .and_then(|text| NaiveDate::parse_from_str(&text, "%Y-%m-%d").ok())
-            .is_some_and(|day| day >= range.first_day && day <= range.last_day);
         entries.push(RankEntry {
             rank,
             track: acc.track.clone(),
@@ -187,7 +178,6 @@ pub fn rank(
             plays: acc.plays,
             first_start: acc.first_start,
             last_start: acc.last_start,
-            is_new,
         });
     }
     Ranking {
@@ -251,9 +241,6 @@ pub fn ranking_text(ranking: &Ranking, period: &RankPeriod, count: usize) -> Str
             display_line(&entry.track),
             entry.sets
         ));
-        if entry.is_new {
-            text.push_str(" NEW");
-        }
         text.push('\n');
     }
     text
@@ -436,24 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn new_flag_includes_both_ends_of_the_period() {
-        let t = utc(2025, 5, 1, 12, 0, 0);
-        let cases = [
-            (Some("2025-01-01"), true),
-            (Some("2025-12-31"), true),
-            (Some("2024-12-31"), false),
-            (Some("2026-01-01"), false),
-            (None, false),
-        ];
-        for (date, expected) in cases {
-            let mut p = play("1", Some("h"), Some("A"), t);
-            p.date_added = date.map(str::to_string);
-            let r = rank(&[p], year_range(2025, "UTC"), 0, "UTC");
-            assert_eq!(r.entries[0].is_new, expected, "{date:?}");
-        }
-    }
-
-    #[test]
     fn track_is_the_latest_play_in_the_period() {
         let mut old = play("1", Some("h1"), Some("A"), utc(2025, 2, 1, 0, 0, 0));
         old.title = Some("旧".into());
@@ -502,11 +471,11 @@ mod tests {
         let r = rank(&tracks, year_range(2025, "UTC"), 0, "UTC");
         assert_eq!(
             ranking_text(&r, &year, 10),
-            "2025 年によく掛けた曲 Top 2\n1. DJ - 曲A（1 セット） NEW\n1. 曲B（1 セット）\n"
+            "2025 年によく掛けた曲 Top 2\n1. DJ - 曲A（1 セット）\n1. 曲B（1 セット）\n"
         );
         assert_eq!(
             ranking_text(&r, &year, 1),
-            "2025 年によく掛けた曲 Top 1\n1. DJ - 曲A（1 セット） NEW\n"
+            "2025 年によく掛けた曲 Top 1\n1. DJ - 曲A（1 セット）\n"
         );
 
         let recent = RankPeriod::Recent;
@@ -514,7 +483,7 @@ mod tests {
         let r = rank(&tracks, range, 0, "UTC");
         assert_eq!(
             ranking_text(&r, &recent, 5),
-            "直近 1 年によく掛けた曲 Top 2\n（2024/12/20〜2025/12/20）\n1. DJ - 曲A（1 セット） NEW\n1. 曲B（1 セット）\n"
+            "直近 1 年によく掛けた曲 Top 2\n（2024/12/20〜2025/12/20）\n1. DJ - 曲A（1 セット）\n1. 曲B（1 セット）\n"
         );
 
         let empty = rank(&tracks, year_range(2020, "UTC"), 0, "UTC");

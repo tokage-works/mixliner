@@ -3890,19 +3890,18 @@ fn get_ranking_counts_sets_in_a_year() {
         assert!(entry["plays"].as_i64().unwrap() >= entry["sets"].as_i64().unwrap());
         assert_eq!(str_of(entry, "lastDate").len(), 10);
     }
-    // 3 位は 2 セットの「夜明けのプラットフォーム」。追加日 2026-10-30 は 2026 年の中なので NEW
+    // 3 位は 2 セットの「夜明けのプラットフォーム」。追加日は rekordbox の値のまま出す
     let third = &entries[2];
     assert_eq!(third["title"], "夜明けのプラットフォーム (Extended Mix)");
     assert_eq!(third["dateAdded"], "2026-10-30");
-    assert_eq!(third["isNew"], true);
     assert_eq!(third["key"], "8A");
     assert_eq!(third["bpm"], 132);
-    // 追加日が 2025 年の曲は NEW ではない。追加日の形が違う曲は null
+    // 期間の前に追加した曲も出す。NEW の印は持たない。追加日の形が違う曲は null
     let old = entries
         .iter()
         .find(|e| e["dateAdded"] == "2025-12-17")
         .expect("2025-12-17 の曲");
-    assert_eq!(old["isNew"], false);
+    assert!(old.get("isNew").is_none());
     assert!(entries.iter().any(|e| e["dateAdded"].is_null()));
     // セット数は、期間内の履歴の数（DAY1、DAY2、HistoryID なし、DB にない HistoryID の 4 つ）
     assert_eq!(result["setCount"], 4);
@@ -4038,7 +4037,8 @@ fn copy_ranking_text_copies_the_top_entries() {
     assert_eq!(result["count"].as_i64().unwrap(), lines - 1);
     assert!(text.contains("1. "));
     assert!(text.contains("（3 セット）"), "{text}");
-    assert!(text.contains(" NEW"), "{text}");
+    // 期間の中で追加した曲（夜明けのプラットフォーム）にも印は付けない
+    assert!(!text.contains("NEW"), "{text}");
     // 件数の設定に従う
     env.app.update_ranking_layout(&json!({"count": 20}));
     let full = env.app.copy_ranking_text();

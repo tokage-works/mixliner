@@ -33,8 +33,6 @@ h1 { margin: 4px 0 0; font-size: 28px; font-weight: 700; line-height: 1.25; word
 .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { font-size: 16px; font-weight: 700; }
 .artist { font-size: 13px; color: #6f7c86; }
-.mark { display: none; margin-left: 6px; padding: 0 8px; border-radius: 10px; background: #ff9ebb; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: #ffffff; vertical-align: 2px; }
-.row.new .mark { display: inline-block; }
 .sets { flex: none; width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
 .sets b { font-size: 20px; font-weight: 700; }
 .sets small { font-size: 12px; color: #6f7c86; }
@@ -54,7 +52,7 @@ h1 { margin: 4px 0 0; font-size: 28px; font-weight: 700; line-height: 1.25; word
 </header>
 <div class="list">
 <!--tracks-->
-<div class="row {{new}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}<span class="mark">NEW</span></div><div class="artist">{{artist}}</div></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div><div class="added">{{date_added}}</div></div>
+<div class="row"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="artist">{{artist}}</div></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div><div class="added">{{date_added}}</div></div>
 <!--/tracks-->
 </div>
 </body>

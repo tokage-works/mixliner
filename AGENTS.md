@@ -80,7 +80,7 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 - よく掛けた曲（2026-12-20）：メニューの「表示」→「よく掛けた曲…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、期間（直近 1 年、または履歴のある年）の中でよく掛けた曲の順位を出す。
   - 集計は `ranking.rs`（純粋関数）。曲は `content_id` でまとめ、掛けたセットの数で数える（1 つの HistoryID の中の重複は 1 回。HistoryID の無い記録は開始日ごとに 1 セット）。同じセット数は同じ順位。期間は開始時刻（記録時刻 − 再生時間設定）と表示の時刻帯で区切る（月の一覧と同じ）。
   - 画面からの処理は `app/ranking.rs`。今の `view`（DB か取り込んだデータ）から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
-  - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印を付ける。
+  - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）。
   - 画像のテンプレートは `templates/ranking/*.html` の 4 種（`chart`、`podium`、`swing`、`kawaii`）。同梱のみで、ユーザーのフォルダからは読まない。書式はセトリと同じ `{{名前}}` と `<!--tracks-->`。`rsr:width` と、選ぶ欄に出す名前の `rsr:label`。差し込みは `export/ranking.rs`（名前の一覧はそこと `docs/DESIGN.md`）。選んだテンプレートと件数（10／20／30）は `settings.json` の `rankingTemplate`、`rankingCount`。
 - 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
 - 見た目の決定事項は `docs/DESIGN.md`。

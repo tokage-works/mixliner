@@ -591,7 +591,7 @@ fn ranking_placeholders_fill_in_the_row_values() {
     use rsr::export::ranking::render_ranking;
     use rsr::ranking::RankPeriod;
     let ranking = fake_ranking();
-    let template = "<!--tracks-->[{{rank}}|{{medal}}|{{share}}|{{sets}}|{{plays}}|{{new}}|{{bpm}}|{{key_num}}|{{key_letter}}|{{date_added}}|{{artwork}}|{{nope}}]<!--/tracks-->{{top}}/{{track_count}}/{{set_count}}";
+    let template = "<!--tracks-->[{{rank}}|{{medal}}|{{share}}|{{sets}}|{{plays}}|{{bpm}}|{{key_num}}|{{key_letter}}|{{date_added}}|{{artwork}}|{{nope}}]<!--/tracks-->{{top}}/{{track_count}}/{{set_count}}";
     let html = render_ranking(
         template,
         &ranking,
@@ -604,10 +604,10 @@ fn ranking_placeholders_fill_in_the_row_values() {
     // 1 位（12 セット）、2 位、3 位はメダル。4 位は空。share は 1 位を 100 とした四捨五入
     assert_eq!(
         html,
-        "[1|r1|100|12|12|new|128|8|A|2025-02-01||]\
-         [2|r2|92|11|11||129|8|A|2020-01-01||]\
-         [3|r3|83|10|10||130|8|A|2020-01-01||]\
-         [4||75|9|9||131|8|A|2020-01-01||]4/12/12"
+        "[1|r1|100|12|12|128|8|A|2025-02-01||]\
+         [2|r2|92|11|11|129|8|A|2020-01-01||]\
+         [3|r3|83|10|10|130|8|A|2020-01-01||]\
+         [4||75|9|9|131|8|A|2020-01-01||]4/12/12"
     );
     let classic = render_ranking(
         "<!--tracks-->{{key_num}}{{key_letter}}<!--/tracks-->",

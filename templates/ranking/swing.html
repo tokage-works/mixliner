@@ -40,15 +40,10 @@ img[src=""] { display: none; }
 .main { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { display: inline; font-size: 16px; font-weight: 600; letter-spacing: .02em; }
 .artist { display: inline; margin-left: 12px; font-size: 13px; color: #b9ae95; }
-.mark { display: none; margin-left: 10px; font-family: "Bahnschrift", sans-serif; font-size: 12px; letter-spacing: .24em; color: #d8b56a; vertical-align: 2px; }
-.mark::before { content: "◆ "; }
-.row.new .mark { display: inline; }
 .sets { flex: none; width: 110px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 .sets b { font-size: 19px; font-weight: 600; }
 .sets small { font-size: 12px; letter-spacing: .2em; color: #b9ae95; }
 .added { flex: none; width: 100px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 13px; color: #b9ae95; font-variant-numeric: tabular-nums; }
-.foot { margin: 12px 0 0; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 12px; letter-spacing: .2em; color: #b9ae95; }
-.foot b { font-weight: 400; color: #d8b56a; }
 </style>
 </head>
 <body>
@@ -62,9 +57,8 @@ img[src=""] { display: none; }
 <div class="head"><span class="rank">No.</span><span class="art"></span><span class="main">TITLE</span><span class="sets">SETS</span><span class="added">ADDED</span></div>
 <div class="list">
 <!--tracks-->
-<div class="row {{new}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="artist">{{artist}}</div><span class="mark">NEW</span></div><div class="sets"><b>{{sets}}</b></div><div class="added">{{date_added}}</div></div>
+<div class="row"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="artist">{{artist}}</div></div><div class="sets"><b>{{sets}}</b></div><div class="added">{{date_added}}</div></div>
 <!--/tracks-->
 </div>
-<p class="foot"><b>◆ NEW</b>  ADDED IN THIS PERIOD</p>
 </body>
 </html>

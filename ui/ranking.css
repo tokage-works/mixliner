@@ -147,14 +147,3 @@ body.capturing .toast {
   margin-left: 6px;
   color: var(--muted);
 }
-
-/* 期間内に追加した曲の札 */
-.rk-new {
-  margin-left: 6px;
-  padding: 0 4px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-}

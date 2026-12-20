@@ -19,7 +19,8 @@ h1 { margin: 0; font-size: 38px; font-weight: 700; line-height: 1.2; word-break:
 .meta span:empty { display: none; }
 .meta span:not(:empty) ~ span:not(:empty)::before { content: "  ·  "; white-space: pre; }
 /* 曲はすべて同じ形で並ぶ。最初の 3 つだけを台に置き、2 位、1 位、3 位の順に見せる */
-.list { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 24px; align-items: end; }
+/* 列は minmax(0, 1fr)。1fr だけだと、台の長い曲名の幅まで列が広がり、ページの右がはみ出す */
+.list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; align-items: end; }
 .row { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; height: 48px; border-bottom: 1px solid #dcdcd8; }
 .row:nth-child(4) { border-top: 1px solid #1b1b1d; margin-top: 28px; }
 .rank { flex: none; width: 40px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: #5d5d62; }
@@ -30,8 +31,6 @@ img[src=""] { display: none; }
 .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { font-weight: 600; }
 .artist { font-size: 13px; color: #5d5d62; }
-.mark { display: none; margin-left: 8px; padding: 0 5px; border: 1px solid #1b1b1d; border-radius: 3px; font-size: 12px; font-weight: 600; letter-spacing: .08em; vertical-align: 1px; }
-.row.new .mark { display: inline-block; }
 .sets { flex: none; width: 100px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 .sets b { font-size: 18px; font-weight: 600; }
 .sets small { font-size: 12px; color: #5d5d62; }
@@ -45,7 +44,7 @@ img[src=""] { display: none; }
 .row:nth-child(-n+3) .art { width: 200px; height: 200px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
 .row:nth-child(1) .art { width: 260px; height: 260px; }
 .row:nth-child(-n+3) .main { width: 100%; margin-top: 14px; }
-.row:nth-child(-n+3) .title { font-size: 18px; }
+.row:nth-child(-n+3) .title { font-size: 18px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .row:nth-child(1) .title { font-size: 21px; }
 .row:nth-child(-n+3) .artist { font-size: 14px; }
 .row:nth-child(-n+3) .sets { width: auto; margin-top: 6px; text-align: center; }
@@ -70,7 +69,7 @@ img[src=""] { display: none; }
 </header>
 <div class="list">
 <!--tracks-->
-<div class="row {{new}} {{medal}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}<span class="mark">NEW</span></div><div class="artist">{{artist}}</div></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div><div class="added">{{date_added}}</div></div>
+<div class="row {{medal}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="artist">{{artist}}</div></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div><div class="added">{{date_added}}</div></div>
 <!--/tracks-->
 </div>
 </body>

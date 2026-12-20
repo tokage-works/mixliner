@@ -168,7 +168,6 @@ impl Application {
                     "plays": entry.plays,
                     "lastDate": to_local(entry.last_start, zone).format("%Y-%m-%d").to_string(),
                     "dateAdded": track.date_added,
-                    "isNew": entry.is_new,
                 })
             })
             .collect();

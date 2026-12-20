@@ -70,7 +70,6 @@ fn row_values<'a>(
     values.insert("sets", entry.sets.to_string());
     values.insert("plays", entry.plays.to_string());
     values.insert("date_added", track.date_added.clone().unwrap_or_default());
-    values.insert("new", if entry.is_new { "new" } else { "" }.to_string());
     values.insert("medal", medal(entry.rank).to_string());
     values.insert("share", share(entry.sets, top_sets).to_string());
     values.insert(

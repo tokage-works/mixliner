@@ -99,14 +99,14 @@ rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最
 ```text
 直近 1 年によく掛けた曲 Top 3
 （2025/12/20〜2026/12/20）
-1. Kite & Compass - Paper Planets（6 セット） NEW
+1. Kite & Compass - Paper Planets（6 セット）
 1. Nova Parcel - Glass Garden (Extended Mix)（6 セット）
 3. Aster Field - Afterglow Machine（4 セット）
 ```
 
 - 1 行目は見出しと件数。年のときは `2025 年によく掛けた曲 Top 10` で、2 行目の期間は出さない。
 - 件数は、件数の欄（10／20／30）と曲の数の少ないほう。同じ順位が件数の境目をまたいでも、件数で切る。
-- 曲は `順位. アーティスト - 曲名（セット数 セット）`。アーティストが無ければ曲名だけ、曲名が読めない Spotify の曲は `(Spotify) <ID>`（一覧と同じ）。期間の中で追加した曲は行末に ` NEW`。
+- 曲は `順位. アーティスト - 曲名（セット数 セット）`。アーティストが無ければ曲名だけ、曲名が読めない Spotify の曲は `(Spotify) <ID>`（一覧と同じ）。
 - 掛けた曲が無いときは、見出しの次の行に `掛けた曲はありません`。
 
 ## その他

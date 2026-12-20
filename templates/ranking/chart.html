@@ -28,8 +28,6 @@ img[src=""] { display: none; }
 .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { font-size: 17px; font-weight: 600; }
 .artist { font-size: 14px; color: #a3a6ad; }
-.mark { display: none; margin-left: 8px; padding: 0 6px; border: 1px solid #a3a6ad; border-radius: 3px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: #f2f2f3; vertical-align: 2px; }
-.row.new .mark { display: inline-block; }
 /* セット数の棒。幅を決めておき、数字は棒の右に置く */
 .count { flex: none; display: flex; align-items: center; gap: 12px; width: 300px; }
 .bar { flex: 1; height: 8px; border-radius: 4px; background: #26282d; }
@@ -46,9 +44,9 @@ img[src=""] { display: none; }
 <p class="meta"><span>{{period}}</span><span>{{dj}}</span><span>{{set_count}} セット</span></p>
 <div class="list">
 <!--tracks-->
-<div class="row {{new}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}<span class="mark">NEW</span></div><div class="artist">{{artist}}</div></div><div class="count"><div class="bar"><span style="width: {{share}}%"></span></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div></div><div class="added">{{date_added}}</div></div>
+<div class="row"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="artist">{{artist}}</div></div><div class="count"><div class="bar"><span style="width: {{share}}%"></span></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div></div><div class="added">{{date_added}}</div></div>
 <!--/tracks-->
 </div>
-<p class="legend"><span>右端は rekordbox に追加した日</span><span>NEW：この期間に追加した曲</span></p>
+<p class="legend"><span>右端は rekordbox に追加した日</span></p>
 </body>
 </html>
