@@ -360,6 +360,7 @@ fn extra_fields_are_read() {
     assert_eq!(first.comment.as_deref(), Some("開幕の曲\n2行目"));
     assert_eq!(first.release_year, Some(2020));
     assert_eq!(first.play_count, Some(12));
+    assert_eq!(first.date_added.as_deref(), Some("2026-10-30"));
     assert_eq!(first.remixer.as_deref(), Some("Fixture Remixer"));
     assert_eq!(first.composer.as_deref(), Some("架空作曲家"));
     assert_eq!(first.original_artist, None);
@@ -367,6 +368,7 @@ fn extra_fields_are_read() {
     assert_eq!(second.comment, None); // 空白だけ
     assert_eq!(second.release_year, None); // 0
     assert_eq!(second.play_count, Some(0));
+    assert_eq!(second.date_added, None); // 実在しない日付
     assert_eq!(
         second.original_artist.as_deref(),
         Some("Original Placeholder")
@@ -377,6 +379,7 @@ fn extra_fields_are_read() {
     assert_eq!(none.comment, None);
     assert_eq!(none.release_year, None);
     assert_eq!(none.play_count, None);
+    assert_eq!(none.date_added, None);
     assert!(none.my_tags.is_empty());
 }
 
@@ -416,6 +419,7 @@ fn my_tags_empty_without_tables() {
     assert_eq!(tracks[0].comment, None);
     assert_eq!(tracks[0].release_year, None);
     assert_eq!(tracks[0].play_count, None);
+    assert_eq!(tracks[0].date_added, None);
     assert_eq!(tracks[0].remixer, None);
 }
 

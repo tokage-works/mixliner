@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:label" content="表彰台">
+<title>{{heading}}</title>
+<style>
+/* 表彰台。上位 3 曲をジャケットごと台に乗せ、4 位から下は行で並べる。
+   色は台の番号のメダルの 3 色（金、銀、銅）だけ。行の順位は文字の濃淡にする */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f5f5f3; }
+body { width: 1080px; margin: 0; padding: 40px 48px 36px; background: #f5f5f3; color: #1b1b1d;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.35; }
+header { text-align: center; }
+h1 { margin: 0; font-size: 38px; font-weight: 700; line-height: 1.2; word-break: auto-phrase; overflow-wrap: anywhere; }
+.meta { margin: 8px 0 28px; font-size: 14px; color: #5d5d62; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  ·  "; white-space: pre; }
+/* 曲はすべて同じ形で並ぶ。最初の 3 つだけを台に置き、2 位、1 位、3 位の順に見せる */
+.list { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 24px; align-items: end; }
+.row { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; height: 48px; border-bottom: 1px solid #dcdcd8; }
+.row:nth-child(4) { border-top: 1px solid #1b1b1d; margin-top: 28px; }
+.rank { flex: none; width: 40px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: #5d5d62; }
+.art { flex: none; width: 36px; height: 36px; border-radius: 3px; overflow: hidden; background: #e4e4e0; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+img[src=""] { display: none; }
+.main { flex: 1; min-width: 0; }
+.title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { font-weight: 600; }
+.artist { font-size: 13px; color: #5d5d62; }
+.mark { display: none; margin-left: 8px; padding: 0 5px; border: 1px solid #1b1b1d; border-radius: 3px; font-size: 12px; font-weight: 600; letter-spacing: .08em; vertical-align: 1px; }
+.row.new .mark { display: inline-block; }
+.sets { flex: none; width: 100px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.sets b { font-size: 18px; font-weight: 600; }
+.sets small { font-size: 12px; color: #5d5d62; }
+.added { flex: none; width: 130px; white-space: nowrap; font-size: 13px; color: #5d5d62; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* 台の 3 曲 */
+.row:nth-child(-n+3) { grid-column: auto; grid-row: 1; flex-direction: column; justify-content: flex-end; gap: 0; height: auto; border-bottom: 0; text-align: center; }
+.row:nth-child(1) { grid-column: 2; }
+.row:nth-child(2) { grid-column: 1; }
+.row:nth-child(3) { grid-column: 3; }
+.row:nth-child(-n+3) .art { width: 200px; height: 200px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
+.row:nth-child(1) .art { width: 260px; height: 260px; }
+.row:nth-child(-n+3) .main { width: 100%; margin-top: 14px; }
+.row:nth-child(-n+3) .title { font-size: 18px; }
+.row:nth-child(1) .title { font-size: 21px; }
+.row:nth-child(-n+3) .artist { font-size: 14px; }
+.row:nth-child(-n+3) .sets { width: auto; margin-top: 6px; text-align: center; }
+.row:nth-child(-n+3) .added { width: auto; margin-top: 2px; text-align: center; }
+/* 台。順位の数字を台の面に大きく置く。高さで順位を見せる */
+.row:nth-child(-n+3) .rank { order: 9; width: 100%; margin-top: 14px; padding-top: 14px; border-radius: 4px 4px 0 0; text-align: center; font-size: 40px; color: #ffffff; background: #b9bcc1; }
+.row:nth-child(1) .rank { height: 120px; }
+.row:nth-child(2) .rank { height: 88px; }
+.row:nth-child(3) .rank { height: 64px; }
+/* 台の色は位置でなく順位で決める（同じ順位が並べば同じ色） */
+.row.r1:nth-child(-n+3) .rank { background: #b8902a; }
+.row.r2:nth-child(-n+3) .rank { background: #8c939b; }
+.row.r3:nth-child(-n+3) .rank { background: #a5653a; }
+.added::before { content: "追加 "; }
+.added:empty::before { content: none; }
+</style>
+</head>
+<body>
+<header>
+<h1>{{heading}}</h1>
+<p class="meta"><span>{{period}}</span><span>{{dj}}</span><span>{{set_count}} セット</span></p>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row {{new}} {{medal}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}<span class="mark">NEW</span></div><div class="artist">{{artist}}</div></div><div class="sets"><b>{{sets}}</b> <small>セット</small></div><div class="added">{{date_added}}</div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

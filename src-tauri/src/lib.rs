@@ -20,6 +20,7 @@ pub mod keys;
 pub mod logs;
 pub mod model;
 pub mod net;
+pub mod ranking;
 pub mod rb;
 pub mod runtime;
 pub mod secure_store;

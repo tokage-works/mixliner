@@ -27,6 +27,11 @@ body.capturing .pv-bar {
   position: static;
 }
 
+/* 撮影中は、知らせ（直前のコピーなど）を画像に写さない */
+body.capturing .toast {
+  visibility: hidden;
+}
+
 .pv-row {
   display: flex;
   flex-wrap: wrap;

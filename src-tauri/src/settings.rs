@@ -32,6 +32,8 @@ pub const PREVIEW_COLUMNS_MAX: usize = 64;
 pub const PREVIEW_WIDTH_MIN: i64 = 16;
 pub const PREVIEW_WIDTH_MAX: i64 = 2000;
 pub const KEY_NOTATIONS: [&str; 2] = ["alphanumeric", "classic"];
+/// よく掛けた曲のランキングに出せる件数
+pub const RANKING_COUNTS: [i64; 3] = [10, 20, 30];
 
 /// 鍵の取得元は https の URL だけ（Now Playing の settings.py と同じ判定）。
 /// Python 版は `https://[^JS空白]+` を大文字小文字を区別せず（ASCII のみ）全体一致で調べている。
@@ -122,6 +124,10 @@ pub struct Settings {
     pub preview_layouts: Vec<(String, PreviewLayout)>,
     /// キーの表記（"alphanumeric" = 8A、"classic" = Am）。メイン画面の一覧とセトリに使う
     pub key_notation: String,
+    /// よく掛けた曲のランキングで選んでいる同梱のテンプレートの名前
+    pub ranking_template: String,
+    /// ランキングに出す件数（RANKING_COUNTS のどれか）
+    pub ranking_count: i64,
 }
 
 impl Settings {
@@ -151,6 +157,8 @@ impl Settings {
         }
         map.insert("previewLayouts".to_string(), Value::Object(layouts));
         map.insert("keyNotation".to_string(), text(&self.key_notation));
+        map.insert("rankingTemplate".to_string(), text(&self.ranking_template));
+        map.insert("rankingCount".to_string(), Value::from(self.ranking_count));
         Value::Object(map)
     }
 }
@@ -190,6 +198,8 @@ pub fn default_settings() -> Settings {
         preview_template: "default".to_string(),
         preview_layouts: Vec::new(),
         key_notation: KEY_NOTATIONS[0].to_string(),
+        ranking_template: "chart".to_string(),
+        ranking_count: RANKING_COUNTS[0],
     }
 }
 
@@ -311,6 +321,17 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
     if let Some(notation) = raw.get("keyNotation").and_then(Value::as_str) {
         if KEY_NOTATIONS.contains(&notation) {
             result.key_notation = notation.to_string();
+        }
+    }
+    if let Some(name) = raw.get("rankingTemplate").and_then(Value::as_str) {
+        if is_template_name(name) {
+            result.ranking_template = name.to_string();
+        }
+    }
+    // int だけを受ける（10.0、"10"、true は不正）
+    if let Some(count) = raw.get("rankingCount").and_then(Value::as_i64) {
+        if RANKING_COUNTS.contains(&count) {
+            result.ranking_count = count;
         }
     }
     result
@@ -575,6 +596,49 @@ mod tests {
     }
 
     #[test]
+    fn ranking_settings_validation() {
+        let d = default_settings();
+        assert_eq!(d.ranking_template, "chart");
+        assert_eq!(d.ranking_count, 10);
+        let got = norm(json!({"rankingTemplate": "podium", "rankingCount": 30}));
+        assert_eq!(got.ranking_template, "podium");
+        assert_eq!(got.ranking_count, 30);
+        let mut base = default_settings();
+        base.ranking_template = "swing".to_string();
+        base.ranking_count = 20;
+        for bad in [
+            json!(null),
+            json!(1),
+            json!(["a"]),
+            json!("../x"),
+            json!(""),
+            json!(" a"),
+            json!("a\n"),
+        ] {
+            let got = normalize(&json!({"rankingTemplate": bad}), &base);
+            assert_eq!(got.ranking_template, "swing", "{bad}");
+        }
+        for bad in [
+            json!(null),
+            json!(0),
+            json!(15),
+            json!(40),
+            json!(10.0),
+            json!("10"),
+            json!(true),
+            json!([10]),
+        ] {
+            let got = normalize(&json!({"rankingCount": bad}), &base);
+            assert_eq!(got.ranking_count, 20, "{bad}");
+        }
+        // 読めた値は保存して読み直しても変わらない
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        save_settings(&path, &base).unwrap();
+        assert_eq!(load_settings(&path), base);
+    }
+
+    #[test]
     fn template_name_rule() {
         for name in [
             "default",
@@ -778,7 +842,9 @@ mod tests {
       "widths": {}
     }
   },
-  "keyNotation": "classic"
+  "keyNotation": "classic",
+  "rankingTemplate": "chart",
+  "rankingCount": 10
 }
 "##;
 
@@ -837,7 +903,9 @@ mod tests {
   "djName": "",
   "previewTemplate": "default",
   "previewLayouts": {},
-  "keyNotation": "alphanumeric"
+  "keyNotation": "alphanumeric",
+  "rankingTemplate": "chart",
+  "rankingCount": 10
 }
 "##;
         // 取得元の URL はソースに書かない決まりなので、同梱のファイルから差し込む
@@ -872,7 +940,9 @@ mod tests {
                 "djName",
                 "previewTemplate",
                 "previewLayouts",
-                "keyNotation"
+                "keyNotation",
+                "rankingTemplate",
+                "rankingCount"
             ]
         );
         let layout_json = layout(None, &[("b", 20), ("a", 30)]).to_json();

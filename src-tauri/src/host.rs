@@ -31,6 +31,8 @@ const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログ
 const MAIN_LABEL: &str = "main";
 const PREVIEW_LABEL: &str = "preview";
 const PREVIEW_TITLE: &str = "セトリ編集・画像化";
+const RANKING_LABEL: &str = "ranking";
+const RANKING_TITLE: &str = "よく掛けた曲";
 /// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
@@ -45,6 +47,7 @@ struct TauriHost {
     storage: PathBuf,
     main_loaded: AtomicBool,
     preview_loaded: AtomicBool,
+    ranking_loaded: AtomicBool,
     updater: Updater,
     /// ウィンドウの位置と大きさ
     windows: WindowStates,
@@ -59,6 +62,7 @@ impl TauriHost {
             storage,
             main_loaded: AtomicBool::new(false),
             preview_loaded: AtomicBool::new(false),
+            ranking_loaded: AtomicBool::new(false),
             updater,
             windows,
             asking: AtomicBool::new(false),
@@ -69,15 +73,16 @@ impl TauriHost {
         let label = match kind {
             WindowKind::Main => MAIN_LABEL,
             WindowKind::Preview => PREVIEW_LABEL,
+            WindowKind::Ranking => RANKING_LABEL,
         };
         self.handle.get()?.get_webview_window(label)
     }
 
     fn loaded(&self, label: &str) -> &AtomicBool {
-        if label == MAIN_LABEL {
-            &self.main_loaded
-        } else {
-            &self.preview_loaded
+        match label {
+            MAIN_LABEL => &self.main_loaded,
+            RANKING_LABEL => &self.ranking_loaded,
+            _ => &self.preview_loaded,
         }
     }
 
@@ -86,6 +91,58 @@ impl TauriHost {
     fn restore_window(&self, window: &WebviewWindow) {
         if let (Some(placement), Ok(hwnd)) = (self.windows.get(window.label()), window.hwnd()) {
             window_state::apply(hwnd, &placement, &screens(window));
+        }
+    }
+
+    /// メインの子ウィンドウ（セトリ編集・画像化、よく掛けた曲）を開く。開いていれば番号を変えて移動し、前に出す。
+    fn open_child(
+        &self,
+        label: &str,
+        page: &str,
+        title: &str,
+        size: (f64, f64),
+        serial: u64,
+    ) -> bool {
+        let Some(handle) = self.handle.get() else {
+            return false;
+        };
+        let query = format!("v={serial}");
+        if let Some(existing) = handle.get_webview_window(label) {
+            // 同じ URL を読み直させても WebView2 は再読み込みしないので、番号を変えて移動する
+            let Ok(mut url) = existing.url() else {
+                return false;
+            };
+            url.set_path(&format!("/{page}"));
+            url.set_query(Some(&query));
+            if existing.navigate(url).is_err() {
+                return false;
+            }
+            let _ = existing.unminimize();
+            let _ = existing.set_focus();
+            return true;
+        }
+        let Some(main) = handle.get_webview_window(MAIN_LABEL) else {
+            return false;
+        };
+        let url = WebviewUrl::App(format!("{page}?{query}").into());
+        let builder = base_builder(handle, label, url, &self.storage)
+            .title(title)
+            .inner_size(size.0, size.1)
+            .min_inner_size(640.0, 480.0);
+        // メインより手前に出し、最小化も連動させる
+        let Ok(builder) = builder.parent(&main) else {
+            return false;
+        };
+        match builder.build() {
+            Ok(window) => {
+                self.restore_window(&window);
+                harden(&window);
+                true
+            }
+            Err(_) => {
+                logs::failure(&format!("{label}.open"), Some("build"));
+                false
+            }
         }
     }
 
@@ -104,7 +161,7 @@ impl TauriHost {
     /// 開いているウィンドウの位置と大きさを保存する。閉じる前に呼ぶ。
     /// 変わっていなくても書く（ほかのウィンドウへ移ったときの保存が、終了までに終わらないことがあるため）
     fn remember_windows(&self) {
-        for kind in [WindowKind::Main, WindowKind::Preview] {
+        for kind in [WindowKind::Main, WindowKind::Preview, WindowKind::Ranking] {
             if let Some(window) = self.window(kind) {
                 self.record_window(&window);
             }
@@ -162,7 +219,8 @@ fn shell_open(target: &str) -> std::io::Result<()> {
 /// 閉じるボタンや Alt+F4 が押された。直した内容が残っていれば、閉じるのを止めて尋ね、よければ閉じる。
 fn close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     let host = Arc::clone(&window.state::<Arc<TauriHost>>());
-    if !window.state::<Arc<Application>>().has_unsaved_edits() {
+    // よく掛けた曲のウィンドウは直した内容を持たない。確かめずに位置を覚えて閉じる
+    if window.label() == RANKING_LABEL || !window.state::<Arc<Application>>().has_unsaved_edits() {
         host.remember_windows();
         return;
     }
@@ -230,62 +288,40 @@ impl Host for TauriHost {
     }
 
     fn open_preview(&self, serial: u64) -> bool {
-        let Some(handle) = self.handle.get() else {
-            return false;
-        };
-        let query = format!("v={serial}");
-        if let Some(existing) = handle.get_webview_window(PREVIEW_LABEL) {
-            // 同じ URL を読み直させても WebView2 は再読み込みしないので、番号を変えて移動する
-            let Ok(mut url) = existing.url() else {
-                return false;
-            };
-            url.set_path("/preview.html");
-            url.set_query(Some(&query));
-            if existing.navigate(url).is_err() {
-                return false;
-            }
-            let _ = existing.unminimize();
-            let _ = existing.set_focus();
-            return true;
-        }
-        let Some(main) = handle.get_webview_window(MAIN_LABEL) else {
-            return false;
-        };
-        let url = WebviewUrl::App(format!("preview.html?{query}").into());
-        let builder = base_builder(handle, PREVIEW_LABEL, url, &self.storage)
-            .title(PREVIEW_TITLE)
-            .inner_size(1100.0, 700.0)
-            .min_inner_size(640.0, 480.0);
-        // メインより手前に出し、最小化も連動させる
-        let Ok(builder) = builder.parent(&main) else {
-            return false;
-        };
-        match builder.build() {
-            Ok(window) => {
-                self.restore_window(&window);
-                harden(&window);
-                true
-            }
-            Err(_) => {
-                logs::failure("preview.open", Some("build"));
-                false
-            }
-        }
+        self.open_child(
+            PREVIEW_LABEL,
+            "preview.html",
+            PREVIEW_TITLE,
+            (1100.0, 700.0),
+            serial,
+        )
+    }
+
+    fn open_ranking(&self, serial: u64) -> bool {
+        self.open_child(
+            RANKING_LABEL,
+            "ranking.html",
+            RANKING_TITLE,
+            (1100.0, 760.0),
+            serial,
+        )
     }
 
     fn preview_is_open(&self) -> bool {
         self.preview_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Preview).is_some()
     }
 
-    fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
-        let window = self
-            .window(WindowKind::Preview)
-            .ok_or(CaptureError::Failed)?;
+    fn ranking_is_open(&self) -> bool {
+        self.ranking_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Ranking).is_some()
+    }
+
+    fn capture(&self, window: WindowKind, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
+        let window = self.window(window).ok_or(CaptureError::Failed)?;
         capture::capture_png(&window, clip, scale)
     }
 
-    fn freeze_preview(&self, frozen: bool) {
-        let Some(window) = self.window(WindowKind::Preview) else {
+    fn freeze(&self, window: WindowKind, frozen: bool) {
+        let Some(window) = self.window(window) else {
             return;
         };
         // 重ねる窓は UI スレッドで作って消す。画面が次に見た目を動かすのは、重ね終えてから
@@ -323,6 +359,7 @@ impl Host for TauriHost {
         let title = match window {
             WindowKind::Main => WINDOW_TITLE,
             WindowKind::Preview => PREVIEW_TITLE,
+            WindowKind::Ranking => RANKING_TITLE,
         };
         let confirmed = shell::confirm(owner, title, discard.message());
         self.asking.store(false, Ordering::SeqCst);
@@ -396,7 +433,7 @@ fn base_builder<'a>(
                 return;
             }
             let host = window.state::<Arc<TauriHost>>();
-            if window.label() == PREVIEW_LABEL {
+            if window.label() == PREVIEW_LABEL || window.label() == RANKING_LABEL {
                 // 撮影の途中で読み直された（F5 など）ら、止めた見た目を戻す
                 let _ = window.run_on_main_thread(freeze::clear);
             }
@@ -443,6 +480,7 @@ fn dispatch(
     let kind = match window.label() {
         MAIN_LABEL => WindowKind::Main,
         PREVIEW_LABEL => WindowKind::Preview,
+        RANKING_LABEL => WindowKind::Ranking,
         _ => return Err("failed"),
     };
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -489,6 +527,7 @@ commands!(
     get_settings,
     set_settings,
     open_preview,
+    open_ranking,
     open_templates_folder,
     apply_update,
     export_bundle,
@@ -509,6 +548,12 @@ commands!(
     set_preview_typing,
     copy_preview_export,
     save_preview_export,
+    get_ranking,
+    update_ranking_layout,
+    copy_ranking_text,
+    save_ranking_image,
+    copy_ranking_image,
+    freeze_ranking,
 );
 
 fn fail_startup(message: &str, code: i32) -> ! {
@@ -597,10 +642,15 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
                 host.preview_loaded.store(false, Ordering::SeqCst);
                 // 重ねていた窓はウィンドウと一緒に消えている。覚えている分を手放す
                 freeze::clear();
+            } else if window.label() == RANKING_LABEL {
+                host.ranking_loaded.store(false, Ordering::SeqCst);
+                freeze::clear();
             } else if window.label() == MAIN_LABEL {
-                // メインを閉じたら、セトリ画像のウィンドウも閉じる
-                if let Some(preview) = window.app_handle().get_webview_window(PREVIEW_LABEL) {
-                    let _ = preview.destroy();
+                // メインを閉じたら、セトリ画像とよく掛けた曲のウィンドウも閉じる
+                for label in [PREVIEW_LABEL, RANKING_LABEL] {
+                    if let Some(child) = window.app_handle().get_webview_window(label) {
+                        let _ = child.destroy();
+                    }
                 }
             }
         })

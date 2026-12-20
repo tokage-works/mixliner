@@ -668,15 +668,17 @@ fn command_lists_agree() {
     let host_rs = read_text(&manifest().join("src").join("host.rs"));
     let main_cap = read_json(&manifest().join("capabilities").join("main.json"));
     let preview_cap = read_json(&manifest().join("capabilities").join("preview.json"));
+    let ranking_cap = read_json(&manifest().join("capabilities").join("ranking.json"));
 
     let app: BTreeSet<String> = rsr::app::MAIN_COMMANDS
         .iter()
         .chain(rsr::app::PREVIEW_COMMANDS)
+        .chain(rsr::app::RANKING_COMMANDS)
         .map(|s| s.to_string())
         .collect();
     assert!(app.len() > 10);
     let mut caps = BTreeSet::new();
-    for cap in [&main_cap, &preview_cap] {
+    for cap in [&main_cap, &preview_cap, &ranking_cap] {
         caps.extend(permission_names(cap).unwrap_or_default());
     }
 
@@ -703,6 +705,31 @@ fn command_lists_agree() {
         &preview_cap,
         "preview",
         rsr::app::PREVIEW_COMMANDS,
+    ));
+    found.extend(capability_violations(
+        "capabilities/ranking.json",
+        &ranking_cap,
+        "ranking",
+        rsr::app::RANKING_COMMANDS,
+    ));
+    // tauri.conf.json が並べた capabilities だけが効く。ファイルを足しても、ここに無ければ呼べない
+    let conf = read_json(&manifest().join("tauri.conf.json"));
+    let enabled: BTreeSet<String> = conf["app"]["security"]["capabilities"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let declared: BTreeSet<String> = [&main_cap, &preview_cap, &ranking_cap]
+        .iter()
+        .filter_map(|cap| cap["identifier"].as_str().map(str::to_string))
+        .collect();
+    found.extend(difference(
+        "tauri.conf.json の capabilities と capabilities/*.json",
+        &declared,
+        &enabled,
     ));
     assert_none("画面から呼べる関数の一覧が食い違っています", found);
 }

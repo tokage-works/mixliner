@@ -20,6 +20,7 @@ const REASONS = {
   bad_key_format: "鍵の形式が違います（16 進 64 文字）。",
   no_tracks: "書き出す曲がありません。",
   no_window: "セトリ編集・画像化のウィンドウを開けませんでした。",
+  open_failed: "よく掛けた曲のウィンドウを開けませんでした。",
   bundle_missing: "選んだフォルダに data.json がありません。書き出したフォルダ（rsr-data_…）そのものを選んでください。",
   bundle_invalid: "data.json の形式が違うため読み込めません。",
   bundle_too_new: "新しい版で書き出したデータのため読み込めません。アプリを更新してください。",
@@ -269,6 +270,12 @@ async function openLink(event) {
 // 閉じるボタンと同じ。直した内容が残っていれば、アプリの側が確かめる
 function quitApp() {
   return call("quit");
+}
+
+// よく掛けた曲のランキングは別ウィンドウで開く。開けなかったときだけ知らせる
+async function openRanking() {
+  const result = await call("open_ranking");
+  if (!result.ok) showToast(reasonText(result.reason), [], true);
 }
 
 async function openAbout() {
@@ -1351,6 +1358,8 @@ function menuModel() {
           run: () => stepMonth(-1),
         },
         { label: "次の月", disabled: !state.month || state.month >= months[0], run: () => stepMonth(1) },
+        { separator: true },
+        { label: "よく掛けた曲…", run: openRanking },
         { separator: true },
         { heading: true, label: "一覧に出すデータ" },
         ...sources,

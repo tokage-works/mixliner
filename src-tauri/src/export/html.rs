@@ -29,7 +29,7 @@ const WIDTH_MIN: i64 = 320;
 const WIDTH_MAX: i64 = 4000;
 const WIDTH_DEFAULT: i64 = 1080;
 /// ブロックの位置に差し込む目印（テンプレートに現れない文字を使う）
-const MARKER: &str = "\u{0}tracks\u{0}";
+pub(crate) const MARKER: &str = "\u{0}tracks\u{0}";
 /// テンプレートのファイルの上限。これを超えるものは一覧に出さない
 pub const MAX_TEMPLATE_BYTES: u64 = 1024 * 1024;
 
@@ -38,7 +38,7 @@ fn compile(pattern: &str) -> Regex {
     Regex::new(pattern).expect("固定の正規表現")
 }
 
-fn block_regex() -> &'static Regex {
+pub(crate) fn block_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         compile(
@@ -58,7 +58,7 @@ fn block_regex() -> &'static Regex {
     })
 }
 
-fn placeholder_regex() -> &'static Regex {
+pub(crate) fn placeholder_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| compile(&[r"\{\{", WS, r"*([A-Za-z0-9_]+)", WS, r"*\}\}"].concat()))
 }
@@ -139,12 +139,14 @@ fn meta_regex(name: &str) -> Regex {
     ))
 }
 
-fn meta_content(text: &str, name: &str) -> Option<String> {
+pub(crate) fn meta_content(text: &str, name: &str) -> Option<String> {
     static WIDTH: OnceLock<Regex> = OnceLock::new();
     static COLUMNS: OnceLock<Regex> = OnceLock::new();
     static HIDDEN: OnceLock<Regex> = OnceLock::new();
     static GROUP: OnceLock<Regex> = OnceLock::new();
+    static LABEL: OnceLock<Regex> = OnceLock::new();
     let cell = match name {
+        "label" => &LABEL,
         "width" => &WIDTH,
         "columns" => &COLUMNS,
         "group" => &GROUP,
@@ -365,7 +367,7 @@ fn round_bpm(bpm: Option<f64>) -> String {
 }
 
 /// 1 回の走査で置き換える（値の中の {{x}} は展開しない）。未知の名前は空にする。
-fn substitute(text: &str, values: &HashMap<&str, String>) -> String {
+pub(crate) fn substitute(text: &str, values: &HashMap<&str, String>) -> String {
     placeholder_regex()
         .replace_all(text, |caps: &Captures| {
             html_escape(values.get(&caps[1]).map_or("", String::as_str))

@@ -71,6 +71,12 @@ rekordbox 7.2 の実 DB のコピーで確認した（2026-11-01〜02、姉妹�
   - **`rb_local_deleted=1` の行が多い**（数万行）。除かないと、同じタグが何度も出る。`djmdMyTag` にも削除済みの行がある。
   - rekordbox の一覧の「Peak / Chill / …」は、グループの `Seq`、タグの `Seq` の順に並べたものと一致する。
 
+### 2026-12-20 に実 DB のコピーで確かめたこと（登録日）
+
+- rekordbox のコレクションの「追加日」は `djmdContent.StockDate`。`YYYY-MM-DD` の文字列で、NULL の曲もある（5 万曲のうち約 2 千曲）。
+- 似た列の `DateCreated`（`YYYY-MM-DD`。空の曲もある）は、ほとんどの曲で `StockDate` と同じだが、1 日ずれる曲がある。画面の「追加日」と合ったのは `StockDate` だった（ずれる 2 曲で確かめた）。
+- `djmdContent.created_at`（UTC）は行を作った時刻。日付は `StockDate` と合わないことがあるので使わない。
+
 ## 再生時間設定（playedTime）
 
 - `%APPDATA%\Pioneer\rekordbox6\rekordbox3.settings` の `<VALUE name="playedTime" val="15"/>`。

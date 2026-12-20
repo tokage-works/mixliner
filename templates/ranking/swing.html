@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:width" content="1080">
+<meta name="rsr:label" content="Electro Swing（アール・デコ）">
+<title>{{heading}}</title>
+<style>
+/* Electro Swing 向け。セトリの swing-deco と同じ、アール・デコの劇場のプログラム。
+   青黒い地に金の細い線、扇形の日の出の飾り。金は飾り、欄の名前、順位に使う */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #0f1418; }
+body { width: 1080px; margin: 0; padding: 32px 44px 30px; background: #0f1418; color: #efe6d2;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.3; }
+header { text-align: center; }
+/* 日の出の扇：下の中央から 10 度ごとに金の線を出し、中心に半円を重ねる */
+.fan { width: 176px; height: 88px; margin: 0 auto; border-radius: 88px 88px 0 0;
+  background: radial-gradient(circle at 50% 100%, #0f1418 0 26px, #d8b56a 26px 28px, #0f1418 28px 34px, transparent 34px),
+    repeating-conic-gradient(from 269.25deg at 50% 100%, #d8b56a 0deg 1.5deg, transparent 1.5deg 10deg); }
+.label { margin: 16px 0 0; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 13px; letter-spacing: .4em; color: #d8b56a; }
+h1 { margin: 8px 0 0; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 42px; font-weight: 300; line-height: 1.15; letter-spacing: .06em; overflow-wrap: anywhere; word-break: auto-phrase; }
+/* 2 本線の間にひし形 */
+.rule { display: flex; align-items: center; gap: 12px; width: 520px; margin: 14px auto 10px; }
+.rule::before, .rule::after { content: ""; flex: 1; height: 4px; border-top: 1px solid #d8b56a; border-bottom: 1px solid #d8b56a; }
+.rule span { width: 8px; height: 8px; background: #d8b56a; transform: rotate(45deg); }
+.meta { margin: 0 0 20px; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; letter-spacing: .2em; color: #b9ae95; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  ·  "; white-space: pre; color: #d8b56a; }
+.head, .row { display: flex; align-items: center; gap: 16px; padding: 0 8px; }
+.head .art { border: 0; background: none; }
+.head .rank { font-size: 12px; font-weight: 400; }
+.head { height: 28px; border-top: 1px solid #d8b56a; border-bottom: 1px solid #d8b56a; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 12px; letter-spacing: .22em; color: #d8b56a; }
+.row { height: 52px; border-bottom: 1px solid #262c31; }
+.rank { flex: none; width: 52px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 26px; font-weight: 300; font-variant-numeric: tabular-nums; color: #d8b56a; }
+.row:nth-child(-n+3) .rank { font-weight: 600; }
+.art { flex: none; width: 40px; height: 40px; overflow: hidden; border: 1px solid #d8b56a; background: #1b2227; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+img[src=""] { display: none; }
+.main { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { display: inline; font-size: 16px; font-weight: 600; letter-spacing: .02em; }
+.artist { display: inline; margin-left: 12px; font-size: 13px; color: #b9ae95; }
+.mark { display: none; margin-left: 10px; font-family: "Bahnschrift", sans-serif; font-size: 12px; letter-spacing: .24em; color: #d8b56a; vertical-align: 2px; }
+.mark::before { content: "◆ "; }
+.row.new .mark { display: inline; }
+.sets { flex: none; width: 110px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.sets b { font-size: 19px; font-weight: 600; }
+.sets small { font-size: 12px; letter-spacing: .2em; color: #b9ae95; }
+.added { flex: none; width: 100px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 13px; color: #b9ae95; font-variant-numeric: tabular-nums; }
+.foot { margin: 12px 0 0; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 12px; letter-spacing: .2em; color: #b9ae95; }
+.foot b { font-weight: 400; color: #d8b56a; }
+</style>
+</head>
+<body>
+<header>
+<div class="fan"></div>
+<p class="label">THE HIT PARADE</p>
+<h1>{{heading}}</h1>
+<div class="rule"><span></span></div>
+<p class="meta"><span>{{period}}</span><span>{{dj}}</span><span>{{set_count}} SETS</span></p>
+</header>
+<div class="head"><span class="rank">No.</span><span class="art"></span><span class="main">TITLE</span><span class="sets">SETS</span><span class="added">ADDED</span></div>
+<div class="list">
+<!--tracks-->
+<div class="row {{new}}"><div class="rank">{{rank}}</div><div class="art"><img src="{{artwork}}" alt=""></div><div class="main"><div class="title">{{title}}</div><div class="artist">{{artist}}</div><span class="mark">NEW</span></div><div class="sets"><b>{{sets}}</b></div><div class="added">{{date_added}}</div></div>
+<!--/tracks-->
+</div>
+<p class="foot"><b>◆ NEW</b>  ADDED IN THIS PERIOD</p>
+</body>
+</html>

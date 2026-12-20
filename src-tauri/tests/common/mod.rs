@@ -34,7 +34,7 @@ CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255), 
   KeyID VARCHAR(255), BPM INTEGER, Length INTEGER, ImagePath VARCHAR(255), ReleaseDate VARCHAR(255),
   Rating REAL, BigNumber INTEGER, Waveform BLOB, Commnt VARCHAR(255), ReleaseYear INTEGER,
   DJPlayCount INTEGER, RemixerID VARCHAR(255), ComposerID VARCHAR(255),
-  OrgArtistID VARCHAR(255));
+  OrgArtistID VARCHAR(255), StockDate VARCHAR(255));
 CREATE TABLE djmdMyTag (ID VARCHAR(255) PRIMARY KEY, Seq INTEGER, Name VARCHAR(255),
   Attribute INTEGER, ParentID VARCHAR(255), rb_local_deleted TINYINT(1));
 CREATE TABLE djmdSongMyTag (ID VARCHAR(255) PRIMARY KEY, MyTagID VARCHAR(255),
@@ -415,6 +415,19 @@ pub fn build_writer(db_path: &Path, key: Option<&str>) -> Connection {
             &[&comment, &year, &plays, &remixer, &composer, &org, &id],
         );
     }
+    // 追加日：実在する日付、形が違う値、実在しない日付、NULL（1002 ほか）
+    for (id, date) in [
+        ("1000", Some("2026-10-30")),
+        ("1001", Some("2026-02-30")),
+        ("1005", Some(" 2025-12-17 ")),
+        ("1004", Some("12/17/2025")),
+    ] {
+        exec(
+            &db,
+            "UPDATE djmdContent SET StockDate = ?1 WHERE ID = ?2",
+            &[&date, &id],
+        );
+    }
     for tag in MYTAGS {
         exec(
             &db,
@@ -782,6 +795,65 @@ fn insert_demo_session(
     }
 }
 
+/// デモの曲の追加日（djmdContent.StockDate。曲の番号は DEMO_TRACKS の順）。
+/// 年ごとのランキングで、期間内に追加した曲（NEW）とそうでない曲が混ざるようにしている
+const DEMO_STOCK_DATES: [&str; 10] = [
+    "2024-06-15",
+    "2025-03-02",
+    "2025-07-21",
+    "2026-01-05",
+    "2023-11-30",
+    "2026-05-12",
+    "2025-12-24",
+    "2022-09-09",
+    "2026-08-01",
+    "2025-10-10",
+];
+
+/// ランキング用に足すデモの回：年, 月, 日, 曲の番号。同じ曲が何度も出て、年ごとに順位が変わる。
+/// 11 時 UTC（日本時間の 20 時）に始める
+const DEMO_RANKING_DAYS: [(i32, u32, u32, &[usize]); 8] = [
+    (2025, 3, 8, &[0, 1, 2, 3, 4]),
+    (2025, 5, 17, &[0, 2, 4, 6, 8]),
+    (2025, 8, 23, &[0, 1, 3, 5, 7, 9]),
+    (2025, 12, 27, &[0, 2, 3, 6, 7]),
+    (2026, 1, 18, &[0, 3, 5, 6]),
+    (2026, 3, 14, &[0, 2, 3, 8, 9]),
+    (2026, 6, 6, &[3, 0, 2, 7]),
+    (2026, 9, 19, &[0, 3, 2, 4, 1]),
+];
+
+/// 履歴のフォルダ（年、月）を足す。すでにあれば足さない
+fn insert_demo_folder(db: &Connection, id: &str, name: &str, parent: &str, date: &str) {
+    exec(
+        db,
+        "INSERT OR IGNORE INTO djmdHistory (ID, Seq, Name, Attribute, ParentID, DateCreated, \
+         rb_local_deleted, created_at, updated_at) VALUES (?1, 9, ?2, 1, ?3, ?4, 0, \
+         ?4 || ' 00:00:00.000 +00:00', ?4 || ' 00:00:00.000 +00:00')",
+        &[&id, &name, &parent, &date],
+    );
+}
+
+/// ランキングの確かめ用に、2025 年と 2026 年の回を足す（DEMO_RANKING_DAYS）。
+fn insert_demo_ranking_days(db: &Connection) {
+    for (year, month, day, tracks) in DEMO_RANKING_DAYS {
+        let year_id = format!("h-{year}");
+        let month_id = format!("h-{year}-{month:02}");
+        let date = format!("{year}-{month:02}-{day:02}");
+        // 2026 年のフォルダは固定の架空の DB にあるので、足されない（INSERT OR IGNORE）
+        insert_demo_folder(db, &year_id, &year.to_string(), "root", &date);
+        insert_demo_folder(db, &month_id, &format!("{month:02}"), &year_id, &date);
+        insert_demo_session(
+            db,
+            &format!("h-{year}-{month:02}{day:02}"),
+            &format!("{day:02}"),
+            &month_id,
+            demo_start(year, month, day, 11),
+            tracks,
+        );
+    }
+}
+
 fn demo_start(year: i32, month: u32, day: u32, hour: u32) -> chrono::NaiveDateTime {
     chrono::NaiveDate::from_ymd_opt(year, month, day)
         .and_then(|date| date.and_hms_opt(hour, 0, 0))
@@ -790,7 +862,8 @@ fn demo_start(year: i32, month: u32, day: u32, hour: u32) -> chrono::NaiveDateTi
 
 /// dest に、平文のデモの DB（master.db と share）を作る。-wal は残さない（rekordbox の終了後と同じ形）。
 /// 中身は固定の架空の DB（端の場合の確かめ用）に、アートワークつきのデモの回を 2 つ
-/// （DEMO_DAY と DEMO_PREVIOUS_MONTH）足したもの。master.db のパスを返す。
+/// （DEMO_DAY と DEMO_PREVIOUS_MONTH）と、ランキングの確かめ用の 2025 年、2026 年の回（DEMO_RANKING_DAYS）を
+/// 足したもの。master.db のパスを返す。
 pub fn build_demo(dest: &Path) -> PathBuf {
     fs::create_dir_all(dest).unwrap_or_else(|_| panic!("フォルダを作る"));
     let path = build_fixture(dest, None);
@@ -824,8 +897,8 @@ pub fn build_demo(dest: &Path) -> PathBuf {
             exec(
                 &db,
                 "INSERT INTO djmdContent (ID, FolderPath, Title, ArtistID, AlbumID, GenreID, \
-                 LabelID, KeyID, BPM, Length, ImagePath, ReleaseYear, DJPlayCount) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                 LabelID, KeyID, BPM, Length, ImagePath, ReleaseYear, DJPlayCount, StockDate) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 &[
                     &content_id,
                     &folder,
@@ -840,6 +913,7 @@ pub fn build_demo(dest: &Path) -> PathBuf {
                     &image,
                     &year,
                     &(number as i64),
+                    &DEMO_STOCK_DATES[index % DEMO_STOCK_DATES.len()],
                 ],
             );
         }
@@ -861,6 +935,7 @@ pub fn build_demo(dest: &Path) -> PathBuf {
             demo_start(2026, 10, 12, 12),
             &[2, 4, 5, 6, 7, 8],
         );
+        insert_demo_ranking_days(&db);
         db.execute_batch("COMMIT")
             .unwrap_or_else(|_| panic!("COMMIT"));
         // -wal を本体に書き戻して、WAL をやめる（-wal と -shm を残さない）

@@ -77,6 +77,7 @@ pub fn bundle_track_json(track: &PlayedTrack, played: PlayedTime, artwork: Optio
         "comment": track.comment,
         "release_year": track.release_year,
         "play_count": track.play_count,
+        "date_added": track.date_added,
         "remixer": track.remixer,
         "composer": track.composer,
         "original_artist": track.original_artist,

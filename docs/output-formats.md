@@ -82,7 +82,7 @@ rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最
   - `format`：`rekordbox-setlist-recorder-data`。`format_version`：`1`（既存のキーの意味を変えたら上げる。キーを足すだけなら上げない）。
   - `meta`：`tool`、`tool_version`、`exported_at_utc`、`time_zone`、`played_time_sec`、`played_time_source`、`start_formula`、`dj_name`（設定の DJ 名。空なら `null`）、`scope`（`{"kind":"month","month":"2026-12"}` か `{"kind":"session","history_id":…,"name":…}`）。
   - `sessions`：曲が入っている履歴プレイリスト。`history_id`（無い行のまとまりは `null`）、`name`、`track_count`（履歴全体の曲数。月で書き出したときは月の外の曲も数える）、`first_created_at_utc`、`last_created_at_utc`。
-  - `tracks`（再生順）：`song_history_id`、`rowid`、`history_id`、`track_no`、`content_id`、`created_at_utc`、`start_utc`（`created_at − playedTime`）、`title`、`artist`、`album`、`genre`、`label`、`key`（DB の値のまま）、`bpm`、`length_seconds`、`spotify_track_id`、`encrypted_fields`、`rating`（0〜5）、`comment`、`release_year`、`play_count`、`remixer`、`composer`、`original_artist`、`my_tags`、`artwork`。
+  - `tracks`（再生順）：`song_history_id`、`rowid`、`history_id`、`track_no`、`content_id`、`created_at_utc`、`start_utc`（`created_at − playedTime`）、`title`、`artist`、`album`、`genre`、`label`、`key`（DB の値のまま）、`bpm`、`length_seconds`、`spotify_track_id`、`encrypted_fields`、`rating`（0〜5）、`comment`、`release_year`、`play_count`、`date_added`（rekordbox の追加日。djmdContent.StockDate。YYYY-MM-DD。なければ null）、`remixer`、`composer`、`original_artist`、`my_tags`、`artwork`。
   - `tracks[].artwork`：フォルダからの相対パス（`artwork/<名前>`）。画像が無い、読めない曲は `null`。
 - アートワークは、HTML セトリと同じ確認（share の中、jpg と png、2 MiB 以下）を通ったものだけを写す。名前は中身のハッシュなので、同じ画像は 1 つのファイルになり、別の書き出しと混ぜても名前がぶつからない。読めなかった曲があれば、画面に曲数を出す。
 - 元の画像のパス（`ImagePath`）と鍵は書かない。
@@ -91,6 +91,23 @@ rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最
   - 曲は `song_history_id` と `created_at_utc`（RFC 3339）が読めるものだけを取る（ID が重なれば後のものを除く）。ほかの項目は、型が違えば無いものとみなす。
   - 開始時刻は `created_at_utc − meta.played_time_sec`（`start_utc` は読まない）。履歴は `tracks` から作り直し、`sessions` からは名前だけを使う。
   - `tracks[].artwork` はフォルダの中の画像だけを読む（フォルダの外を指すもの、jpg と png 以外、2 MiB を超えるものは画像なし）。
+
+## よく掛けた曲のテキスト
+
+よく掛けた曲のウィンドウの「テキストをコピー」で作る（`src-tauri/src/ranking.rs` の `ranking_text`）。改行は LF。
+
+```text
+直近 1 年によく掛けた曲 Top 3
+（2025/12/20〜2026/12/20）
+1. Kite & Compass - Paper Planets（6 セット） NEW
+1. Nova Parcel - Glass Garden (Extended Mix)（6 セット）
+3. Aster Field - Afterglow Machine（4 セット）
+```
+
+- 1 行目は見出しと件数。年のときは `2025 年によく掛けた曲 Top 10` で、2 行目の期間は出さない。
+- 件数は、件数の欄（10／20／30）と曲の数の少ないほう。同じ順位が件数の境目をまたいでも、件数で切る。
+- 曲は `順位. アーティスト - 曲名（セット数 セット）`。アーティストが無ければ曲名だけ、曲名が読めない Spotify の曲は `(Spotify) <ID>`（一覧と同じ）。期間の中で追加した曲は行末に ` NEW`。
+- 掛けた曲が無いときは、見出しの次の行に `掛けた曲はありません`。
 
 ## その他
 

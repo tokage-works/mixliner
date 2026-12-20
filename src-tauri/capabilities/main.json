@@ -15,6 +15,7 @@
     "allow-get-settings",
     "allow-set-settings",
     "allow-open-preview",
+    "allow-open-ranking",
     "allow-apply-update",
     "allow-export-bundle",
     "allow-import-bundle",

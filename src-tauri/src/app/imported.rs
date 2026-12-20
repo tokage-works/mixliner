@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 use super::bundle::{BUNDLE_DATA_FILE, BUNDLE_FORMAT, BUNDLE_VERSION};
 use crate::artwork::ArtworkLoader;
-use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack, Session};
+use crate::model::{clean_date, PlayedTime, PlayedTimeSource, PlayedTrack, Session};
 
 /// data.json の大きさの上限（64 MiB）。1 か月分で数 MB なので十分に大きい
 const MAX_DATA_BYTES: u64 = 64 * 1024 * 1024;
@@ -288,6 +288,7 @@ fn track_of(row: &Map<String, Value>) -> Option<PlayedTrack> {
     track.comment = text_of(row, "comment");
     track.release_year = int_of(row, "release_year");
     track.play_count = int_of(row, "play_count");
+    track.date_added = text_of(row, "date_added").as_deref().and_then(clean_date);
     track.remixer = text_of(row, "remixer");
     track.composer = text_of(row, "composer");
     track.original_artist = text_of(row, "original_artist");

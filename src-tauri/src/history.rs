@@ -10,7 +10,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{params_from_iter, Connection};
 
 use crate::jscompat::py_strip;
-use crate::model::{normalize_rating, PlayedTrack, Session};
+use crate::model::{clean_date, normalize_rating, PlayedTrack, Session};
 use crate::rb::normalize::{build_track, text_or_null, ContentValues, SqlValue, TrackSource};
 use crate::rb::schema::{inspect_schema, name_column, quote_ident, table_columns, SchemaInfo};
 use crate::timing::parse_created_at;
@@ -28,7 +28,7 @@ const NAME_JOINS: [(&str, &str, &str); 8] = [
     ("composer", "ComposerID", "djmdArtist"),
     ("original_artist", "OrgArtistID", "djmdArtist"),
 ];
-const CONTENT_COLUMNS: [&str; 9] = [
+const CONTENT_COLUMNS: [&str; 10] = [
     "Title",
     "BPM",
     "Length",
@@ -38,6 +38,7 @@ const CONTENT_COLUMNS: [&str; 9] = [
     "Commnt",
     "ReleaseYear",
     "DJPlayCount",
+    "StockDate",
 ];
 /// IN (?, ?, ...) に渡すパラメータの 1 回あたりの最大数（SQLite の上限対策）
 const IN_CHUNK: usize = 500;
@@ -454,6 +455,9 @@ fn query_tracks(
                 comment: comment(&at(&values, "Commnt")),
                 release_year: release_year(&at(&values, "ReleaseYear")),
                 play_count: play_count(&at(&values, "DJPlayCount")),
+                date_added: text_or_null(&at(&values, "StockDate"))
+                    .as_deref()
+                    .and_then(clean_date),
                 remixer: text_or_null(&at(&values, "remixer")),
                 composer: text_or_null(&at(&values, "composer")),
                 original_artist: text_or_null(&at(&values, "original_artist")),

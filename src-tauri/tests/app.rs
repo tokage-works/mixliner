@@ -14,6 +14,7 @@ use common::{
 use rsr::app::{
     parse_elapsed, parse_local_input, parse_month, parse_session_key, sanitize, session_key,
     AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
+    RANKING_COMMANDS,
 };
 use rsr::capture::{CaptureError, Clip};
 use rsr::jscompat::now_ms;
@@ -51,8 +52,17 @@ struct HostState {
     open_preview_fails: bool,
     preview_open: bool,
     preview_serials: Vec<u64>,
+    /// セトリ編集・画像化の撮影と静止画
     captures: Vec<(Clip, f64)>,
     freezes: Vec<bool>,
+    /// よく掛けた曲の撮影と静止画
+    ranking_captures: Vec<(Clip, f64)>,
+    ranking_freezes: Vec<bool>,
+    /// capture に渡されたウィンドウの種類（呼ばれた順）
+    capture_windows: Vec<WindowKind>,
+    open_ranking_fails: bool,
+    ranking_open: bool,
+    ranking_serials: Vec<u64>,
     fail_capture: bool,
     copied_images: Vec<Vec<u8>>,
     opened_folders: Vec<String>,
@@ -158,20 +168,39 @@ impl Host for FakeHost {
         self.with(|s| s.preview_open)
     }
 
-    fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
+    fn open_ranking(&self, serial: u64) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.ranking_serials.push(serial);
+            !s.open_ranking_fails
+        })
+    }
+
+    fn ranking_is_open(&self) -> bool {
+        self.with(|s| s.ranking_open)
+    }
+
+    fn capture(&self, window: WindowKind, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
         self.run_hook();
         self.with(|s| {
             if s.fail_capture {
                 return Err(CaptureError::Failed);
             }
-            s.captures.push((clip, scale));
+            s.capture_windows.push(window);
+            match window {
+                WindowKind::Ranking => s.ranking_captures.push((clip, scale)),
+                _ => s.captures.push((clip, scale)),
+            }
             Ok(PNG_BYTES.to_vec())
         })
     }
 
-    fn freeze_preview(&self, frozen: bool) {
+    fn freeze(&self, window: WindowKind, frozen: bool) {
         self.run_hook();
-        self.with(|s| s.freezes.push(frozen));
+        self.with(|s| match window {
+            WindowKind::Ranking => s.ranking_freezes.push(frozen),
+            _ => s.freezes.push(frozen),
+        });
     }
 
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
@@ -419,8 +448,9 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 #[test]
 fn dispatch_matches_command_lists() {
     let env = Env::new();
-    assert_eq!(MAIN_COMMANDS.len(), 18);
+    assert_eq!(MAIN_COMMANDS.len(), 19);
     assert_eq!(PREVIEW_COMMANDS.len(), 11);
+    assert_eq!(RANKING_COMMANDS.len(), 6);
     for name in MAIN_COMMANDS {
         assert!(
             env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
@@ -432,6 +462,24 @@ fn dispatch_matches_command_lists() {
                 "{name}"
             );
         }
+        assert!(
+            env.app.dispatch(WindowKind::Ranking, name, &[]).is_none(),
+            "{name}"
+        );
+    }
+    for name in RANKING_COMMANDS {
+        assert!(
+            env.app.dispatch(WindowKind::Ranking, name, &[]).is_some(),
+            "{name}"
+        );
+        assert!(
+            env.app.dispatch(WindowKind::Main, name, &[]).is_none(),
+            "{name}"
+        );
+        assert!(
+            env.app.dispatch(WindowKind::Preview, name, &[]).is_none(),
+            "{name}"
+        );
     }
     for name in PREVIEW_COMMANDS {
         assert!(
@@ -3021,6 +3069,7 @@ fn export_bundle_writes_session_and_keeps_listed_tracks() {
             "rating",
             "comment",
             "my_tags",
+            "date_added",
             "encrypted_fields",
             "artwork",
         ] {
@@ -3247,6 +3296,14 @@ fn imported_bundle_keeps_played_time_and_exports_with_artwork() {
     assert_eq!(again["ok"], true, "{again}");
     let copy = read_bundle(&PathBuf::from(str_of(&again, "path")));
     assert_eq!(copy["tracks"], original["tracks"]);
+    // 追加日は書き出し→取り込み→書き出しで残る
+    let dates: Vec<&str> = copy["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["date_added"].as_str())
+        .collect();
+    assert!(dates.contains(&"2026-10-30"), "{dates:?}");
     assert_eq!(copy["meta"]["played_time_sec"], 15);
     assert_eq!(again["artworkCount"], original_artwork_count(&original));
 
@@ -3725,4 +3782,484 @@ fn preview_templates_are_grouped_by_the_meta() {
         .map(|name| name.as_str().unwrap())
         .collect();
     assert_eq!(all, flat);
+}
+
+// ---- よく掛けた曲 ----
+
+fn ranking_entries(result: &Value) -> Vec<Value> {
+    result["entries"].as_array().unwrap().clone()
+}
+
+#[test]
+fn open_ranking_passes_a_new_serial_and_reports_failure() {
+    let env = Env::new();
+    assert_eq!(env.app.open_ranking(), json!({"ok": true}));
+    assert_eq!(env.app.open_ranking(), json!({"ok": true}));
+    assert_eq!(env.host.with(|st| st.ranking_serials.clone()), vec![1, 2]);
+    // セトリ編集・画像化の番号とは別
+    assert!(env.host.with(|st| st.preview_serials.is_empty()));
+    // メインだけから呼べる
+    assert!(env
+        .app
+        .dispatch(WindowKind::Ranking, "open_ranking", &[])
+        .is_none());
+    assert!(env
+        .app
+        .dispatch(WindowKind::Preview, "open_ranking", &[])
+        .is_none());
+    assert_eq!(
+        env.app.dispatch(WindowKind::Main, "open_ranking", &[]),
+        Some(json!({"ok": true}))
+    );
+    env.host.with(|st| st.open_ranking_fails = true);
+    assert_eq!(env.app.open_ranking()["reason"], "open_failed");
+}
+
+#[test]
+fn ranking_window_accepts_only_ranking_commands() {
+    let env = Env::new();
+    for name in RANKING_COMMANDS {
+        assert!(!MAIN_COMMANDS.contains(name), "{name}");
+        assert!(!PREVIEW_COMMANDS.contains(name), "{name}");
+        assert!(
+            env.app
+                .dispatch(WindowKind::Main, name, &[json!({})])
+                .is_none(),
+            "{name} がメインから呼べる"
+        );
+        assert!(
+            env.app
+                .dispatch(WindowKind::Preview, name, &[json!({})])
+                .is_none(),
+            "{name} がセトリ編集から呼べる"
+        );
+    }
+    for name in ["get_status", "list_tracks", "get_preview", "open_preview"] {
+        assert!(
+            env.app
+                .dispatch(WindowKind::Ranking, name, &[json!({})])
+                .is_none(),
+            "{name}"
+        );
+    }
+    let result = env
+        .app
+        .dispatch(
+            WindowKind::Ranking,
+            "get_ranking",
+            &[json!({"period": "2026"})],
+        )
+        .unwrap();
+    assert_eq!(result["ok"], true, "{result}");
+}
+
+#[test]
+fn get_ranking_counts_sets_in_a_year() {
+    let env = Env::new();
+    let result = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["years"], json!([2026]));
+    assert_eq!(result["period"], "2026");
+    assert_eq!(result["heading"], "2026 年によく掛けた曲");
+    assert_eq!(result["periodLabel"], "2026/01/01〜2026/12/31");
+    assert_eq!(result["source"], "rekordbox の履歴");
+    assert_eq!(result["template"], "chart");
+    assert_eq!(result["count"], 10);
+    assert_eq!(result["counts"], json!([10, 20, 30]));
+    assert!(result["warnings"].as_array().unwrap().is_empty());
+    assert!(result["width"].as_i64().unwrap() >= 320);
+    let templates = result["templates"].as_array().unwrap();
+    let names: Vec<&str> = templates.iter().map(|t| str_of(t, "name")).collect();
+    assert_eq!(names, ["chart", "kawaii", "podium", "swing"]);
+    assert!(templates.iter().all(|t| !str_of(t, "label").is_empty()));
+    let html = str_of(&result, "html");
+    assert!(html.contains("2026 年によく掛けた曲"), "{html}");
+    assert!(!html.contains("{{"));
+
+    let entries = ranking_entries(&result);
+    assert_eq!(result["trackCount"], entries.len());
+    // 3 セットが 2 曲（同順位）、2 セットが 1 曲、あとは 1 セット
+    let top: Vec<(i64, i64)> = entries
+        .iter()
+        .take(3)
+        .map(|e| (e["rank"].as_i64().unwrap(), e["sets"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(top, vec![(1, 3), (1, 3), (3, 2)]);
+    assert!(entries[3..].iter().all(|e| e["sets"] == 1));
+    for entry in &entries {
+        assert!(entry["plays"].as_i64().unwrap() >= entry["sets"].as_i64().unwrap());
+        assert_eq!(str_of(entry, "lastDate").len(), 10);
+    }
+    // 3 位は 2 セットの「夜明けのプラットフォーム」。追加日 2026-10-30 は 2026 年の中なので NEW
+    let third = &entries[2];
+    assert_eq!(third["title"], "夜明けのプラットフォーム (Extended Mix)");
+    assert_eq!(third["dateAdded"], "2026-10-30");
+    assert_eq!(third["isNew"], true);
+    assert_eq!(third["key"], "8A");
+    assert_eq!(third["bpm"], 132);
+    // 追加日が 2025 年の曲は NEW ではない。追加日の形が違う曲は null
+    let old = entries
+        .iter()
+        .find(|e| e["dateAdded"] == "2025-12-17")
+        .expect("2025-12-17 の曲");
+    assert_eq!(old["isNew"], false);
+    assert!(entries.iter().any(|e| e["dateAdded"].is_null()));
+    // セット数は、期間内の履歴の数（DAY1、DAY2、HistoryID なし、DB にない HistoryID の 4 つ）
+    assert_eq!(result["setCount"], 4);
+    // 表示のキーの表記は設定に従う
+    env.app.set_settings(&json!({"keyNotation": "classic"}));
+    let classic = env.app.get_ranking(&json!({"period": 2026}));
+    assert_eq!(ranking_entries(&classic)[2]["key"], "Am");
+}
+
+#[test]
+fn get_ranking_period_options_and_empty_years() {
+    let env = Env::new();
+    // 履歴のない年は空。年の一覧は変わらない
+    let empty = env.app.get_ranking(&json!({"period": "2024"}));
+    assert_eq!(empty["ok"], true, "{empty}");
+    assert_eq!(empty["period"], "2024");
+    assert_eq!(empty["years"], json!([2026]));
+    assert_eq!(empty["trackCount"], 0);
+    assert_eq!(empty["setCount"], 0);
+    assert_eq!(empty["entries"], json!([]));
+    assert!(!str_of(&empty, "html").contains("{{"));
+    // 読めない値は直近 1 年
+    for options in [
+        json!({}),
+        json!(null),
+        json!({"period": "recent"}),
+        json!({"period": "20x6"}),
+        json!({"period": "99999"}),
+        json!({"period": 12}),
+        json!({"period": true}),
+    ] {
+        let result = env.app.get_ranking(&options);
+        assert_eq!(result["ok"], true, "{options}: {result}");
+        assert_eq!(result["period"], "recent", "{options}");
+        assert_eq!(result["heading"], "直近 1 年によく掛けた曲");
+        assert_eq!(result["years"], json!([2026]));
+        assert!(result["entries"].is_array());
+    }
+}
+
+#[test]
+fn get_ranking_fails_when_the_db_is_missing() {
+    let env = Env::new();
+    fs::remove_file(&env.db).unwrap();
+    let result = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(result["ok"], false, "{result}");
+    assert!(result["reason"].is_string());
+}
+
+#[test]
+fn update_ranking_layout_saves_and_rerenders() {
+    let env = Env::new();
+    // まだ集計がない
+    assert_eq!(
+        env.app.update_ranking_layout(&json!({"count": 20}))["reason"],
+        "no_ranking"
+    );
+    let first = env.app.get_ranking(&json!({"period": "2026"}));
+    let chart_html = str_of(&first, "html").to_string();
+    let result = env
+        .app
+        .update_ranking_layout(&json!({"template": "podium", "count": 20}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["template"], "podium");
+    assert_eq!(result["count"], 20);
+    assert_eq!(result["saved"], true);
+    assert_ne!(str_of(&result, "html"), chart_html);
+    assert!(result["width"].as_i64().unwrap() >= 320);
+    // 設定に保存される（作り直したアプリでも同じ）
+    let settings = env.app.get_settings();
+    assert_eq!(settings["settings"]["rankingTemplate"], "podium");
+    assert_eq!(settings["settings"]["rankingCount"], 20);
+    let again = env.restart().get_settings();
+    assert_eq!(again["settings"]["rankingTemplate"], "podium");
+    assert_eq!(again["settings"]["rankingCount"], 20);
+    // 次の get_ranking にも効く
+    let next = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(next["template"], "podium");
+    assert_eq!(next["count"], 20);
+    // どちらか片方だけでもよい
+    let only_count = env.app.update_ranking_layout(&json!({"count": 10}));
+    assert_eq!(only_count["template"], "podium");
+    assert_eq!(only_count["count"], 10);
+    // 不正な値は保存しない
+    for bad in [
+        json!({"template": "nope"}),
+        json!({"template": "../chart"}),
+        json!({"template": 1}),
+        json!({"count": 15}),
+        json!({"count": "10"}),
+        json!({"count": 10.5}),
+        json!({"template": "chart", "count": 99}),
+        json!(null),
+        json!([]),
+    ] {
+        assert_eq!(
+            env.app.update_ranking_layout(&bad)["reason"],
+            "bad_request",
+            "{bad}"
+        );
+    }
+    let settings = env.app.get_settings();
+    assert_eq!(settings["settings"]["rankingTemplate"], "podium");
+    assert_eq!(settings["settings"]["rankingCount"], 10);
+}
+
+#[test]
+fn unknown_saved_ranking_template_falls_back_to_chart() {
+    let env = Env::new();
+    fs::create_dir_all(&env.ud).unwrap();
+    fs::write(
+        env.ud.join("settings.json"),
+        r#"{"rankingTemplate": "gone", "rankingCount": 30}"#,
+    )
+    .unwrap();
+    let app = env.restart();
+    let result = app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["template"], "chart");
+    assert_eq!(result["count"], 30);
+}
+
+#[test]
+fn copy_ranking_text_copies_the_top_entries() {
+    let env = Env::new();
+    assert_eq!(env.app.copy_ranking_text()["reason"], "no_ranking");
+    env.app.get_ranking(&json!({"period": "2026"}));
+    let result = env.app.copy_ranking_text();
+    assert_eq!(result["ok"], true, "{result}");
+    let text = env.host.last_copied();
+    assert!(text.starts_with("2026 年によく掛けた曲 Top "), "{text}");
+    let lines = text.lines().count() as i64;
+    assert_eq!(result["count"].as_i64().unwrap(), lines - 1);
+    assert!(text.contains("1. "));
+    assert!(text.contains("（3 セット）"), "{text}");
+    assert!(text.contains(" NEW"), "{text}");
+    // 件数の設定に従う
+    env.app.update_ranking_layout(&json!({"count": 20}));
+    let full = env.app.copy_ranking_text();
+    assert_eq!(full["ok"], true);
+    assert_eq!(
+        full["count"].as_i64().unwrap(),
+        env.app.get_ranking(&json!({"period": "2026"}))["trackCount"]
+            .as_i64()
+            .unwrap()
+            .min(20)
+    );
+    // ランキングのウィンドウからだけ呼べる
+    assert!(env
+        .app
+        .dispatch(WindowKind::Main, "copy_ranking_text", &[])
+        .is_none());
+}
+
+fn ranking_clip() -> Value {
+    json!({"clip": {"x": 0, "y": 0, "width": 800, "height": 600}, "scale": 1})
+}
+
+#[test]
+fn ranking_image_goes_through_the_ranking_window() {
+    let env = Env::new();
+    env.app.get_ranking(&json!({"period": "2026"}));
+    // ウィンドウが開いていない
+    assert_eq!(
+        env.app.save_ranking_image(&ranking_clip())["reason"],
+        "no_ranking"
+    );
+    assert_eq!(
+        env.app.copy_ranking_image(&ranking_clip())["reason"],
+        "no_ranking"
+    );
+    assert!(env.host.with(|st| st.capture_windows.is_empty()));
+    env.host.with(|st| st.ranking_open = true);
+
+    // コピー
+    let copied = env.app.copy_ranking_image(&ranking_clip());
+    assert_eq!(copied["ok"], true, "{copied}");
+    assert_eq!(env.host.with(|st| st.copied_images.len()), 1);
+    // 保存。ファイル名は年
+    let target = env.root.join("rank.png");
+    env.host.set_save_choice(Some(&target));
+    let saved = env.app.save_ranking_image(&ranking_clip());
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert_eq!(fs::read(&target).unwrap(), PNG_BYTES);
+    let call = env.host.with(|st| st.save_calls.last().cloned()).unwrap();
+    assert_eq!(call.window, WindowKind::Ranking);
+    assert_eq!(call.file_name, "ranking_2026.png");
+    assert_eq!(call.extension, "png");
+    // ウィンドウの種類が撮影に渡る。セトリ側には入らない
+    assert_eq!(
+        env.host.with(|st| st.capture_windows.clone()),
+        vec![WindowKind::Ranking, WindowKind::Ranking]
+    );
+    assert_eq!(env.host.with(|st| st.ranking_captures.len()), 2);
+    assert!(env.host.with(|st| st.captures.is_empty()));
+
+    // 直近 1 年のファイル名は今日の日付
+    env.app.get_ranking(&json!({"period": "recent"}));
+    env.app.save_ranking_image(&ranking_clip());
+    let name = env
+        .host
+        .with(|st| st.save_calls.last().cloned())
+        .unwrap()
+        .file_name;
+    assert!(
+        name.starts_with("ranking_recent_") && name.ends_with(".png") && name.len() == 27,
+        "{name}"
+    );
+
+    // 取り消し、撮影の失敗、検査（preview と同じ）
+    env.host.set_save_choice(None);
+    assert_eq!(
+        env.app.save_ranking_image(&ranking_clip())["reason"],
+        "cancelled"
+    );
+    for (options, reason) in [
+        (
+            json!({"clip": {"x": 0, "y": 0, "width": 800, "height": 600}, "scale": 3}),
+            "bad_request",
+        ),
+        (
+            json!({"clip": {"x": 0, "y": 0, "width": 0, "height": 600}, "scale": 1}),
+            "bad_request",
+        ),
+        (
+            json!({"clip": {"x": -1, "y": 0, "width": 8, "height": 6}, "scale": 1}),
+            "bad_request",
+        ),
+        (json!({"scale": 1}), "bad_request"),
+        (json!("x"), "bad_request"),
+        (
+            json!({"clip": {"x": 0, "y": 0, "width": 9000, "height": 600}, "scale": 1}),
+            "too_large",
+        ),
+        (
+            json!({"clip": {"x": 0, "y": 0, "width": 5000, "height": 600}, "scale": 2}),
+            "too_large",
+        ),
+    ] {
+        assert_eq!(
+            env.app.copy_ranking_image(&options)["reason"],
+            reason,
+            "{options}"
+        );
+    }
+    env.host.with(|st| st.fail_capture = true);
+    assert_eq!(
+        env.app.copy_ranking_image(&ranking_clip())["reason"],
+        "capture_failed"
+    );
+}
+
+#[test]
+fn ranking_image_needs_a_ranking() {
+    let env = Env::new();
+    env.host.with(|st| st.ranking_open = true);
+    assert_eq!(
+        env.app.copy_ranking_image(&ranking_clip())["reason"],
+        "no_ranking"
+    );
+    // セトリ編集・画像化が開いていても使えない
+    env.host.with(|st| st.preview_open = true);
+    assert_eq!(
+        env.app.save_ranking_image(&ranking_clip())["reason"],
+        "no_ranking"
+    );
+}
+
+#[test]
+fn freeze_ranking_passes_the_ranking_window_to_host() {
+    let env = Env::new();
+    for frozen in [true, false] {
+        assert_eq!(
+            env.app
+                .dispatch(WindowKind::Ranking, "freeze_ranking", &[json!(frozen)]),
+            Some(json!({"ok": true}))
+        );
+    }
+    assert_eq!(
+        env.app.freeze_ranking(&json!("yes"))["reason"],
+        "bad_request"
+    );
+    assert_eq!(
+        env.app.freeze_ranking(&Value::Null)["reason"],
+        "bad_request"
+    );
+    assert_eq!(
+        env.host.with(|st| st.ranking_freezes.clone()),
+        vec![true, false]
+    );
+    assert!(env.host.with(|st| st.freezes.is_empty()));
+}
+
+#[test]
+fn ranking_save_dialog_requires_an_open_ranking_window() {
+    let env = Env::new();
+    env.app.get_ranking(&json!({"period": "2026"}));
+    env.host.set_save_choice(Some(&env.root.join("a.png")));
+    env.host.with(|st| st.ranking_open = true);
+    assert_eq!(env.app.save_ranking_image(&ranking_clip())["ok"], true);
+    // 撮影のあとにウィンドウが閉じられたら、保存ダイアログも出さない
+    env.host.with(|st| st.ranking_open = false);
+    let before = env.host.with(|st| st.save_calls.len());
+    assert_eq!(
+        env.app.save_ranking_image(&ranking_clip())["reason"],
+        "no_ranking"
+    );
+    assert_eq!(env.host.with(|st| st.save_calls.len()), before);
+}
+
+#[test]
+fn get_ranking_counts_the_imported_data() {
+    let env = Env::new();
+    env.app.set_settings(&json!({"djName": "Club PC"}));
+    let from_db = env.app.get_ranking(&json!({"period": "2026"}));
+    let folder = export_month(&env, "2026-11");
+    env.app.set_settings(&json!({"djName": ""}));
+    assert_eq!(import(&env, &folder)["ok"], true);
+
+    let result = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["source"], "rsr-data_2026-11");
+    assert_eq!(result["years"], json!([2026]));
+    // 取り込んだ曲だけで数える（DB にない HistoryID の行は取り込まれないので、DB より 1 行少ない）。
+    // 取り込まれた曲の数え方は DB と同じ
+    let entries = ranking_entries(&result);
+    let db_entries = ranking_entries(&from_db);
+    assert_eq!(entries.len(), db_entries.len());
+    let by_title = |list: &[Value], title: &str| -> Value {
+        list.iter()
+            .find(|e| e["title"] == title)
+            .unwrap_or_else(|| panic!("{title}"))
+            .clone()
+    };
+    for title in [
+        "Bassline Test Pattern",
+        "夜明けのプラットフォーム (Extended Mix)",
+    ] {
+        assert_eq!(by_title(&entries, title), {
+            let mut expected = by_title(&db_entries, title);
+            expected["rank"] = by_title(&entries, title)["rank"].clone();
+            expected
+        });
+    }
+    assert_eq!(entries[0]["title"], "Bassline Test Pattern");
+    assert_eq!(entries[0]["sets"], 3);
+    // DJ 名は書き出したときの名前
+    assert!(str_of(&result, "html").contains("Club PC"));
+    // 範囲の外の年は空
+    let other = env.app.get_ranking(&json!({"period": "2025"}));
+    assert_eq!(other["trackCount"], 0);
+    // 取り込んだデータの曲でも撮影できる
+    env.host.with(|st| st.ranking_open = true);
+    assert_eq!(env.app.copy_ranking_image(&ranking_clip())["ok"], true);
+
+    // DB に戻すと DB の集計
+    assert_eq!(env.app.close_bundle()["ok"], true);
+    let back = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(back["source"], "rekordbox の履歴");
 }

@@ -1,0 +1,160 @@
+/* よく掛けた曲のウィンドウ。上のバー、タブ、倍率、画像の枠は preview.css と同じ作りなので、
+   ここでは共通の部分を同じ書き方で足し、一覧の表だけを足す。トークンは styles.css のものだけを使う */
+
+html,
+body.ranking {
+  height: auto;
+}
+
+body.ranking {
+  display: block;
+  min-height: 100vh;
+}
+
+.pv-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+body.capturing .pv-bar {
+  position: static;
+}
+
+/* 撮影中は、知らせ（直前のコピーなど）を画像に写さない */
+body.capturing .toast {
+  visibility: hidden;
+}
+
+.pv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.pv-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.pv-field select {
+  color: var(--fg);
+}
+
+.pv-tabs {
+  display: flex;
+}
+
+.pv-tabs button {
+  border-radius: 0;
+}
+
+.pv-tabs button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.pv-tabs button:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.pv-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--select);
+  font-weight: 600;
+}
+
+.pv-scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pv-scale legend {
+  float: left;
+  padding: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pv-scale label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pv-info {
+  margin: 0;
+  color: var(--muted);
+}
+
+.pv-stage {
+  padding: 16px;
+}
+
+.pv-stage.is-offstage {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  visibility: hidden;
+}
+
+.pv-canvas {
+  position: relative;
+  width: max-content;
+}
+
+#frame {
+  display: block;
+  border: 0;
+  outline: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* ---- 一覧 ---- */
+.rk-list {
+  padding: 8px 16px 16px;
+}
+
+.rk-list .note {
+  margin: 8px 0;
+}
+
+/* バーに貼り付く見出しの位置（バーの高さは ranking.js が --bar-height に入れる） */
+.rk-list th {
+  top: var(--bar-height, 0px);
+}
+
+.rk-list td.title,
+.rk-list td.artist {
+  max-width: 28em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rk-list small {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+/* 期間内に追加した曲の札 */
+.rk-new {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}

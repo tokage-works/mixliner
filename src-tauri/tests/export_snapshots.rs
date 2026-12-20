@@ -462,3 +462,161 @@ fn emo_templates_hide_empty_key_pill() {
         );
     }
 }
+
+// ---- 同梱のランキングのテンプレート ----
+
+const RANKING_TEMPLATES: [&str; 4] = ["chart", "kawaii", "podium", "swing"];
+
+fn read_ranking_template(name: &str) -> String {
+    let path = manifest_dir()
+        .join("..")
+        .join("templates")
+        .join("ranking")
+        .join(format!("{name}.html"));
+    let raw = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// 架空の履歴から作ったランキング。曲名に HTML の記号を含む
+fn fake_ranking() -> rsr::ranking::Ranking {
+    use chrono::{TimeDelta, TimeZone, Utc};
+    use rsr::ranking::{period_range, rank, RankPeriod};
+    let base = Utc.with_ymd_and_hms(2025, 3, 1, 12, 0, 0).unwrap();
+    let mut tracks = Vec::new();
+    // 曲 c0 は 5 セット、c1 は 4 セット…と減らす（12 曲）
+    for content in 0..12usize {
+        let sets = 12 - content;
+        for set in 0..sets {
+            let at = base
+                + TimeDelta::try_days(set as i64).unwrap()
+                + TimeDelta::try_minutes(content as i64).unwrap();
+            let mut t = PlayedTrack::minimal(&format!("s{content}-{set}"), at);
+            t.history_id = Some(format!("h{set}"));
+            t.content_id = Some(format!("c{content}"));
+            t.title = Some(format!("曲 {content} <b>&\"x\""));
+            t.artist = Some(format!("Artist {content}"));
+            t.album = Some("Album".to_string());
+            t.bpm = Some(128.4 + content as f64);
+            t.key = Some("8A".to_string());
+            t.date_added = Some(
+                if content == 0 {
+                    "2025-02-01"
+                } else {
+                    "2020-01-01"
+                }
+                .to_string(),
+            );
+            tracks.push(t);
+        }
+    }
+    let range = period_range(&RankPeriod::Year(2025), Utc::now(), "Asia/Tokyo").unwrap();
+    rank(&tracks, range, 15, "Asia/Tokyo")
+}
+
+#[test]
+fn bundled_ranking_templates_render_without_leftovers() {
+    use rsr::export::ranking::{render_ranking, template_label, template_width, ArtworkFn};
+    use rsr::ranking::RankPeriod;
+    let ranking = fake_ranking();
+    assert_eq!(ranking.entries.len(), 12);
+    let period = RankPeriod::Year(2025);
+    let artwork = |_: Option<&str>| Some("data:image/png;base64,AAAA".to_string());
+    for name in RANKING_TEMPLATES {
+        let text = read_ranking_template(name);
+        assert_eq!(template_problem(&text), None, "{name}");
+        assert!(text.contains("rsr:width"), "{name} に rsr:width がない");
+        assert!(text.contains("rsr:label"), "{name} に rsr:label がない");
+        assert!(
+            template_label(&text).is_some(),
+            "{name} の rsr:label が読めない"
+        );
+        assert!((320..=4000).contains(&template_width(&text)), "{name}");
+        for count in [3usize, 10, 30] {
+            for with_artwork in [false, true] {
+                let loader: Option<ArtworkFn> = if with_artwork { Some(&artwork) } else { None };
+                let html = render_ranking(
+                    &text,
+                    &ranking,
+                    &period,
+                    count,
+                    "alphanumeric",
+                    "DJ <A>",
+                    loader,
+                );
+                assert!(!html.contains("{{"), "{name}: {{{{ が残っている");
+                assert!(
+                    !html.contains("<!--tracks-->") && !html.contains("<!--/tracks-->"),
+                    "{name}"
+                );
+                assert!(html.contains("2025 年によく掛けた曲"), "{name}");
+                assert!(
+                    html.contains("DJ &lt;A&gt;"),
+                    "{name}: DJ 名が逃がされていない"
+                );
+                // 値は HTML として逃がす（曲名の <b> がそのまま入らない）
+                assert!(html.contains("曲 0 &lt;b&gt;&amp;&quot;x&quot;"), "{name}");
+                assert!(!html.contains("<b>&\"x\""), "{name}");
+                // 上位 count 件ぶん。13 位以降や、count を超える曲は出ない
+                let shown = count.min(12);
+                assert!(
+                    html.contains(&format!("曲 {} ", shown - 1)),
+                    "{name} {count}"
+                );
+                if count < 12 {
+                    assert!(!html.contains(&format!("曲 {count} ")), "{name} {count}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn bundled_ranking_templates_render_an_empty_ranking() {
+    use chrono::Utc;
+    use rsr::export::ranking::render_ranking;
+    use rsr::ranking::{period_range, rank, RankPeriod};
+    let period = RankPeriod::Recent;
+    let range = period_range(&period, Utc::now(), "Asia/Tokyo").unwrap();
+    let ranking = rank(&[], range, 15, "Asia/Tokyo");
+    for name in RANKING_TEMPLATES {
+        let text = read_ranking_template(name);
+        let html = render_ranking(&text, &ranking, &period, 10, "alphanumeric", "", None);
+        assert!(!html.contains("{{"), "{name}");
+        assert!(html.contains("直近 1 年によく掛けた曲"), "{name}");
+    }
+}
+
+#[test]
+fn ranking_placeholders_fill_in_the_row_values() {
+    use rsr::export::ranking::render_ranking;
+    use rsr::ranking::RankPeriod;
+    let ranking = fake_ranking();
+    let template = "<!--tracks-->[{{rank}}|{{medal}}|{{share}}|{{sets}}|{{plays}}|{{new}}|{{bpm}}|{{key_num}}|{{key_letter}}|{{date_added}}|{{artwork}}|{{nope}}]<!--/tracks-->{{top}}/{{track_count}}/{{set_count}}";
+    let html = render_ranking(
+        template,
+        &ranking,
+        &RankPeriod::Year(2025),
+        4,
+        "alphanumeric",
+        "",
+        None,
+    );
+    // 1 位（12 セット）、2 位、3 位はメダル。4 位は空。share は 1 位を 100 とした四捨五入
+    assert_eq!(
+        html,
+        "[1|r1|100|12|12|new|128|8|A|2025-02-01||]\
+         [2|r2|92|11|11||129|8|A|2020-01-01||]\
+         [3|r3|83|10|10||130|8|A|2020-01-01||]\
+         [4||75|9|9||131|8|A|2020-01-01||]4/12/12"
+    );
+    let classic = render_ranking(
+        "<!--tracks-->{{key_num}}{{key_letter}}<!--/tracks-->",
+        &ranking,
+        &RankPeriod::Year(2025),
+        1,
+        "classic",
+        "",
+        None,
+    );
+    assert_eq!(classic, "Am");
+}

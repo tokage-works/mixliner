@@ -1,6 +1,6 @@
 //! 読み取り（history）と出力（export）の間で受け渡す値。
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
 /// playedTime をどこから取ったか
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +54,8 @@ pub struct PlayedTrack {
     pub comment: Option<String>,
     pub release_year: Option<i64>,
     pub play_count: Option<i64>,
+    /// djmdContent.StockDate（rekordbox の追加日。YYYY-MM-DD）。なければ None
+    pub date_added: Option<String>,
     pub remixer: Option<String>,
     pub composer: Option<String>,
     pub original_artist: Option<String>,
@@ -87,12 +89,25 @@ impl PlayedTrack {
             comment: None,
             release_year: None,
             play_count: None,
+            date_added: None,
             remixer: None,
             composer: None,
             original_artist: None,
             my_tags: Vec::new(),
         }
     }
+}
+
+/// 追加日の文字列を YYYY-MM-DD にそろえる。前後の空白は除く。形が違う、実在しない日付は None。
+pub fn clean_date(text: &str) -> Option<String> {
+    let text = text.trim();
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || !text.is_ascii() || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .ok()
+        .map(|_| text.to_string())
 }
 
 /// 履歴プレイリスト（djmdSongHistory.HistoryID）ごとのまとまり。
@@ -161,6 +176,26 @@ pub fn normalize_rating(value: f64) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    use super::clean_date;
+
+    #[test]
+    fn clean_date_accepts_only_real_dates() {
+        assert_eq!(clean_date("2025-12-17").as_deref(), Some("2025-12-17"));
+        assert_eq!(clean_date(" 2024-02-29\n").as_deref(), Some("2024-02-29"));
+        for bad in [
+            "",
+            "2025-02-29",
+            "2025-13-01",
+            "2025-1-1",
+            "2025/12/17",
+            "20251217",
+            "2025-12-17 01:00",
+            "２０２５-12-17",
+        ] {
+            assert_eq!(clean_date(bad), None, "{bad}");
+        }
+    }
+
     use super::*;
 
     fn track() -> PlayedTrack {

@@ -4,6 +4,7 @@ pub mod common;
 pub mod entities;
 pub mod html;
 pub mod mixcloud;
+pub mod ranking;
 pub mod tabular;
 pub mod youtube;
 

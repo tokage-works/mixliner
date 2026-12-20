@@ -15,7 +15,8 @@
       ],
       "capabilities": [
         "main",
-        "preview"
+        "preview",
+        "ranking"
       ]
     }
   },

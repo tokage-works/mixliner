@@ -137,9 +137,52 @@ impl PreviewInputs {
 }
 
 /// 撮影の結果
-struct Shot {
-    png: Vec<u8>,
-    file_name: String,
+pub(super) struct Shot {
+    pub(super) png: Vec<u8>,
+    pub(super) file_name: String,
+}
+
+/// 画面が渡した撮影の範囲と倍率を確かめる（セトリ画像とランキングで共通）。
+/// 範囲は数値、倍率は 1 か 2、大きさは MAX_CAPTURE_* 以下。
+pub(super) fn parse_capture(options: &Value) -> Result<(Clip, f64), &'static str> {
+    let options = options.as_object().ok_or("bad_request")?;
+    // Python の `scale in (1, 2)`：1.0 と 2.0 も、True（= 1）も通る
+    let scale = match options.get("scale") {
+        Some(Value::Bool(true)) => 1.0,
+        Some(Value::Number(number)) => match number.as_f64() {
+            Some(value) if value == 1.0 || value == 2.0 => value,
+            _ => return Err("bad_request"),
+        },
+        _ => return Err("bad_request"),
+    };
+    let raw = options
+        .get("clip")
+        .and_then(Value::as_object)
+        .ok_or("bad_request")?;
+    let mut values = [0.0f64; 4];
+    for (slot, name) in values.iter_mut().zip(["x", "y", "width", "height"]) {
+        let value = number_of(raw.get(name).unwrap_or(&Value::Null)).ok_or("bad_request")?;
+        if !value.is_finite() || value < 0.0 {
+            return Err("bad_request");
+        }
+        *slot = value;
+    }
+    let [x, y, width, height] = values;
+    if width < 1.0 || height < 1.0 {
+        return Err("bad_request");
+    }
+    if width * scale > MAX_CAPTURE_WIDTH || height * scale > MAX_CAPTURE_HEIGHT {
+        return Err("too_large");
+    }
+    Ok((
+        Clip {
+            x,
+            y,
+            width,
+            height,
+        },
+        scale,
+    ))
 }
 
 fn resizable_regex() -> &'static Regex {
@@ -406,7 +449,7 @@ impl Application {
         let Some(frozen) = frozen.as_bool() else {
             return fail("bad_request");
         };
-        self.host.freeze_preview(frozen);
+        self.host.freeze(WindowKind::Preview, frozen);
         json!({"ok": true})
     }
 
@@ -707,42 +750,8 @@ impl Application {
         let Some(state) = state.filter(|_| self.host.preview_is_open()) else {
             return Err("no_preview");
         };
-        let options = options.as_object().ok_or("bad_request")?;
-        // Python の `scale in (1, 2)`：1.0 と 2.0 も、True（= 1）も通る
-        let scale = match options.get("scale") {
-            Some(Value::Bool(true)) => 1.0,
-            Some(Value::Number(number)) => match number.as_f64() {
-                Some(value) if value == 1.0 || value == 2.0 => value,
-                _ => return Err("bad_request"),
-            },
-            _ => return Err("bad_request"),
-        };
-        let raw = options
-            .get("clip")
-            .and_then(Value::as_object)
-            .ok_or("bad_request")?;
-        let mut values = [0.0f64; 4];
-        for (slot, name) in values.iter_mut().zip(["x", "y", "width", "height"]) {
-            let value = number_of(raw.get(name).unwrap_or(&Value::Null)).ok_or("bad_request")?;
-            if !value.is_finite() || value < 0.0 {
-                return Err("bad_request");
-            }
-            *slot = value;
-        }
-        let [x, y, width, height] = values;
-        if width < 1.0 || height < 1.0 {
-            return Err("bad_request");
-        }
-        if width * scale > MAX_CAPTURE_WIDTH || height * scale > MAX_CAPTURE_HEIGHT {
-            return Err("too_large");
-        }
-        let clip = Clip {
-            x,
-            y,
-            width,
-            height,
-        };
-        let png = match self.host.capture_preview(clip, scale) {
+        let (clip, scale) = parse_capture(options)?;
+        let png = match self.host.capture(WindowKind::Preview, clip, scale) {
             Ok(png) => png,
             Err(_) => {
                 logs::failure("preview.capture", Some("CaptureError"));

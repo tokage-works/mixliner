@@ -77,6 +77,11 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
   - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`rsr:columns` の先頭の列 `set_start`（「DJ の開始時刻」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
   - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="rsr:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `rsr:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
+- よく掛けた曲（2026-12-20）：メニューの「表示」→「よく掛けた曲…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、期間（直近 1 年、または履歴のある年）の中でよく掛けた曲の順位を出す。
+  - 集計は `ranking.rs`（純粋関数）。曲は `content_id` でまとめ、掛けたセットの数で数える（1 つの HistoryID の中の重複は 1 回。HistoryID の無い記録は開始日ごとに 1 セット）。同じセット数は同じ順位。期間は開始時刻（記録時刻 − 再生時間設定）と表示の時刻帯で区切る（月の一覧と同じ）。
+  - 画面からの処理は `app/ranking.rs`。今の `view`（DB か取り込んだデータ）から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
+  - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印を付ける。
+  - 画像のテンプレートは `templates/ranking/*.html` の 4 種（`chart`、`podium`、`swing`、`kawaii`）。同梱のみで、ユーザーのフォルダからは読まない。書式はセトリと同じ `{{名前}}` と `<!--tracks-->`。`rsr:width` と、選ぶ欄に出す名前の `rsr:label`。差し込みは `export/ranking.rs`（名前の一覧はそこと `docs/DESIGN.md`）。選んだテンプレートと件数（10／20／30）は `settings.json` の `rankingTemplate`、`rankingCount`。
 - 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
 - 見た目の決定事項は `docs/DESIGN.md`。
 
@@ -88,6 +93,7 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/source.rs` | DB の場所、鍵の解決、読むたびに開いて閉じる。読み取り中に `-wal` ができたら読み直す |
 | `src-tauri/src/history.rs` | セッション（HistoryID ごと）と曲の一覧 |
 | `src-tauri/src/timing.rs` | 時刻の補正、時刻帯、相対時間の書式 |
+| `src-tauri/src/ranking.rs` | よく掛けた曲の集計、期間、年の一覧、テキスト（純粋関数） |
 | `src-tauri/src/export/` | 出力形式（純粋関数） |
 | `src-tauri/src/artwork.rs` | アートワークを data URI にする |
 | `src-tauri/src/keys.rs` | キーの表記（Alphanumeric ⇔ Classic）。DB の `ScaleName` は 2 つの表記が混ざっている |
@@ -97,9 +103,9 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
 | `src-tauri/src/host.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、WebView の設定、`Host` の実装、画面からの呼び出しの受け口（`commands!`） |
 | `src-tauri/src/window_state.rs` | ウィンドウの位置と大きさを覚えて戻す |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 18 個、セトリ編集・画像化 11 個。両方で呼べるものは無い） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 19 個、セトリ編集・画像化 11 個、よく掛けた曲 6 個。2 つ以上のウィンドウで呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
-| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`common.js` が両方で使う関数） |
+| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`ranking.html` がよく掛けた曲、`common.js` がどれでも使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
@@ -113,7 +119,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 ### 画面との境界
 
 - 画面は `window.__TAURI__.core.invoke(名前, { args: [...] })` で呼ぶ。引数は位置の配列のまま渡し、`app/mod.rs` の `dispatch` が名前ごとに受け取る。
-- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`host.rs` の `commands!`（関数の定義と `generate_handler!` を 1 つの一覧から作る）、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS`、`capabilities/*.json`。
+- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`host.rs` の `commands!`（関数の定義と `generate_handler!` を 1 つの一覧から作る）、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS` / `RANKING_COMMANDS`、`capabilities/*.json`。capabilities のファイルを足したら、`tauri.conf.json` の `app.security.capabilities` にも名前を足す（無いと、そのウィンドウからは何も呼べない。これも `tests/guards.rs` が検査する）。
 - 画面には自作の関数だけを許す。Tauri やプラグインの権限（`core:` や `dialog:`）は渡さない。保存ダイアログは Rust 側から開く。
 - 想定内の失敗は `{ok: false, reason: ...}` で返す。想定外の失敗（panic）は固定のエラーに変え、中身を画面へ渡さない。
 - コマンドは UI スレッドの外で動かす（`#[tauri::command(async)]`）。DB の読み取りや保存ダイアログで画面を止めないため。撮影だけは `with_webview` で UI スレッドへ渡す。

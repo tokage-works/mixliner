@@ -37,6 +37,15 @@ pub fn bundled() -> Vec<(&'static str, String)> {
         .collect()
 }
 
+/// 同梱のランキングのテンプレート（名前, 中身）。名前の順。改行は LF にそろえてある。
+/// ユーザーのフォルダのものは受けない。
+pub fn bundled_ranking() -> Vec<(&'static str, String)> {
+    BUNDLED_RANKING_TEMPLATES
+        .iter()
+        .map(|(name, text)| (*name, normalize_newlines(text)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,6 +79,19 @@ mod tests {
         let mut sorted = names.clone();
         sorted.sort();
         assert_eq!(names, sorted);
+    }
+
+    #[test]
+    fn bundled_ranking_templates_include_the_shipped_ones() {
+        let names: Vec<String> = bundled_ranking()
+            .iter()
+            .map(|(name, _)| name.to_string())
+            .collect();
+        assert_eq!(names, ["chart", "kawaii", "podium", "swing"]);
+        for (name, text) in bundled_ranking() {
+            assert!(!text.contains(CR), "{name} に CR が残っている");
+            assert_eq!(crate::export::html::template_problem(&text), None, "{name}");
+        }
     }
 
     #[test]

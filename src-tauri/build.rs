@@ -19,6 +19,7 @@ fn main() {
             "get_settings",
             "set_settings",
             "open_preview",
+            "open_ranking",
             "open_templates_folder",
             "apply_update",
             "export_bundle",
@@ -39,6 +40,12 @@ fn main() {
             "set_preview_typing",
             "copy_preview_export",
             "save_preview_export",
+            "get_ranking",
+            "update_ranking_layout",
+            "copy_ranking_text",
+            "save_ranking_image",
+            "copy_ranking_image",
+            "freeze_ranking",
         ]));
     tauri_build::try_build(attributes).expect("tauri-build に失敗しました");
 }
@@ -60,14 +67,28 @@ fn silence_openssl_pdb_warning() {
     }
 }
 
-/// 同梱のテンプレート（templates/setlist/*.html）をすべて exe に埋め込むための一覧を作る。
+/// 同梱のテンプレート（templates/setlist/*.html と templates/ranking/*.html）をすべて exe に埋め込むための一覧を作る。
 /// フォルダに置いた .html は、名前を書き足さなくても同梱される。
 fn embed_templates() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let folder = manifest.join("..").join("templates").join("setlist");
+    let mut code = String::new();
+    code.push_str(&template_list(&manifest, "setlist", "BUNDLED_TEMPLATES"));
+    code.push_str(&template_list(
+        &manifest,
+        "ranking",
+        "BUNDLED_RANKING_TEMPLATES",
+    ));
+    let out =
+        PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("bundled_templates.rs");
+    std::fs::write(out, code).expect("bundled_templates.rs を書けません");
+}
+
+/// templates/<kind> の .html を、名前の順に並べた定数 `constant` のコードにする。
+fn template_list(manifest: &std::path::Path, kind: &str, constant: &str) -> String {
+    let folder = manifest.join("..").join("templates").join(kind);
     println!("cargo:rerun-if-changed={}", folder.display());
     let mut names: Vec<String> = std::fs::read_dir(&folder)
-        .expect("templates/setlist を読めません")
+        .unwrap_or_else(|_| panic!("templates/{kind} を読めません"))
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {
             let path = entry.path();
@@ -81,14 +102,14 @@ fn embed_templates() {
         })
         .collect();
     names.sort();
-    let mut code = String::from("pub const BUNDLED_TEMPLATES: &[(&str, &str)] = &[");
+    let mut code = format!("pub const {constant}: &[(&str, &str)] = &[");
     code.push(char::from(10));
     for name in &names {
         println!(
             "cargo:rerun-if-changed={}",
             folder.join(format!("{name}.html")).display()
         );
-        let path = format!("/../templates/setlist/{name}.html");
+        let path = format!("/../templates/{kind}/{name}.html");
         writeln!(
             code,
             "    ({name:?}, include_str!(concat!(env!({:?}), {path:?}))),",
@@ -97,7 +118,5 @@ fn embed_templates() {
         .expect("write");
     }
     writeln!(code, "];").expect("write");
-    let out =
-        PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("bundled_templates.rs");
-    std::fs::write(out, code).expect("bundled_templates.rs を書けません");
+    code
 }

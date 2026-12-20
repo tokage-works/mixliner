@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use regex::Regex;
-use rsr::app::{MAIN_COMMANDS, PREVIEW_COMMANDS};
+use rsr::app::{MAIN_COMMANDS, PREVIEW_COMMANDS, RANKING_COMMANDS};
 
 fn ui_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -182,6 +182,11 @@ fn preview_js_parses() {
 }
 
 #[test]
+fn ranking_js_parses() {
+    node_check("ranking.js");
+}
+
+#[test]
 fn app_js_calls_only_main_commands() {
     let js = page_js("app.js");
     let mut called = called_names(&js);
@@ -208,6 +213,34 @@ fn preview_js_calls_only_preview_commands() {
         outside_allowed(&called, PREVIEW_COMMANDS),
         Vec::<String>::new(),
         "preview.js が PREVIEW_COMMANDS にない関数を呼んでいます"
+    );
+}
+
+#[test]
+fn ranking_js_calls_only_ranking_commands() {
+    let called = called_names(&page_js("ranking.js"));
+    assert!(
+        !called.is_empty(),
+        "ranking.js に call(...) が 1 つもありません"
+    );
+    assert_eq!(
+        outside_allowed(&called, RANKING_COMMANDS),
+        Vec::<String>::new(),
+        "ranking.js が RANKING_COMMANDS にない関数を呼んでいます"
+    );
+}
+
+#[test]
+fn ranking_html_has_ids_used_by_ranking_js() {
+    let js = page_js("ranking.js");
+    assert!(
+        !used_ids(&js).is_empty(),
+        "ranking.js に $(\"id\") がありません"
+    );
+    assert_eq!(
+        missing_ids(&js, &read_ui("ranking.html")),
+        Vec::<String>::new(),
+        "ranking.js が参照する id が ranking.html にありません"
     );
 }
 
@@ -242,7 +275,11 @@ fn preview_html_has_ids_used_by_preview_js() {
 #[test]
 fn html_loads_common_js_before_page_js() {
     let mut found = Vec::new();
-    for (html, page) in [("index.html", "app.js"), ("preview.html", "preview.js")] {
+    for (html, page) in [
+        ("index.html", "app.js"),
+        ("preview.html", "preview.js"),
+        ("ranking.html", "ranking.js"),
+    ] {
         for violation in common_js_order_violations(&read_ui(html), page) {
             found.push(format!("ui/{html}: {violation}"));
         }

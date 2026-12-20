@@ -14,6 +14,7 @@ mod json;
 mod library;
 mod links;
 mod preview;
+mod ranking;
 mod templates;
 
 use std::collections::{HashMap, HashSet};
@@ -61,6 +62,7 @@ use library::LibraryCache;
 pub use library::LIBRARY_DIR;
 pub use links::LINKS;
 use preview::PreviewState;
+use ranking::RankingState;
 use templates::{sorted_names, template_fallback_warning, TemplateChecks};
 
 /// 選んだ曲を保存するときの種類の表示
@@ -109,6 +111,7 @@ pub const MAIN_COMMANDS: &[&str] = &[
     "get_settings",
     "set_settings",
     "open_preview",
+    "open_ranking",
     "apply_update",
     "export_bundle",
     "import_bundle",
@@ -135,10 +138,21 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
     "open_templates_folder",
 ];
 
+/// よく掛けた曲の画面から呼べる関数
+pub const RANKING_COMMANDS: &[&str] = &[
+    "get_ranking",
+    "update_ranking_layout",
+    "copy_ranking_text",
+    "save_ranking_image",
+    "copy_ranking_image",
+    "freeze_ranking",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
     Main,
     Preview,
+    Ranking,
 }
 
 /// セトリ編集・画像化で直した内容が消える操作。消す前に確かめるときの文を決める。
@@ -191,10 +205,15 @@ pub trait Host: Send + Sync {
     fn open_preview(&self, serial: u64) -> bool;
     /// セトリ画像のウィンドウが開いているか
     fn preview_is_open(&self) -> bool;
-    fn capture_preview(&self, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError>;
-    /// セトリ編集・画像化のウィンドウの見た目を、今のまま止める（true）、戻す（false）。
+    /// よく掛けた曲のウィンドウを開く（開いていれば読み直す）。serial は open_preview と同じ
+    fn open_ranking(&self, serial: u64) -> bool;
+    /// よく掛けた曲のウィンドウが開いているか
+    fn ranking_is_open(&self) -> bool;
+    /// window（Preview か Ranking）の、clip の範囲を PNG で撮る
+    fn capture(&self, window: WindowKind, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError>;
+    /// window（Preview か Ranking）の見た目を、今のまま止める（true）、戻す（false）。
     /// 撮影の間、ウィンドウの中身が切り替わって見えないようにする
-    fn freeze_preview(&self, frozen: bool);
+    fn freeze(&self, window: WindowKind, frozen: bool);
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()>;
     fn open_folder(&self, path: &str) -> std::io::Result<()>;
     /// 既定のブラウザで開く。url は links.rs に固定したものだけ
@@ -253,6 +272,9 @@ struct State {
     tracks_origin: Origin,
     preview: Option<PreviewState>,
     preview_serial: u64,
+    /// よく掛けた曲のウィンドウの内容（get_ranking が作る）
+    ranking: Option<RankingState>,
+    ranking_serial: u64,
     last_save_dir: String,
     update: Option<UpdateStatus>,
 }
@@ -434,6 +456,8 @@ impl Application {
                 tracks_origin: Origin::Db,
                 preview: None,
                 preview_serial: 0,
+                ranking: None,
+                ranking_serial: 0,
                 last_save_dir: String::new(),
                 update: None,
             }),
@@ -506,6 +530,7 @@ impl Application {
         let allowed = match window {
             WindowKind::Main => MAIN_COMMANDS,
             WindowKind::Preview => PREVIEW_COMMANDS,
+            WindowKind::Ranking => RANKING_COMMANDS,
         };
         if !allowed.contains(&name) {
             return None;
@@ -520,6 +545,7 @@ impl Application {
             "get_settings" => self.get_settings(),
             "set_settings" => self.set_settings(arg(0)),
             "open_preview" => self.open_preview(arg(0), arg(1)),
+            "open_ranking" => self.open_ranking(),
             "open_templates_folder" => self.open_templates_folder(),
             "apply_update" => self.apply_update(),
             "export_bundle" => self.export_bundle(arg(0)),
@@ -540,6 +566,12 @@ impl Application {
             "set_preview_typing" => self.set_preview_typing(arg(0)),
             "copy_preview_export" => self.copy_preview_export(arg(0)),
             "save_preview_export" => self.save_preview_export(arg(0)),
+            "get_ranking" => self.get_ranking(arg(0)),
+            "update_ranking_layout" => self.update_ranking_layout(arg(0)),
+            "copy_ranking_text" => self.copy_ranking_text(),
+            "save_ranking_image" => self.save_ranking_image(arg(0)),
+            "copy_ranking_image" => self.copy_ranking_image(arg(0)),
+            "freeze_ranking" => self.freeze_ranking(arg(0)),
             _ => return None,
         };
         Some(value)
@@ -1109,7 +1141,12 @@ impl Application {
         file_name: &str,
         extension: &str,
     ) -> Option<String> {
-        if window == WindowKind::Preview && !self.host.preview_is_open() {
+        let closed = match window {
+            WindowKind::Main => false,
+            WindowKind::Preview => !self.host.preview_is_open(),
+            WindowKind::Ranking => !self.host.ranking_is_open(),
+        };
+        if closed {
             return None;
         }
         let ext = extension.trim_start_matches('.');
