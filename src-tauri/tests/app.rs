@@ -1524,6 +1524,7 @@ fn get_preview_switches_template_title_and_columns() {
             "width",
             "columns",
             "templates",
+            "templateGroups",
             "rejectedTemplates",
             "template",
             "title",
@@ -1687,6 +1688,12 @@ fn added_templates_open_and_only_tables_are_resizable() {
         ("receipt", false, 480),
         ("liner", true, 1080),
         ("cassette", false, 760),
+        ("swing-deco", true, 1080),
+        ("swing-marquee", true, 1080),
+        ("swing-shellac", false, 760),
+        ("swing-speakeasy", false, 760),
+        ("swing-playbill", false, 720),
+        ("swing-dancecard", false, 560),
     ] {
         let data = p.app().get_preview(&json!({"template": name}));
         assert_eq!(data["ok"], true, "{data}");
@@ -3616,4 +3623,86 @@ fn broken_library_folders_are_not_listed() {
         env.app.open_library(&json!("broken"))["reason"],
         "library_missing"
     );
+}
+
+#[test]
+fn preview_templates_are_grouped_by_the_meta() {
+    let p = PreviewEnv::new();
+    p.open();
+    let folder = p.env.ud.join("templates");
+    fs::create_dir_all(&folder).unwrap();
+    let body = "<!--tracks-->{{title}}<!--/tracks-->";
+    let grouped = |group: &str| format!("<meta name=\"rsr:group\" content=\"{group}\">{body}");
+    fs::write(folder.join("mine.html"), body).unwrap();
+    fs::write(folder.join("party.html"), grouped("Party")).unwrap();
+    fs::write(folder.join("swing-mine.html"), grouped("Electro Swing")).unwrap();
+    // 同梱のものと同じ名前で、見出しを書いていない
+    fs::write(folder.join("flyer.html"), body).unwrap();
+
+    let data = p.app().get_preview(&json!({}));
+    assert_eq!(data["ok"], true, "{data}");
+    let groups: Vec<(String, Vec<String>)> = data["templateGroups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| {
+            let names = group["names"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|name| name.as_str().unwrap().to_string())
+                .collect();
+            (group["label"].as_str().unwrap().to_string(), names)
+        })
+        .collect();
+    // 決めた順、知らない見出し、見出しを書いていないものの順
+    let labels: Vec<&str> = groups.iter().map(|(label, _)| label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "基本",
+            "印刷物",
+            "エモ",
+            "Electro Swing",
+            "Party",
+            "自分で置いたもの"
+        ]
+    );
+    let names_of = |label: &str| -> Vec<&str> {
+        let (_, names) = groups.iter().find(|(l, _)| l == label).unwrap();
+        names.iter().map(String::as_str).collect()
+    };
+    assert_eq!(
+        names_of("基本"),
+        ["default", "harmonic", "playlist", "rekordbox"]
+    );
+    assert_eq!(names_of("印刷物"), ["cassette", "liner", "receipt"]);
+    assert_eq!(names_of("エモ"), ["emo-dark", "emo-light"]);
+    assert_eq!(
+        names_of("Electro Swing"),
+        [
+            "swing-dancecard",
+            "swing-deco",
+            "swing-marquee",
+            "swing-mine",
+            "swing-playbill",
+            "swing-shellac",
+            "swing-speakeasy"
+        ]
+    );
+    assert_eq!(names_of("Party"), ["party"]);
+    assert_eq!(names_of("自分で置いたもの"), ["flyer", "mine"]);
+    // どの名前も、ちょうど 1 つの見出しに入る
+    let mut all: Vec<&str> = groups
+        .iter()
+        .flat_map(|(_, names)| names.iter().map(String::as_str))
+        .collect();
+    all.sort_unstable();
+    let flat: Vec<&str> = data["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    assert_eq!(all, flat);
 }

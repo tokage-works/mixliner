@@ -11,7 +11,8 @@ pub use common::{
     validate, ArtworkLoader, ExportError, ExportRequest, ExportResult, FormatSpec, Layout,
 };
 pub use html::{
-    parse_template_meta, render_html, template_problem, TemplateMeta, MAX_TEMPLATE_BYTES,
+    parse_template_meta, render_html, template_group, template_problem, TemplateMeta,
+    MAX_TEMPLATE_BYTES, TEMPLATE_GROUP_MAX,
 };
 pub use mixcloud::render_mixcloud_cue;
 pub use tabular::{render_csv, render_json};
@@ -805,6 +806,37 @@ mod tests {
             parse_template_meta("<meta name=\"rsr:width\" content=\"1234567\">").width,
             1080
         );
+    }
+
+    #[test]
+    fn template_group_reads_the_meta() {
+        let tpl = |content: &str| format!("<meta name=\"rsr:group\" content=\"{content}\">");
+        assert_eq!(
+            template_group(&tpl("Electro Swing")),
+            Some("Electro Swing".to_string())
+        );
+        // 前後の空白は除き、文字参照は戻す
+        assert_eq!(
+            template_group(&tpl(" 紙 &amp; 印刷\u{3000}")),
+            Some("紙 & 印刷".to_string())
+        );
+        assert_eq!(
+            template_group("<META NAME='rsr:group' CONTENT='基本'>"),
+            Some("基本".to_string())
+        );
+        // 無い、空、長すぎるものは None
+        assert_eq!(template_group("<p>x</p>"), None);
+        assert_eq!(template_group(&tpl("  ")), None);
+        assert_eq!(
+            template_group(&tpl(&"あ".repeat(TEMPLATE_GROUP_MAX))).map(|g| g.chars().count()),
+            Some(TEMPLATE_GROUP_MAX)
+        );
+        assert_eq!(
+            template_group(&tpl(&"あ".repeat(TEMPLATE_GROUP_MAX + 1))),
+            None
+        );
+        // ほかの meta は読まない
+        assert_eq!(template_group(META_TPL), None);
     }
 
     #[test]

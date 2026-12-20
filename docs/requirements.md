@@ -96,6 +96,9 @@
    - 前の 4 種（`default`、`rekordbox`、`emo-dark`、`emo-light`）は道具と派手に寄っていたので、足りない方向を埋めた：`playlist`（配信アプリの再生リスト）、`flyer`（フライヤーのタイムテーブル）、`harmonic`（キーの色分け）、`receipt`（レシート。縦長）、`liner`（ライナーノーツ）、`cassette`（カセットのインデックスカード）。
    - 地はダーク 3、ライト 3。表が 3、行を並べるものが 3。1 曲の高さはどれも 36px 以内（決定事項 14 の後の大きさの決定と同じ）。由来、色、書体は `docs/DESIGN.md`。
    - emo の 2 種の曲の番号の書体を Bahnschrift に変えた（白抜きと斜体をやめた）。
+16. **Electro Swing 向けのテンプレートを 6 種足す**（2026-12-20）：
+   - 8 種の下書きを並べて見比べ、6 種を採った：`swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`。採らなかったのは、無声映画の字幕のカードと、ジュークボックスの曲名の札。
+   - どれもスウィングの時代（1920〜30 年代）の印刷物や看板に寄せた。由来、色、書体は `docs/DESIGN.md`。
 
 ## 未決事項
 

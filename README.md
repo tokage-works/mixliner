@@ -93,7 +93,7 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 ### テンプレートを足す
 
 セトリ編集・画像化のウィンドウの「フォルダを開く」で `%APPDATA%\rekordbox-setlist-recorder\templates\` を開き、`.html` を置きます。
-同梱のテンプレートは 10 種です。
+同梱のテンプレートは 16 種です。
 
 | 名前 | 見た目 | 幅 |
 |---|---|---|
@@ -106,10 +106,17 @@ YouTube のチャプターの条件（先頭が 0:00、3 曲以上、10 秒以�
 | `receipt` | レシート風。縦に長く、スマートフォンで読みやすい | 480px |
 | `liner` | レコードのライナーノーツ風。生成りの地に明朝 | 1080px |
 | `cassette` | カセットのインデックスカード風。罫線に手書きの書体 | 760px |
+| `swing-deco` | Electro Swing 向け。アール・デコの劇場のプログラム風。青黒い地に金の線 | 1080px |
+| `swing-marquee` | Electro Swing 向け。劇場の電飾看板風。電球で縁取った看板と白い板 | 1080px |
+| `swing-shellac` | Electro Swing 向け。SP 盤と紙の袋風。クラフト紙の地にえんじのレーベル | 760px |
+| `swing-speakeasy` | Electro Swing 向け。もぐり酒場のメニュー風。深い緑に、曲名から時刻まで点線 | 760px |
+| `swing-playbill` | Electro Swing 向け。劇場のプレイビル（ポスター）風。生成りの紙に黒と赤 | 720px |
+| `swing-dancecard` | Electro Swing 向け。舞踏会のダンスカード風。縦に長く、スマートフォンで読みやすい | 560px |
 
-表のテンプレート（`default`、`rekordbox`、`flyer`、`harmonic`、`liner`）は、列の幅を変えられます。
+表のテンプレート（`default`、`rekordbox`、`flyer`、`harmonic`、`liner`、`swing-deco`、`swing-marquee`）は、列の幅を変えられます。
 
 名前はファイル名（拡張子なし）です。同梱のものと同じ名前なら、置いたほうを使います。
+テンプレートを選ぶ欄は、見出し（基本、印刷物、エモ、Electro Swing）で区切って並べます。置いたテンプレートは「自分で置いたもの」に入ります。`<head>` に `<meta name="rsr:group" content="見出しの名前">` と書くと、その見出しの下に入ります（40 文字まで。同梱の見出しと同じ名前も、新しい名前も使えます）。
 形式に合わないもの（`<!--tracks-->…<!--/tracks-->` が 1 つでない、UTF-8 でない、1 MiB を超える、名前に使えない文字がある）は一覧に出ず、セトリ編集・画像化の画面に理由が出ます。
 書き方は `templates/setlist/` を見てください。
 

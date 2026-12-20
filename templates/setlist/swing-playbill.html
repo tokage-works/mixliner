@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="720">
+<meta name="rsr:columns" content="start=開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key label comment">
+<meta name="rsr:group" content="Electro Swing">
+<title>{{title}}</title>
+<style>
+/* ヴォードヴィルの劇場のプレイビル（木活字のポスター）に寄せる。生成りの紙に黒と赤の 2 色刷り。
+   行ごとに書体を変え、太い線と細い線で区切る。赤は題名と開始時刻に使う */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #efe3c8; }
+body { width: 720px; margin: 0; padding: 24px 30px 24px; background: #efe3c8; color: #1b1612;
+  font-family: Georgia, "Yu Mincho", "Yu Gothic UI", serif; font-size: 15px; line-height: 1.2; }
+header { text-align: center; }
+.cap { padding: 8px 0 6px; border-top: 6px solid #1b1612; border-bottom: 1px solid #1b1612; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-stretch: 75%; font-size: 16px; font-weight: 700; letter-spacing: .6em; text-indent: .6em; }
+h1 { margin: 14px 0 8px; font-family: Impact, "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 64px; font-weight: 400; line-height: 1.05; color: #b3261a; overflow-wrap: anywhere; word-break: auto-phrase; }
+.by { margin: 0; font-size: 16px; font-style: italic; }
+.dj { margin: 2px 0 0; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-stretch: 75%; font-size: 34px; font-weight: 700; line-height: 1.1; letter-spacing: .06em; }
+/* DJ 名が空なら「Mixed by」ごと隠す */
+.by:has(+ .dj:empty), .dj:empty { display: none; }
+.stars { margin: 8px 0 6px; font-size: 12px; letter-spacing: 1em; text-indent: 1em; }
+.info { margin: 0 0 12px; padding: 6px 0; border-top: 1px solid #1b1612; border-bottom: 3px solid #1b1612; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 15px; font-weight: 600; letter-spacing: .18em; }
+.info span:empty { display: none; }
+.info span:not(:empty) ~ span:not(:empty)::before { content: "  ★  "; white-space: pre; font-size: 10px; vertical-align: 2px; }
+/* 1 曲の高さは 34px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+.row { display: flex; align-items: center; gap: 12px; height: 34px; border-bottom: 1px solid #1b1612; white-space: nowrap; }
+.start { flex: none; width: 58px; font-family: Impact, "Bahnschrift", sans-serif; font-size: 22px; line-height: 1; color: #b3261a; font-variant-numeric: tabular-nums; }
+.no { flex: none; width: 22px; text-align: right; font-size: 13px; font-style: italic; color: #5c5142; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-stretch: 87%; font-size: 18px; font-weight: 700; }
+.artist { flex: 0 3 auto; font-size: 14px; font-style: italic; }
+.more { flex: 0 9 auto; display: flex; gap: 10px; font-size: 12px; color: #5c5142; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 10px; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 14px; color: #5c5142; font-variant-numeric: tabular-nums; }
+.side span:empty { display: none; }
+.off { min-width: 58px; text-align: right; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+.foot { height: 8px; margin-top: 10px; border-top: 3px solid #1b1612; border-bottom: 1px solid #1b1612; }
+</style>
+</head>
+<body>
+<header>
+<div class="cap">PROGRAMME</div>
+<h1>{{title}}</h1>
+<p class="by">Mixed by</p>
+<p class="dj">{{dj}}</p>
+<div class="stars">★★★</div>
+<p class="info"><span>{{date}}</span><span>{{track_count}} NUMBERS</span></p>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="start" data-col="start">{{start}}</div><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span class="off" data-col="offset">{{offset}}</span></div></div>
+<!--/tracks-->
+</div>
+<div class="foot"></div>
+</body>
+</html>

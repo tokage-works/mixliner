@@ -6,6 +6,7 @@
 <meta name="rsr:width" content="1080">
 <meta name="rsr:columns" content="start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key label comment">
+<meta name="rsr:group" content="基本">
 <title>My Mix: ライブ/2026 &quot;night&quot;</title>
 <style>
 :root { color-scheme: light; }

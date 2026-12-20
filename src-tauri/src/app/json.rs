@@ -54,6 +54,16 @@ pub(super) fn played_time_json(played: PlayedTime) -> Value {
     json!({"seconds": played.seconds, "source": played.source.as_str()})
 }
 
+/// テンプレートの一覧を見出しごとに分けたもの
+pub(super) fn template_groups_json(groups: &[(String, Vec<String>)]) -> Value {
+    Value::Array(
+        groups
+            .iter()
+            .map(|(label, names)| json!({"label": label, "names": names}))
+            .collect(),
+    )
+}
+
 pub(super) fn rejected_json(rejected: &[(String, String)]) -> Value {
     Value::Array(
         rejected

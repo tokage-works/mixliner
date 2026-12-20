@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use std::time::UNIX_EPOCH;
 
 use super::Application;
-use crate::export::{template_problem, MAX_TEMPLATE_BYTES};
+use crate::export::{template_group, template_problem, MAX_TEMPLATE_BYTES};
 use crate::logs;
 use crate::settings::{is_template_name, TEMPLATE_NAME_MAX};
 use crate::sync::lock;
@@ -23,8 +23,22 @@ pub(super) enum TemplateEntry {
     User(PathBuf),
 }
 
-/// テンプレートの形式の確認結果。path -> ((更新時刻 ns, 大きさ), 使えない理由。使えるなら None)
-pub(super) type TemplateChecks = HashMap<PathBuf, ((u128, u64), Option<String>)>;
+/// ユーザーのフォルダのテンプレートを読んで分かったこと
+#[derive(Clone)]
+pub(super) struct TemplateCheck {
+    /// 使えない理由。使えるなら None
+    problem: Option<String>,
+    /// 一覧の見出し（`rsr:group`）。書いていなければ None
+    group: Option<String>,
+}
+
+/// テンプレートの確認結果。path -> ((更新時刻 ns, 大きさ), 分かったこと)
+pub(super) type TemplateChecks = HashMap<PathBuf, ((u128, u64), TemplateCheck)>;
+
+/// 一覧の見出しの順。同梱のテンプレートが `rsr:group` に書いている名前
+const GROUP_ORDER: [&str; 4] = ["基本", "印刷物", "エモ", "Electro Swing"];
+/// `rsr:group` を書いていないテンプレートの見出し
+const GROUP_UNSET: &str = "自分で置いたもの";
 
 /// 同梱のものとユーザーのフォルダのテンプレートの一覧
 pub(super) struct TemplateScan {
@@ -32,6 +46,8 @@ pub(super) struct TemplateScan {
     pub(super) found: HashMap<String, TemplateEntry>,
     /// ユーザーのフォルダで一覧に出さなかったもの（ファイル名, 理由）。ファイル名の順
     pub(super) rejected: Vec<(String, String)>,
+    /// 名前 -> 一覧の見出し（`rsr:group` を書いているものだけ）
+    pub(super) groups: HashMap<String, String>,
 }
 
 /// テンプレートのファイルを読めなかった理由
@@ -112,6 +128,39 @@ pub(super) fn sorted_names(scan: &TemplateScan) -> Vec<String> {
     names
 }
 
+/// 一覧を見出しごとに分ける（見出し, 名前）。見出しは決めた順、次に知らない見出しを名前の順、
+/// 最後に `rsr:group` を書いていないもの。中の名前は名前の順。空の見出しは出さない。
+pub(super) fn grouped_names(scan: &TemplateScan) -> Vec<(String, Vec<String>)> {
+    let mut by_group: HashMap<&str, Vec<String>> = HashMap::new();
+    for name in sorted_names(scan) {
+        let group = scan.groups.get(&name).map_or(GROUP_UNSET, String::as_str);
+        by_group.entry(group).or_default().push(name);
+    }
+    let mut others: Vec<&str> = by_group
+        .keys()
+        .copied()
+        .filter(|group| !GROUP_ORDER.contains(group) && *group != GROUP_UNSET)
+        .collect();
+    others.sort_unstable();
+    GROUP_ORDER
+        .into_iter()
+        .chain(others)
+        .chain([GROUP_UNSET])
+        .filter_map(|group| Some((group.to_string(), by_group.get(group)?.clone())))
+        .collect()
+}
+
+/// 同梱のテンプレートの見出し（名前 -> 見出し）。最初に使うときに作る。
+fn bundled_groups() -> &'static HashMap<String, String> {
+    static CACHE: OnceLock<HashMap<String, String>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        bundled_templates()
+            .iter()
+            .filter_map(|(name, text)| Some(((*name).to_string(), template_group(text)?)))
+            .collect()
+    })
+}
+
 /// `Path.stem`（先頭のピリオドだけの名前は拡張子を持たない）
 fn template_stem(file_name: &str) -> Option<&str> {
     let split = file_name.len().checked_sub(5)?;
@@ -144,11 +193,16 @@ impl Application {
     pub(super) fn scan_templates(&self) -> TemplateScan {
         let mut found: HashMap<String, TemplateEntry> = HashMap::new();
         let mut rejected: Vec<(String, String)> = Vec::new();
+        let mut groups = bundled_groups().clone();
         for (name, text) in bundled_templates() {
             found.insert((*name).to_string(), TemplateEntry::Bundled(text.as_str()));
         }
         let Ok(entries) = fs::read_dir(self.user_templates_dir()) else {
-            return TemplateScan { found, rejected };
+            return TemplateScan {
+                found,
+                rejected,
+                groups,
+            };
         };
         let mut files: Vec<(String, PathBuf)> = entries
             .filter_map(Result::ok)
@@ -165,27 +219,39 @@ impl Application {
                 continue;
             };
             // 名前が規則に合わないものは、中身を読まずに弾く。フォルダなど、ファイルでないものは黙って飛ばす
-            let problem = match template_name_problem(stem) {
-                Some(reason) if path.is_file() => Some(reason),
+            let check = match template_name_problem(stem) {
+                Some(reason) if path.is_file() => TemplateCheck {
+                    problem: Some(reason),
+                    group: None,
+                },
                 Some(_) => continue,
-                None => match self.template_file_problem(&path, &file_name) {
-                    Some(problem) => problem,
+                None => match self.check_template_file(&path, &file_name) {
+                    Some(check) => check,
                     None => continue,
                 },
             };
-            match problem {
+            match check.problem {
                 None => {
+                    // 同梱のものと同じ名前なら、見出しも置いたものに合わせる（書いていなければ外す）
+                    match check.group {
+                        Some(group) => groups.insert(stem.to_string(), group),
+                        None => groups.remove(stem),
+                    };
                     found.insert(stem.to_string(), TemplateEntry::User(path));
                 }
                 Some(reason) => rejected.push((file_name, reason)),
             }
         }
-        TemplateScan { found, rejected }
+        TemplateScan {
+            found,
+            rejected,
+            groups,
+        }
     }
 
-    /// 形式に合わない理由。`Some(None)` なら使える。ファイルでないもの（フォルダ、消えたもの）は None。
+    /// 形式に合わない理由と、一覧の見出し。ファイルでないもの（フォルダ、消えたもの）は None。
     /// 結果はファイルが変わるまで覚えておく。
-    fn template_file_problem(&self, path: &Path, file_name: &str) -> Option<Option<String>> {
+    fn check_template_file(&self, path: &Path, file_name: &str) -> Option<TemplateCheck> {
         let info = fs::metadata(path).ok()?;
         if !info.is_file() {
             return None;
@@ -196,21 +262,27 @@ impl Application {
             .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |elapsed| elapsed.as_nanos());
         let stamp = (modified, info.len());
-        if let Some((cached_stamp, problem)) = lock(&self.template_checks).get(path) {
+        if let Some((cached_stamp, check)) = lock(&self.template_checks).get(path) {
             if *cached_stamp == stamp {
-                return Some(problem.clone());
+                return Some(check.clone());
             }
         }
-        let problem = match load_template_file(path) {
-            Ok(text) => template_problem(&text).map(|detail| format!("形式が違う：{detail}")),
-            Err(err) => Some(err.reason()),
+        let check = match load_template_file(path) {
+            Ok(text) => TemplateCheck {
+                problem: template_problem(&text).map(|detail| format!("形式が違う：{detail}")),
+                group: template_group(&text),
+            },
+            Err(err) => TemplateCheck {
+                problem: Some(err.reason()),
+                group: None,
+            },
         };
-        if problem.is_some() {
+        if check.problem.is_some() {
             // 形式に合わないファイルは一覧に出さない。ログにも残す（変わるまで 1 回）
             logs::failure(&format!("template.skip {file_name}"), None);
         }
-        lock(&self.template_checks).insert(path.to_path_buf(), (stamp, problem.clone()));
-        Some(problem)
+        lock(&self.template_checks).insert(path.to_path_buf(), (stamp, check.clone()));
+        Some(check)
     }
 
     pub(super) fn read_template_from(

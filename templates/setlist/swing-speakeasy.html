@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="760">
+<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=開始時刻;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key offset label comment">
+<meta name="rsr:group" content="Electro Swing">
+<title>{{title}}</title>
+<style>
+/* 禁酒法の時代のもぐり酒場（スピークイージー）のメニューに寄せる。深い緑の地、真鍮の色の二重の枠、
+   曲名から時刻までを点線でつなぐ（品名と値段の並べ方）。真鍮の色は枠、番号、見出しの飾り文字に使う */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #13241d; }
+body { width: 760px; margin: 0; padding: 16px; background: #13241d; color: #ede3c9;
+  font-family: "Palatino Linotype", "Book Antiqua", Georgia, "Yu Mincho", serif; font-size: 15px; line-height: 1.2; }
+.card { padding: 22px 30px 20px; border: 3px double #c9a45c; }
+header { text-align: center; }
+.cap { font-family: Gabriola, "Palatino Linotype", Georgia, serif; font-size: 32px; line-height: 1; color: #c9a45c; }
+h1 { margin: 2px 0 6px; font-size: 34px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0; font-size: 15px; font-style: italic; color: #b3bba8; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  ·  "; white-space: pre; }
+/* 細い線の中央に丸 */
+.rule { display: flex; align-items: center; gap: 10px; width: 300px; margin: 12px auto 10px; }
+.rule::before, .rule::after { content: ""; flex: 1; border-top: 1px solid #c9a45c; }
+.rule span { width: 6px; height: 6px; border-radius: 50%; background: #c9a45c; }
+/* 1 曲の高さは 32px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+.row { display: flex; align-items: baseline; gap: 8px; height: 32px; line-height: 32px; white-space: nowrap; }
+.no { flex: none; width: 28px; text-align: right; font-style: italic; color: #c9a45c; font-variant-numeric: tabular-nums; }
+.no::after { content: "."; }
+.main { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 16px; font-weight: 700; }
+.artist { flex: 0 3 auto; font-size: 14px; font-style: italic; color: #b3bba8; }
+.more { flex: 0 9 auto; display: flex; gap: 10px; font-size: 12px; color: #b3bba8; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+/* 点線は文字の下端の高さに引く */
+.dots { flex: 1; min-width: 24px; height: 1px; border-bottom: 2px dotted #6f8272; transform: translateY(-4px); } /* slop-ok: メニューの品名と値段をつなぐ点線（リーダー） */
+.side { flex: none; display: flex; align-items: baseline; gap: 10px; font-size: 14px; color: #b3bba8; font-variant-numeric: lining-nums tabular-nums; }
+.side span:empty { display: none; }
+.start { min-width: 46px; text-align: right; font-size: 16px; font-weight: 700; color: #ede3c9; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+<header>
+<div class="cap">Tonight's Selection</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}</span><span>{{track_count}} tracks</span></p>
+<div class="rule"><span></span></div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="dots"></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<!--/tracks-->
+</div>
+</div>
+</body>
+</html>

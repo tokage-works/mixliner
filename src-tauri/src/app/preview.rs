@@ -10,8 +10,8 @@ use serde_json::{json, Map, Value};
 
 use super::edits::{field_text, PreviewEdits, EDIT_FIELDS};
 use super::input::{int_or_none, number_of, parse_elapsed};
-use super::json::{json_strings, rejected_json, sanitize, widths_json};
-use super::templates::{sorted_names, template_fallback_warning};
+use super::json::{json_strings, rejected_json, sanitize, template_groups_json, widths_json};
+use super::templates::{grouped_names, sorted_names, template_fallback_warning};
 use super::{base_request, fail, Application, Discard, Origin, Settings, State, WindowKind};
 use crate::artwork::ArtworkLoader;
 use crate::capture::Clip;
@@ -309,6 +309,7 @@ impl Application {
             "width": rendered.meta.width,
             "columns": columns,
             "templates": json_strings(&sorted_names(&scan)),
+            "templateGroups": template_groups_json(&grouped_names(&scan)),
             "rejectedTemplates": rejected_json(&scan.rejected),
             "template": rendered.template,
             "title": state.title.clone().unwrap_or_default(),

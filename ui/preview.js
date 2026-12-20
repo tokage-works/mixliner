@@ -106,17 +106,26 @@ function renderRejected(rejected) {
   note.hidden = items.length === 0;
 }
 
+// 見出し（選べない行）で区切り、その下に名前を字下げして並べる。1 段のままなので、↑ ↓ で続けて切り替えられる。
+// 見出しと名前はユーザーが付けたものを含むので、プロパティで入れる。
 // 選択肢が変わったときだけ作り直す（開いている欄を閉じないため）
-function renderTemplates(names, current) {
+let shownTemplates = "";
+function renderTemplates(groups, current) {
   const select = $("template");
-  const shown = [...select.options].map((option) => option.value);
-  if (JSON.stringify(shown) !== JSON.stringify(names)) {
+  const signature = JSON.stringify(groups);
+  if (signature !== shownTemplates) {
+    shownTemplates = signature;
     select.textContent = "";
-    for (const name of names) {
-      const option = document.createElement("option");
-      option.value = name;
-      option.textContent = name;
-      select.append(option);
+    for (const group of groups) {
+      const box = document.createElement("optgroup");
+      box.label = group.label;
+      for (const name of group.names) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        box.append(option);
+      }
+      select.append(box);
     }
   }
   select.value = current;
@@ -145,7 +154,7 @@ function renderColumns(columns) {
 }
 
 function renderControls(data) {
-  renderTemplates(data.templates, data.template);
+  renderTemplates(data.templateGroups, data.template);
   renderRejected(data.rejectedTemplates);
   const title = $("title");
   if (document.activeElement !== title) title.value = data.title;

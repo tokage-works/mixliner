@@ -286,7 +286,13 @@ fn snapshots_cover_every_format_and_template() {
 
 // ---- 同梱テンプレートの決まりごと ----
 
-const TEMPLATE_NAMES: [&str; 10] = [
+const TEMPLATE_NAMES: [&str; 16] = [
+    "swing-deco",
+    "swing-marquee",
+    "swing-shellac",
+    "swing-speakeasy",
+    "swing-playbill",
+    "swing-dancecard",
     "default",
     "rekordbox",
     "emo-dark",
@@ -300,7 +306,15 @@ const TEMPLATE_NAMES: [&str; 10] = [
 ];
 
 /// 表のテンプレート（列の幅を変えられる）
-const TABLE_TEMPLATES: [&str; 5] = ["default", "rekordbox", "flyer", "harmonic", "liner"];
+const TABLE_TEMPLATES: [&str; 7] = [
+    "default",
+    "rekordbox",
+    "flyer",
+    "harmonic",
+    "liner",
+    "swing-deco",
+    "swing-marquee",
+];
 
 #[test]
 fn bundled_templates_exist() {

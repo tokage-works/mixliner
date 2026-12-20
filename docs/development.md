@@ -155,6 +155,7 @@ uv run --no-project --with pillow python tools/make_icon.py
 ## 画面を確かめる
 
 - 環境変数 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` を付けて起動すると、WebView2 のデバッグ用ポートが開く。外から画面の状態を読める（CDP）。
+- debug 版（コンソールアプリ）を `startHidden` で起動すると、アプリが終わるまで `startHidden` が戻らない（起動用の PowerShell の出力をアプリが握るため）。debug 版で確かめるときは、`startHidden` を `worker_threads` の別スレッドで呼び、pid は exe のパスから探す。インストール版と `npm run build` の exe では起きない。
 - 確かめるために起動するときは、Windows の別のデスクトップで開く（`scripts/hidden-desktop.mjs`）。最小化で起動しても、ウィンドウが前面になり、作業中の入力が途切れる。別のデスクトップのウィンドウは見えないので、操作と画面写真は CDP（`scripts/cdp.mjs`）で行い、終わったら `closeWindow` で閉じる。2 つは `webview2-app` スキルのものの写し。
 
   ```js

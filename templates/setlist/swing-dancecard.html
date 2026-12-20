@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="560">
+<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=開始時刻;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key offset label comment">
+<meta name="rsr:group" content="Electro Swing">
+<title>{{title}}</title>
+<style>
+/* 舞踏会のダンスカード（踊る曲の順番を刷った小さな二つ折りのカード）に寄せる。象牙色の紙、飾り文字の見出し、
+   上にひもを通す穴、曲ごとに相手の名前を書く点線。ばら色は見出しの飾り文字と番号に使う */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f6f0e2; }
+body { width: 560px; margin: 0; padding: 14px; background: #f6f0e2; color: #3b2f45;
+  font-family: Georgia, "Yu Mincho", "Yu Gothic UI", serif; font-size: 14px; line-height: 1.2; }
+.card { padding: 0 24px 20px; border: 1px solid #a8506a; border-radius: 4px; }
+/* ひもを通す穴 */
+.hole { width: 14px; height: 14px; margin: 12px auto 0; border-radius: 50%; border: 1px solid #a8506a; background: #d9cfba; }
+header { text-align: center; }
+.cap { margin-top: 6px; font-family: Gabriola, Georgia, serif; font-size: 28px; line-height: 1; color: #a8506a; }
+h1 { margin: 0 0 4px; font-family: Gabriola, Georgia, "Yu Mincho", serif; font-size: 50px; font-weight: 400; line-height: 1.05; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0; font-size: 14px; font-style: italic; color: #6d6273; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  ·  "; white-space: pre; }
+.rule { display: flex; align-items: center; gap: 10px; width: 220px; margin: 10px auto 6px; }
+.rule::before, .rule::after { content: ""; flex: 1; border-top: 1px solid #a8506a; }
+.rule span { width: 5px; height: 5px; border-radius: 50%; background: #a8506a; }
+/* 1 曲の高さは 36px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26）。曲名の下にアーティストを小さく置く */
+.row { display: flex; align-items: center; gap: 10px; height: 36px; border-bottom: 1px dotted #9d93a3; }
+.no { flex: none; width: 24px; text-align: right; font-size: 15px; font-style: italic; color: #a8506a; }
+.no::after { content: "."; }
+.main { flex: 1; min-width: 0; }
+.title { font-size: 14px; font-weight: 700; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { display: flex; gap: 10px; font-size: 12px; line-height: 15px; font-style: italic; color: #6d6273; white-space: nowrap; overflow: hidden; }
+.sub span { flex: 0 4 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sub .artist { flex-shrink: 1; }
+.sub span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 10px; font-family: Cambria, Georgia, serif; font-size: 13px; color: #6d6273; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.side span:empty { display: none; }
+.start { min-width: 40px; text-align: right; font-size: 15px; color: #3b2f45; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+<div class="hole"></div>
+<header>
+<div class="cap">Order of Dances</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}</span><span>{{track_count}} dances</span></p>
+<div class="rule"><span></span></div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="main"><div class="title">{{title}}</div><div class="sub"><span class="artist" data-col="artist">{{artist}}</span><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></div></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<!--/tracks-->
+</div>
+</div>
+</body>
+</html>

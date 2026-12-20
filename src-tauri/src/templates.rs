@@ -55,6 +55,12 @@ mod tests {
             "playlist",
             "receipt",
             "rekordbox",
+            "swing-dancecard",
+            "swing-deco",
+            "swing-marquee",
+            "swing-playbill",
+            "swing-shellac",
+            "swing-speakeasy",
         ] {
             assert!(names.contains(&expected), "{expected} がない");
         }

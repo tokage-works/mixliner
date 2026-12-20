@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="rsr:played-time" content="{{played_time_sec}}">
+<meta name="rsr:width" content="760">
+<meta name="rsr:columns" content="artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;start=開始時刻;offset=経過;label=レーベル;comment=コメント">
+<meta name="rsr:hidden" content="album genre bpm key label comment">
+<meta name="rsr:group" content="Electro Swing">
+<title>{{title}}</title>
+<style>
+/* SP 盤（78 回転のシェラック盤）と、その紙の袋に寄せる。クラフト紙の地、盤の溝、えんじのレーベルに金の文字。
+   えんじと金はレーベルだけに使う */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #dccaa6; }
+body { width: 760px; margin: 0; padding: 24px 28px 22px; background: #dccaa6; color: #2a1c12;
+  font-family: Georgia, "Yu Mincho", "Yu Gothic UI", serif; font-size: 15px; line-height: 1.2; }
+header { display: flex; align-items: center; gap: 24px; padding-bottom: 16px; border-bottom: 4px double #2a1c12; } /* slop-ok: 見出しと曲目を分ける二重の罫（角丸の箱ではない） */
+/* 盤：溝は細い同心円、中央にレーベルと軸の穴 */
+.disc { position: relative; flex: none; width: 168px; height: 168px; border-radius: 50%;
+  /* slop-ok: SP 盤の溝、レーベル、軸の穴を同心円で描く（光の玉ではない） */
+  background: radial-gradient(circle, #dccaa6 0 4px, #8e1f1a 4.5px 54px, #e9cf8f 54.5px 55.5px, #8e1f1a 56px 58px, #15110e 58.5px 64px, transparent 64.5px),
+    repeating-radial-gradient(circle, #15110e 0 2px, #2d2622 2px 3px); }
+.disc span { position: absolute; left: 0; right: 0; text-align: center; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-stretch: 87%; font-size: 12px; font-weight: 600; letter-spacing: .12em; color: #e9cf8f; white-space: nowrap; }
+.disc .up { top: 46px; }
+.disc .down { top: 104px; }
+.head { flex: 1; min-width: 0; }
+.cap { font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 12px; font-weight: 600; letter-spacing: .3em; color: #5e4c34; }
+h1 { margin: 6px 0 8px; font-size: 34px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; word-break: auto-phrase; }
+.by { margin: 0; font-size: 16px; font-style: italic; color: #5e4c34; }
+.by b { font-style: normal; font-weight: 700; color: #2a1c12; }
+/* DJ 名が空なら「Mixed by」ごと隠す */
+.by:has(b:empty) { display: none; }
+/* 1 曲の高さは 32px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
+.list { margin-top: 6px; }
+.row { display: flex; align-items: center; gap: 10px; height: 32px; border-bottom: 1px solid #b6a279; white-space: nowrap; }
+.no { flex: none; width: 26px; text-align: right; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 13px; color: #5e4c34; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-weight: 700; }
+.artist { flex: 0 3 auto; font-size: 13px; font-style: italic; color: #4a3a26; }
+.artist:not(:empty)::before { content: "— "; }
+.more { flex: 0 9 auto; display: flex; gap: 10px; font-size: 12px; color: #5e4c34; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 10px; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bpm { min-width: 3ch; text-align: right; }
+.key { min-width: 4ch; }
+.off { min-width: 62px; text-align: right; color: #5e4c34; }
+.start { min-width: 48px; text-align: right; font-size: 16px; font-weight: 600; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<div class="disc"><span class="up">{{track_count}} SIDES</span><span class="down">{{date}}</span></div>
+<div class="head">
+<div class="cap">ELECTRICALLY RECORDED</div>
+<h1>{{title}}</h1>
+<p class="by">Mixed by <b>{{dj}}</b></p>
+</div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span class="off" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

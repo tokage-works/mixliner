@@ -143,9 +143,11 @@ fn meta_content(text: &str, name: &str) -> Option<String> {
     static WIDTH: OnceLock<Regex> = OnceLock::new();
     static COLUMNS: OnceLock<Regex> = OnceLock::new();
     static HIDDEN: OnceLock<Regex> = OnceLock::new();
+    static GROUP: OnceLock<Regex> = OnceLock::new();
     let cell = match name {
         "width" => &WIDTH,
         "columns" => &COLUMNS,
+        "group" => &GROUP,
         _ => &HIDDEN,
     };
     let caps = cell.get_or_init(|| meta_regex(name)).captures(text)?;
@@ -191,6 +193,21 @@ fn column_parts(text: &str) -> Vec<&str> {
         parts.push(&text[start..i]);
     }
     parts
+}
+
+/// グループの名前の長さの上限（文字数）
+pub const TEMPLATE_GROUP_MAX: usize = 40;
+
+/// `<meta name="rsr:group" content="...">` のグループの名前（テンプレートの一覧の見出し）。
+/// 無い、空、長すぎる、制御文字を含むものは None。出力には関わらない。
+pub fn template_group(text: &str) -> Option<String> {
+    let raw = meta_content(text, "group")?;
+    let unescaped = entities::unescape(&raw);
+    let label = py_strip(&unescaped);
+    let usable = !label.is_empty()
+        && label.chars().count() <= TEMPLATE_GROUP_MAX
+        && !label.chars().any(char::is_control);
+    usable.then(|| label.to_string())
 }
 
 pub fn parse_template_meta(text: &str) -> TemplateMeta {

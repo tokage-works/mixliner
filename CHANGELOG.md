@@ -1,5 +1,10 @@
 # 変更履歴
 
+## 未リリース
+
+- セトリ画像と HTML セトリに、Electro Swing 向けのテンプレートを 6 種足した（合わせて 16 種）。`swing-deco`（アール・デコの劇場のプログラム風）、`swing-marquee`（劇場の電飾看板風）、`swing-shellac`（SP 盤と紙の袋風）、`swing-speakeasy`（もぐり酒場のメニュー風）、`swing-playbill`（劇場のプレイビル風）、`swing-dancecard`（舞踏会のダンスカード風。縦長）。
+- セトリ編集・画像化のテンプレートを選ぶ欄を、見出し（基本、印刷物、エモ、Electro Swing、自分で置いたもの）で区切った。自分で置いたテンプレートは、`<meta name="rsr:group" content="見出しの名前">` で入れる見出しを決められる。
+
 ## 0.4.0 - 2026-12-15
 
 - 制作者の名義を tokage works にした。配布元は https://github.com/tokage-works/rekordbox-setlist-recorder 。
