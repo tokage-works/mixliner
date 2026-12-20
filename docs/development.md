@@ -156,7 +156,7 @@ uv run --no-project --with pillow python tools/make_icon.py
 ## 画面を確かめる
 
 - 環境変数 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` を付けて起動すると、WebView2 のデバッグ用ポートが開く。外から画面の状態を読める（CDP）。
-- debug 版（コンソールアプリ）を `startHidden` で起動すると、アプリが終わるまで `startHidden` が戻らない（起動用の PowerShell の出力をアプリが握るため）。debug 版で確かめるときは、`startHidden` を別の node のプロセス（`spawn(process.execPath, ["--input-type=module", "-e", ...], { detached: true })`）で呼び、pid は exe のパスから探す。`worker_threads` の別スレッドで呼ぶと、起動まで数分かかったり起動しなかったりした（2026-12-20）。インストール版と `npm run build` の exe では起きない。
+- debug 版（コンソールアプリ）を `startHidden` で起動すると、アプリが終わるまで `startHidden` が戻らない（起動用の PowerShell の出力をアプリが握るため）。debug 版で確かめるときは、`startHidden` を別の node のプロセス（`spawn(process.execPath, ["--input-type=module", "-e", ...], { detached: true })`）で呼び、pid は exe のパスから探す。その別のプロセスの標準エラーは `"ignore"` にせず、ファイルへ向ける（`"ignore"` では起動しないことがあった。2026-12-21）。`worker_threads` の別スレッドで呼ぶと、起動まで数分かかったり起動しなかったりした（2026-12-20）。インストール版と `npm run build` の exe では起きない。
 - 確かめるために起動するときは、Windows の別のデスクトップで開く（`scripts/hidden-desktop.mjs`）。最小化で起動しても、ウィンドウが前面になり、作業中の入力が途切れる。別のデスクトップのウィンドウは見えないので、操作と画面写真は CDP（`scripts/cdp.mjs`）で行い、終わったら `closeWindow` で閉じる。2 つは `webview2-app` スキルのものの写し。
 
   ```js
@@ -175,4 +175,5 @@ uv run --no-project --with pillow python tools/make_icon.py
   - `APPDATA\Pioneer\rekordbox\master.db` に暗号化した架空の DB を置く。
   - 試験用の鍵を `APPDATA\rekordbox-setlist-recorder\key.dpapi` に保存する。
   - これで実データに触れずに動かせる。操作は上のデバッグ用ポートで行う。
+- 使い勝手のテスト（`first-use-usability-test` スキル）は `scripts/ux-probe.config.mjs` を設定ファイルにする。デモの DB を読む debug 版を別のデスクトップで起動し、設定とコピーの結果は使い捨てのフォルダ（`%LOCALAPPDATA%\rekordbox-setlist-recorder\ux-test`）に置く。先に `npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin rekordbox-setlist-recorder` で作っておく。子ウィンドウはページの中から閉じられないので、課題ごとに `admin stop` と `admin start` で起動し直す。
 - 実 DB で確かめるときは、必ずコピーを使う。
