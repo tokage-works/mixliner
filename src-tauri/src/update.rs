@@ -71,6 +71,8 @@ pub struct Updater {
     manager: Option<UpdateManager>,
     /// 見つけた新しい版
     found: Mutex<Option<UpdateInfo>>,
+    /// ダウンロードまで済んだ版（入れるのはこれ。found はその後に新しい版を見つけると変わる）
+    downloaded: Mutex<Option<UpdateInfo>>,
     /// 最後にログへ書いた失敗（段階と種類）。同じ失敗を続けて書かないために覚え、成功したら忘れる
     last_failure: Mutex<Option<(&'static str, &'static str)>>,
 }
@@ -159,6 +161,7 @@ impl Updater {
         Self {
             manager,
             found: Mutex::new(None),
+            downloaded: Mutex::new(None),
             last_failure: Mutex::new(None),
         }
     }
@@ -208,6 +211,7 @@ impl Updater {
         };
         match manager.download_updates(&info, None) {
             Ok(()) => {
+                *lock(&self.downloaded) = Some(info);
                 self.forget_failure();
                 logs::event("update.downloaded");
                 true
@@ -225,7 +229,7 @@ impl Updater {
         let Some(manager) = self.manager.as_ref() else {
             return false;
         };
-        let Some(info) = lock(&self.found).clone() else {
+        let Some(info) = lock(&self.downloaded).clone() else {
             return false;
         };
         match manager.wait_exit_then_apply_updates(&info, false, true, Vec::<String>::new()) {

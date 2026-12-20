@@ -40,6 +40,26 @@ function isImeKey(event) {
 
 // WebView の既定の動き（戻る・進む、自動スクロール、拡大、ドラッグ）を止める。起動時に 1 回呼ぶ
 function guardBrowserBehavior() {
+  // 変換中の Esc（変換の取り消し）で、開いているダイアログ（<dialog>）が閉じないようにする。
+  // 変換の終わりと Esc の順は WebView で違うことがあるので、変換中か、直前のキーが変換中のものか、変換が終わった直後かを見る
+  let composing = false;
+  let composeEnded = 0;
+  let imeKey = false;
+  window.addEventListener("compositionstart", () => (composing = true), true);
+  window.addEventListener("compositionend", () => {
+    composing = false;
+    composeEnded = performance.now();
+  }, true);
+  window.addEventListener("keydown", (event) => (imeKey = isImeKey(event)), true);
+  document.addEventListener(
+    "cancel",
+    (event) => {
+      if (!(event.target instanceof HTMLDialogElement)) return;
+      if (composing || imeKey || performance.now() - composeEnded < 100) event.preventDefault();
+    },
+    true,
+  );
+
   // マウスの戻る・進むのボタン
   for (const type of ["mousedown", "mouseup"]) {
     window.addEventListener(

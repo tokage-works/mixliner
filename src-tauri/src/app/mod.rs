@@ -484,31 +484,44 @@ impl Application {
             .spawn(move || app.update_loop(FIRST_CHECK_DELAY, CHECK_INTERVAL));
     }
 
-    /// 最初の確認まで first 待ち、ダウンロードまで済んだら終わる。済んでいなければ interval 待って繰り返す。
+    /// 最初の確認まで first 待ち、その後は interval ごとに確かめる。ダウンロードまで済んだ後も続け、
+    /// 起動したままの間にさらに新しい版が出たら、それに差し替える。
     pub fn update_loop(&self, first: Duration, interval: Duration) {
         std::thread::sleep(first);
-        while !self.check_update() {
+        loop {
+            self.check_update();
             std::thread::sleep(interval);
         }
     }
 
     /// 新しい版を 1 回探し、見つかったらダウンロードまで済ませる。結果は get_status の update に出す。
-    /// ダウンロードまで済んだら true。失敗は画面に出さない（ログは Host の側で残す）。
+    /// 見つけた版の準備ができていれば true。失敗は画面に出さない（ログは Host の側で残す）。
+    /// 準備のできた版があるときは、より新しい版のダウンロードが済むまで、それを出したままにする。
     pub fn check_update(&self) -> bool {
         let Some(version) = self.host.find_update() else {
             return false;
         };
-        lock(&self.state).update = Some(UpdateStatus {
-            version,
-            ready: false,
-        });
+        {
+            let mut state = lock(&self.state);
+            match state.update.as_ref() {
+                Some(update) if update.ready && update.version == version => return true,
+                Some(update) if update.ready => {}
+                _ => {
+                    state.update = Some(UpdateStatus {
+                        version: version.clone(),
+                        ready: false,
+                    })
+                }
+            }
+        }
         let downloaded = self.host.download_update();
         let mut state = lock(&self.state);
         if downloaded {
-            if let Some(update) = state.update.as_mut() {
-                update.ready = true;
-            }
-        } else {
+            state.update = Some(UpdateStatus {
+                version,
+                ready: true,
+            });
+        } else if !state.update.as_ref().is_some_and(|update| update.ready) {
             state.update = None;
         }
         downloaded

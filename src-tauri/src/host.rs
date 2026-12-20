@@ -41,8 +41,9 @@ const CHILD_MIN_SIZE: (f64, f64) = (640.0, 480.0);
 /// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
-/// 画面が出るまで待つ時間。過ぎたら WebView2 の案内を出して終わる
-const LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// 画面が出るまで待つ時間。過ぎたら WebView2 の案内を出して終わる。
+/// インストール直後の初回起動は、ウイルス対策の走査と WebView2 の初期化が重なって遅いことがあるので長めにする
+const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
 /// 撮影の前後に見た目を止める、戻すのを待つ時間
 const FREEZE_TIMEOUT: Duration = Duration::from_secs(5);
 

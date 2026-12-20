@@ -2237,6 +2237,34 @@ fn update_is_downloaded_then_shown_and_applied() {
 }
 
 #[test]
+fn newer_update_replaces_the_downloaded_one() {
+    let env = Env::new();
+    env.host
+        .with(|s| s.update_version = Some("0.4.0".to_string()));
+    env.app.check_update();
+    // 同じ版は、ダウンロードし直さない
+    env.host.with(|s| s.update_calls.clear());
+    assert!(env.app.check_update());
+    assert_eq!(env.host.with(|s| s.update_calls.clone()), ["find"]);
+    // さらに新しい版は、ダウンロードが済むまで前の版を出したままにする
+    env.host.with(|s| {
+        s.update_version = Some("0.4.1".to_string());
+        s.fail_download = true;
+    });
+    env.app.check_update();
+    assert_eq!(
+        env.app.get_status()["update"],
+        json!({"version": "0.4.0", "ready": true})
+    );
+    env.host.with(|s| s.fail_download = false);
+    env.app.check_update();
+    assert_eq!(
+        env.app.get_status()["update"],
+        json!({"version": "0.4.1", "ready": true})
+    );
+}
+
+#[test]
 fn failed_update_download_is_not_shown() {
     let env = Env::new();
     env.host.with(|s| {

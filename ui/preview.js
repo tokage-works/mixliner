@@ -416,7 +416,19 @@ function editInput(row, field, value, edited) {
   return input;
 }
 
-// 行の数が同じなら、入力欄を作り直さず値だけ書き換える（入力中の欄は触らない）
+// 入力欄に新しい値を入れる。入力中の欄は、手を付けていない（元の値のまま）ときだけ入れ替えて全部を選び直す。
+// Enter で移った先の欄に、ずらす前の経過が残らないようにするため
+function refreshInput(input, value) {
+  if (document.activeElement !== input) {
+    input.value = value;
+  } else if (input.value === input.dataset.original && input.value !== value) {
+    input.value = value;
+    input.select();
+  }
+  input.dataset.original = value;
+}
+
+// 行の数が同じなら、入力欄を作り直さず値だけ書き換える（入力中の欄は、手を付けていなければ書き換える）
 function renderEditor(rows, edited) {
   state.rows = rows;
   $("reset-edits").disabled = !edited;
@@ -462,18 +474,13 @@ function updateEditRow(tr, row) {
     offsetCell.textContent = row.isBase ? `${row.offset}（基準）` : row.offset;
     offsetInput = null;
   }
-  if (offsetInput && document.activeElement !== offsetInput) {
-    offsetInput.value = row.offset;
-    offsetInput.dataset.original = row.offset;
-  }
+  if (offsetInput) refreshInput(offsetInput, row.offset);
   offsetCell.classList.toggle("is-shifted", row.shifted);
   tr.cells[2].textContent = row.clock;
   tr.cells[2].classList.toggle("is-shifted", row.shifted);
   EDIT_FIELDS.forEach((field, i) => {
     const input = tr.cells[3 + i].querySelector("input");
-    const value = row.values[field] ?? "";
-    if (document.activeElement !== input) input.value = value;
-    input.dataset.original = value;
+    refreshInput(input, row.values[field] ?? "");
     input.classList.toggle("is-edited", row.edited.includes(field));
   });
 }
