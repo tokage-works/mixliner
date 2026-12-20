@@ -71,6 +71,7 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 2. `CHANGELOG.md` の `## 未リリース` を `## <版> - <日付>` にする。この節の中身が Release の説明になる。
 3. 手元で確かめる：`npm run release:local`。`dist/velopack/` に同じ版があれば止まるので、作り直すときは `dist/velopack/` を消す。
 4. コミットして main を push し、CI が通ってから `v<版>` のタグを push する。`.github/workflows/release.yml` が、版の確認、同じコミットの main の CI が成功したことの確認（動いていれば待つ。無い・失敗なら止める）、`npm run build`、前の版の取得、`vpk pack`、`vpk upload github` をして Release を公開する。整形・lint・テストは CI に任せ、リリースでは繰り返さない。
+5. BOOTH の商品のファイルを、Release の `RekordboxSetlistRecorder-win-Setup.exe` に差し替える。BOOTH から入れた PC も、その後の更新は GitHub の Releases から届く。差し替えが遅れても、古い Setup で入れた PC は起動後に新しい版へ更新される。
 
 - パッケージ ID は `RekordboxSetlistRecorder`。アプリの名前と同じにすると、アンインストールで `%LOCALAPPDATA%\rekordbox-setlist-recorder`（WebView2 の一時フォルダと開発用のビルド先）ごと消されるため。
 - 版は `src-tauri/Cargo.toml` の `version`、更新の取得元は同じファイルの `repository`。アプリは `env!("CARGO_PKG_REPOSITORY")`、スクリプトとワークフローは `scripts/release-info.mjs` で読む。
