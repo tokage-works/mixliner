@@ -14,6 +14,8 @@ release/
 samples/
 # Tauri（ビルド出力は Dropbox の外。scripts/with-target.mjs を参照）
 src-tauri/target/
+# CI のビルド先（CARGO_TARGET_DIR）。無視しないと、配布用の exe が「未コミットの変更を含む」になる
+/target/
 src-tauri/gen/
 
 # 個人のメモと AI 用の設定
