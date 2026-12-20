@@ -174,6 +174,31 @@ impl PreviewEdits {
         }
         Ok(())
     }
+
+    /// 曲の経過を seconds 秒ずらす（負なら早める）。後ろの曲もすべて同じだけずれる。
+    /// 基準の曲とそれより前の曲は変えられない。前の曲より前にはできない。
+    pub fn shift(
+        &mut self,
+        original: &[PlayedTrack],
+        base_index: usize,
+        index: usize,
+        seconds: i64,
+    ) -> Result<(), &'static str> {
+        if index <= base_index || index >= original.len() {
+            return Err("bad_request");
+        }
+        let (edited, _) = self.apply(original, &[]);
+        let target = edited[index].created_at_utc + TimeDelta::seconds(seconds);
+        if target <= edited[index - 1].created_at_utc {
+            return Err("bad_offset");
+        }
+        let entry = self.shifts.entry(index).or_insert(0);
+        *entry += seconds * 1_000_000;
+        if *entry == 0 {
+            self.shifts.remove(&index);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -242,6 +267,22 @@ mod tests {
         edits.set_text(&original, 2, "title", "読めた曲名").unwrap();
         let (edited, _) = edits.apply(&original, &[]);
         assert!(edited[2].encrypted_fields.is_empty());
+    }
+
+    #[test]
+    fn shift_moves_the_track_and_following_ones() {
+        let original = tracks();
+        let mut edits = PreviewEdits::default();
+        // 3 曲目（4:00）を 30 秒遅らせると、後ろの曲も 30 秒遅れる
+        edits.shift(&original, 0, 2, 30).unwrap();
+        let (edited, _) = edits.apply(&original, &[]);
+        assert_eq!(minutes(&edited), vec![0, 120, 270, 390]);
+        // 戻すと、ずれが消える
+        edits.shift(&original, 0, 2, -30).unwrap();
+        assert!(!edits.is_shifted(2));
+        // 前の曲より前にはできない。基準の曲は変えられない
+        assert_eq!(edits.shift(&original, 0, 2, -120), Err("bad_offset"));
+        assert_eq!(edits.shift(&original, 0, 0, 10), Err("bad_request"));
     }
 
     #[test]

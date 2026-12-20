@@ -233,6 +233,26 @@ pub fn parse_elapsed(text: &str) -> Option<i64> {
     Some(hours * 3600 + minutes * 60 + seconds)
 }
 
+/// 経過をずらす量（+0:30、-15、＋1:00 など）を秒にする。先頭に + か - が要る（全角も受ける）。
+/// 符号の後ろは M:SS、H:MM:SS か、秒だけの数字（4 桁まで）。0 は受けない。
+pub fn parse_shift(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let mut chars = text.chars();
+    let sign = match chars.next()? {
+        '+' | '＋' => 1,
+        '-' | '－' | '−' => -1,
+        _ => return None,
+    };
+    let rest = chars.as_str().trim();
+    let seconds = if !rest.is_empty() && rest.len() <= 4 && rest.bytes().all(|b| b.is_ascii_digit())
+    {
+        rest.parse().ok()?
+    } else {
+        parse_elapsed(rest)?
+    };
+    (seconds > 0).then_some(sign * seconds)
+}
+
 /// `os.path.splitext(path)[1]` が空でないか
 pub(super) fn has_extension(path: &str) -> bool {
     let separator = path.rfind(['\u{5c}', '/']);

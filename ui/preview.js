@@ -12,7 +12,7 @@ const REASONS = {
   export_failed: "セトリを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
   too_large: "画像が大きすぎます。倍率を 1x にするか、曲を減らしてください。",
-  bad_offset: "経過は M:SS か H:MM:SS で、前の曲より後の時間にしてください。",
+  bad_offset: "経過は M:SS か H:MM:SS（ずらすなら +0:30 や -15）で、前の曲より後の時間にしてください。",
   bad_value: "BPM は 0 より大きい数で入力してください。",
   bad_format: "書き出しの形式が正しくありません。",
   open_failed: "テンプレートのフォルダを開けませんでした。",

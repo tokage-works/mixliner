@@ -9,7 +9,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use super::edits::{field_text, PreviewEdits, EDIT_FIELDS};
-use super::input::{int_or_none, number_of, parse_elapsed};
+use super::input::{int_or_none, number_of, parse_elapsed, parse_shift};
 use super::json::{json_strings, rejected_json, sanitize, template_groups_json, widths_json};
 use super::templates::{grouped_names, sorted_names, template_fallback_warning};
 use super::{base_request, fail, Application, Discard, Origin, Settings, State, WindowKind};
@@ -555,12 +555,15 @@ impl Application {
                         }
                     }
                     (Some(index), None, Some(offset)) => {
-                        match offset.as_str().and_then(parse_elapsed) {
-                            Some(seconds) => {
-                                let base = preview.base_index;
-                                preview.edits.set_offset(&original, base, index, seconds)
-                            }
-                            None => Err("bad_offset"),
+                        // 「+0:30」のような符号つきはずらす量、それ以外は経過そのもの
+                        let base = preview.base_index;
+                        let text = offset.as_str().unwrap_or("");
+                        if let Some(seconds) = parse_shift(text) {
+                            preview.edits.shift(&original, base, index, seconds)
+                        } else if let Some(seconds) = parse_elapsed(text) {
+                            preview.edits.set_offset(&original, base, index, seconds)
+                        } else {
+                            Err("bad_offset")
                         }
                     }
                     _ => Err("bad_request"),

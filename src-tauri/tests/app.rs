@@ -12,9 +12,9 @@ use common::{
     build_closed_fixture, build_fixture, file_names, make_fixture, random_key, write_pioneer,
 };
 use rsr::app::{
-    parse_elapsed, parse_local_input, parse_month, parse_session_key, sanitize, session_key,
-    AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS, PREVIEW_COMMANDS,
-    RANKING_COMMANDS,
+    parse_elapsed, parse_local_input, parse_month, parse_session_key, parse_shift, sanitize,
+    session_key, AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS,
+    PREVIEW_COMMANDS, RANKING_COMMANDS,
 };
 use rsr::capture::{CaptureError, Clip};
 use rsr::jscompat::now_ms;
@@ -2943,6 +2943,20 @@ fn key_notation_setting_applies_to_list_and_setlist() {
     let saved: Value =
         serde_json::from_str(&fs::read_to_string(p.env.ud.join("settings.json")).unwrap()).unwrap();
     assert_eq!(saved["keyNotation"], "classic");
+}
+
+#[test]
+fn shift_inputs() {
+    assert_eq!(parse_shift("+0:30"), Some(30));
+    assert_eq!(parse_shift(" -15 "), Some(-15));
+    assert_eq!(parse_shift("＋1:00"), Some(60));
+    assert_eq!(parse_shift("−0:05"), Some(-5));
+    assert_eq!(parse_shift("+1:02:03"), Some(3723));
+    for bad in [
+        "", "0:30", "30", "+", "+0", "+0:00", "+1:60", "+a", "+12345", "++5",
+    ] {
+        assert_eq!(parse_shift(bad), None, "{bad:?}");
+    }
 }
 
 #[test]

@@ -55,7 +55,9 @@ pub use bundle::{
 };
 use imported::ImportedBundle;
 use input::has_extension;
-pub use input::{parse_elapsed, parse_local_input, parse_month, parse_session_key, session_key};
+pub use input::{
+    parse_elapsed, parse_local_input, parse_month, parse_session_key, parse_shift, session_key,
+};
 pub use json::sanitize;
 use json::{json_strings, played_time_json, rejected_json, session_json, track_json};
 use library::LibraryCache;
