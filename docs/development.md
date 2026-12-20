@@ -70,7 +70,7 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 1. 版を上げる：`package.json`、`package-lock.json`（2 か所）、`src-tauri/Cargo.toml`。`src-tauri/Cargo.lock` は次のビルドで変わる。`tauri.conf.json` には版を書かない（Cargo.toml の版を使う）。package.json と Cargo.toml の版が違うと `scripts/release-info.mjs` が止める。
 2. `CHANGELOG.md` の `## 未リリース` を `## <版> - <日付>` にする。この節の中身が Release の説明になる。
 3. 手元で確かめる：`npm run release:local`。`dist/velopack/` に同じ版があれば止まるので、作り直すときは `dist/velopack/` を消す。
-4. コミットして push し、`v<版>` のタグを push する。`.github/workflows/release.yml` が、版の確認、`fmt:check`、`clippy`、`test:rust`、`npm run build`、前の版の取得、`vpk pack`、`vpk upload github` をして Release を公開する。
+4. コミットして main を push し、CI が通ってから `v<版>` のタグを push する。`.github/workflows/release.yml` が、版の確認、同じコミットの main の CI が成功したことの確認（動いていれば待つ。無い・失敗なら止める）、`npm run build`、前の版の取得、`vpk pack`、`vpk upload github` をして Release を公開する。整形・lint・テストは CI に任せ、リリースでは繰り返さない。
 
 - パッケージ ID は `RekordboxSetlistRecorder`。アプリの名前と同じにすると、アンインストールで `%LOCALAPPDATA%\rekordbox-setlist-recorder`（WebView2 の一時フォルダと開発用のビルド先）ごと消されるため。
 - 版は `src-tauri/Cargo.toml` の `version`、更新の取得元は同じファイルの `repository`。アプリは `env!("CARGO_PKG_REPOSITORY")`、スクリプトとワークフローは `scripts/release-info.mjs` で読む。

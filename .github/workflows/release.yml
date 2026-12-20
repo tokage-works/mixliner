@@ -1,8 +1,11 @@
-# v* のタグを push したら、検査とビルドをして、Velopack の配布物を GitHub の Releases に公開する。
+# v* のタグを push したら、同じコミットの CI（ci.yml）が main で成功したことを確かめてからビルドし、
+# Velopack の配布物を GitHub の Releases に公開する。整形・lint・テストは CI に任せて繰り返さない
+# （Windows の Rust では検査の繰り返しが時間の大半を使う）。ビルドのキャッシュも付けない
+# （タグの実行は前のタグのキャッシュを読めず、CI のキャッシュは release の設定のビルドと重ならない）。
 # 版は src-tauri/Cargo.toml の version、リリースの説明は CHANGELOG.md の「## <版>」の節
 # （どちらも scripts/release-info.mjs が読む。タグと版が合わない、節が無い・空なら止める）。
 # アクションはコミットの SHA で固定する（行末のコメントがそのタグ）。
-# トークンは、Releases を読み書きする 2 つのステップ（前の版を取る、公開する）にだけ渡す。
+# トークンは、CI の結果を読むステップと、Releases を読み書きする 2 つのステップ（前の版を取る、公開する）にだけ渡す。
 name: Release
 
 on:
@@ -11,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -19,11 +23,9 @@ concurrency:
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     env:
-      # 検査のビルド先。scripts/with-target.mjs はこの値があれば使う。キャッシュするためリポジトリの中に置く
-      # （配布用の exe は npm run build が %ProgramData% でビルドする）
-      CARGO_TARGET_DIR: ${{ github.workspace }}\target
+      # 配布用の exe は npm run build が %ProgramData% でビルドする
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -42,21 +44,32 @@ jobs:
         # 更新の取得元（Cargo.toml の repository）が、このリポジトリを指しているかも確かめる
         run: node scripts/release-info.mjs --tag $env:TAG --repository $env:EXPECTED_REPOSITORY
 
+      # main に push したときの CI が、このコミットで成功しているか。動いている間は 30 秒ごとに待つ。
+      # 無い・失敗なら止める（main に無いコミットのタグや、CI が通る前のタグもここで止まる）
+      - name: 同じコミットの CI の成功を確かめる
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          for ($i = 0; $i -lt 90; $i++) {
+            $json = gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$env:SHA&branch=main&event=push" --jq "[.workflow_runs[] | {status, conclusion}]"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            $runs = @($json | ConvertFrom-Json)
+            if ($runs | Where-Object { $_.conclusion -eq "success" }) {
+              Write-Output "CI は成功しています"
+              exit 0
+            }
+            if (-not ($runs | Where-Object { $_.status -ne "completed" })) {
+              Write-Output "::error::このコミットの main の CI が成功していません（main を push して CI が通ってからタグを打つ）"
+              exit 1
+            }
+            Start-Sleep -Seconds 30
+          }
+          Write-Output "::error::CI が 45 分たっても終わりません"
+          exit 1
+
       - name: Rust のツールチェーン（rust-toolchain.toml の版）
         run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: "src-tauri -> ../target"
-
-      - name: 整形の確認
-        run: npm run fmt:check
-
-      - name: lint
-        run: npm run clippy
-
-      - name: テスト
-        run: npm run test:rust
 
       - name: Tauri の CLI を入れる
         run: npm ci

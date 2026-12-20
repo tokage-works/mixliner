@@ -994,6 +994,81 @@ fn author_links_are_fixed_and_match_readme_and_about() {
     assert_eq!(shown, kinds, "About のリンクの種類が違います");
 }
 
+// ---------------------------------------------------------------- 15. 公開版のビルド
+
+/// Cargo.toml の [name] の節の中身（次の節の見出しの手前まで。行の終わりは \n にそろえる）
+fn toml_section(text: &str, name: &str) -> String {
+    let head = format!("[{name}]");
+    let mut inside = false;
+    let mut out = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            inside = trimmed == head;
+            continue;
+        }
+        if inside {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+#[test]
+fn release_profile_keeps_unwinding() {
+    // panic = "abort" にすると、画面からの呼び出しの中の panic を catch_unwind で固定のエラーに変えられない
+    let cargo = read_text(&manifest().join("Cargo.toml"));
+    let section = toml_section(&cargo, "profile.release");
+    assert!(!section.is_empty(), "[profile.release] がありません");
+    let abort = Regex::new(r#"(?m)^\s*panic\s*=\s*"abort""#).unwrap();
+    assert!(
+        !abort.is_match(&section),
+        "[profile.release] に panic = \"abort\" があります"
+    );
+}
+
+#[test]
+fn public_builds_do_not_use_dev_feed() {
+    // 開発用の更新元（Dropbox）は、公開版（CI のリリースと npm run build）に入れない
+    let cargo = read_text(&manifest().join("Cargo.toml"));
+    let features = toml_section(&cargo, "features");
+    let default = Regex::new(r"(?m)^\s*default\s*=.*dev-feed").unwrap();
+    assert!(
+        !default.is_match(&features),
+        "既定の feature に dev-feed があります"
+    );
+    let workflows = root().join(".github").join("workflows");
+    for entry in std::fs::read_dir(&workflows).unwrap() {
+        let path = entry.unwrap().path();
+        assert!(
+            !read_text(&path).contains("dev-feed"),
+            "{} が dev-feed を使っています",
+            path.display()
+        );
+    }
+    let package: serde_json::Value =
+        serde_json::from_str(&read_text(&root().join("package.json"))).unwrap();
+    for name in ["build", "release:local"] {
+        let script = package["scripts"][name].as_str().unwrap_or("");
+        assert!(
+            !script.contains("dev-feed"),
+            "npm run {name} が dev-feed を使っています"
+        );
+    }
+}
+
+#[test]
+fn toml_section_reads_one_section() {
+    let text = "[a]\nx = 1\n[profile.release]\nlto = true\npanic = \"unwind\"\n\n[b]\ny = 2\n";
+    assert_eq!(
+        toml_section(text, "profile.release"),
+        "lto = true\npanic = \"unwind\"\n\n"
+    );
+    assert_eq!(toml_section(text, "b"), "y = 2\n");
+    assert_eq!(toml_section(text, "none"), "");
+}
+
 // ---------------------------------------------------------------- 検査そのものの確認
 
 fn src(name: &str, text: &str) -> Src {
