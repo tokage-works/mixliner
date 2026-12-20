@@ -131,6 +131,12 @@ impl KeyResolver {
         state.next_round_at = None;
     }
 
+    /// 待ち（スロットル）だけを外し、次回は options / URL をすぐ試す。キャッシュはそのまま。
+    /// 人が読み直したとき（F5）に呼ぶ。オフラインで失敗したあと、つないですぐ試せるようにするため
+    pub fn allow_retry_now(&self) {
+        lock(&self.state).next_round_at = None;
+    }
+
     pub fn resolve(&self, verify: &dyn Fn(&str) -> VerifyResult) -> Option<ResolvedKey> {
         self.try_resolve(verify).ok()
     }
@@ -565,6 +571,22 @@ mod tests {
         assert_eq!(pair(rig.resolve()), Some((k('b'), "options")));
         assert_eq!(rig.verified(), vec![k('b')]);
         assert_eq!(rig.option_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn allow_retry_now_skips_only_the_throttle() {
+        let rig = Rig::new(&[], None);
+        // 当たりなしのラウンドでスロットルを始める
+        assert!(rig.resolve().is_none());
+        assert_eq!(rig.option_calls.load(Ordering::SeqCst), 1);
+        assert!(rig.resolve().is_none());
+        assert_eq!(rig.option_calls.load(Ordering::SeqCst), 1);
+        // 外したあとは、待ちの間でもすぐ 1 回試す
+        rig.resolver.allow_retry_now();
+        *rig.options.lock().unwrap() = vec![k('b')];
+        rig.set_verdict(&k('b'), VerifyResult::Ok);
+        assert_eq!(pair(rig.resolve()), Some((k('b'), "options")));
+        assert_eq!(rig.option_calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

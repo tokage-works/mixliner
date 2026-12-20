@@ -537,7 +537,7 @@ impl Application {
         }
         let value = match name {
             "get_status" => self.get_status(),
-            "list_sessions" => self.list_sessions(),
+            "list_sessions" => self.list_sessions_from_screen(arg(0)),
             "list_tracks" => self.list_tracks(arg(0)),
             "copy_export" => self.copy_export(arg(0), arg(1), arg(2)),
             "save_export" => self.save_export(arg(0), arg(1), arg(2)),
@@ -717,6 +717,15 @@ impl Application {
 
     pub fn list_sessions(&self) -> Value {
         sanitize(self.list_sessions_impl())
+    }
+
+    /// 画面からの list_sessions。`{retryKey: true}`（F5 などの手での読み直し）なら、
+    /// 鍵の取得が待ち（失敗のあと 10 分）の間でも、すぐ取り直す。
+    pub fn list_sessions_from_screen(&self, options: &Value) -> Value {
+        if options.get("retryKey").and_then(Value::as_bool) == Some(true) {
+            self.source().retry_key_now();
+        }
+        self.list_sessions()
     }
 
     fn list_sessions_impl(&self) -> Value {

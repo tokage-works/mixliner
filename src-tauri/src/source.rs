@@ -177,6 +177,11 @@ impl DbSource {
         self.resolver.submit_manual_key(py_strip(key));
     }
 
+    /// 鍵の取り直しの待ちを外す（人が読み直したとき）。
+    pub fn retry_key_now(&self) {
+        self.resolver.allow_retry_now();
+    }
+
     /// 起動時に鍵を解決しておく（Now Playing の watcher と同じく、画面の操作を待たない）。
     pub fn prepare(&self) {
         let _ = self.read(|_db| Ok(()));

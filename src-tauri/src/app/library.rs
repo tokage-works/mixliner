@@ -462,7 +462,8 @@ impl Application {
         result
     }
 
-    /// 取り込んだデータを消す。出していれば rekordbox の DB の一覧に戻す（戻したら switched: true）
+    /// 取り込んだデータを消す。出していれば rekordbox の DB の一覧に戻す（戻したら switched: true）。
+    /// 消すのに失敗しても、一部が消えているかもしれないので DB に戻したままにし、switched を返す
     pub fn delete_library(&self, id: &Value) -> Value {
         let Some(id) = self.known_entry(id) else {
             return fail("library_missing");
@@ -478,7 +479,9 @@ impl Application {
         };
         if fs::remove_dir_all(self.library_dir().join(&id)).is_err() {
             logs::failure("library.delete", Some("OSError"));
-            return fail("delete_failed");
+            let mut failed = fail("delete_failed");
+            failed["switched"] = json!(switched);
+            return failed;
         }
         lock(&self.library_cache).remove(&id);
         json!({"ok": true, "switched": switched})

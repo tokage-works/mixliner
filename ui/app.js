@@ -5,7 +5,8 @@
 // common.js の COMMON_REASONS に、この画面だけの文を足す
 const REASONS = {
   ...COMMON_REASONS,
-  db_missing: "rekordbox の DB が見つかりません。設定で場所を指定できます。",
+  db_missing:
+    "rekordbox の DB が見つかりません。設定で場所を指定できます。rekordbox の無い PC では、メニューの「ファイル」→「データを取り込む…」で、書き出したデータを開けます。",
   key_unresolved: "DB の鍵を自動で取得できませんでした。設定の「データベースの鍵」から入力できます。",
   key_error: "DB を開けませんでした。鍵が違う可能性があります。設定から鍵を入力できます。",
   schema_error: "DB の形式が想定と違うため読めません。",
@@ -41,6 +42,8 @@ const KEY_SOURCE_LABELS = {
 };
 
 const KEY_REASONS = new Set(["key_unresolved", "key_error"]);
+// 知らせの帯に「設定を開く」を出す理由（鍵の 2 つと、DB の場所）
+const SETTINGS_REASONS = new Set([...KEY_REASONS, "db_missing"]);
 
 const PLAYED_SOURCES = {
   settings_file: "rekordbox の設定",
@@ -236,7 +239,7 @@ function formatBuildTime(ms, zone, withSeconds) {
   return `${get("year")}-${get("month")}-${get("day")} ${time}`;
 }
 
-// どのビルドが動いているかを、ヘルプの「バージョン情報」に出す（版、ビルド日時、コミット）。
+// どのビルドが動いているかを、ヘルプの「rekordbox Setlist Recorder について」に出す（版、ビルド日時、コミット）。
 // 配布用のビルド（npm run build、dist:dev、CI）でないときは build が null で「開発中」と出す
 function renderAbout(version, build, zone) {
   const rows = [["版", version]];
@@ -385,7 +388,7 @@ function showNotice(reason) {
     return;
   }
   $("notice-text").textContent = reasonText(reason);
-  $("notice-settings").hidden = !KEY_REASONS.has(reason);
+  $("notice-settings").hidden = !SETTINGS_REASONS.has(reason);
   notice.hidden = false;
 }
 
@@ -398,8 +401,9 @@ function escapeHtml(text) {
 
 // ---- 履歴（セッション）の一覧 ----
 
-async function loadSessions() {
-  const result = await withStatusPolling(call("list_sessions"));
+// retryKey：手での読み直し（F5）なら、鍵が取れなかったあとの待ちの間でも、すぐ取り直させる
+async function loadSessions({ retryKey = false } = {}) {
+  const result = await withStatusPolling(call("list_sessions", retryKey ? { retryKey: true } : null));
   await refreshStatus();
   if (!result.ok) {
     showNotice(result.reason);
@@ -1265,7 +1269,8 @@ async function deleteBundle() {
     const result = await call("delete_library", id);
     report(result, () => `${id} を削除しました。`);
     await loadLibrary();
-    if (result.ok && result.switched) await showNewSource(null);
+    // 失敗しても、出していたデータからは rekordbox の履歴に戻っている（switched）
+    if (result.switched) await showNewSource(null);
   } finally {
     state.busy = false;
   }
@@ -1378,7 +1383,7 @@ function menuModel() {
           run: applyUpdate,
         },
         { separator: true },
-        { label: "バージョン情報…", run: openAbout },
+        { label: "rekordbox Setlist Recorder について…", run: openAbout },
       ],
     },
   ];
@@ -1541,7 +1546,7 @@ function menubarKeyUp(event) {
 
 async function reload() {
   await loadLibrary();
-  const ok = await loadSessions();
+  const ok = await loadSessions({ retryKey: true });
   if (!ok) {
     setMonth(null);
     return;

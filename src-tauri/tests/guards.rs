@@ -991,7 +991,7 @@ fn author_links_are_fixed_and_match_readme_and_about() {
         .captures_iter(&about)
         .map(|c| c[1].to_string())
         .collect();
-    assert_eq!(shown, kinds, "バージョン情報のリンクの種類が違います");
+    assert_eq!(shown, kinds, "About のリンクの種類が違います");
 }
 
 // ---------------------------------------------------------------- 検査そのものの確認
