@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="15">
 <meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="set_start=DJ の開始時刻;start=開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="rsr:columns" content="set_start=セットの開始時刻（日付の横）;start=曲ごとの開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
 <meta name="rsr:hidden" content="album genre bpm key label comment">
 <meta name="rsr:group" content="基本">
 <title></title>

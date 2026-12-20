@@ -358,10 +358,10 @@ fn template_rules() {
         let column_ids: BTreeSet<String> = meta.columns.iter().map(|(id, _)| id.clone()).collect();
         assert!(column_ids.is_subset(&used), "{name}");
         assert!(meta.hidden.is_subset(&column_ids), "{name}");
-        // 切り替えの欄の名前は「開始時刻」
+        // 切り替えの欄の名前は「曲ごとの開始時刻」
         assert!(
             meta.columns
-                .contains(&("start".to_string(), "開始時刻".to_string()))
+                .contains(&("start".to_string(), "曲ごとの開始時刻".to_string()))
                 || !used.contains("start"),
             "{name}"
         );

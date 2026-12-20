@@ -76,7 +76,7 @@ v0.4.0。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右�
   - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
   - 撮影は WebView2 の表示を一時的に撮る範囲へ切り替えるので、ウィンドウの中身が一瞬変わって見える。画面の JS は撮る前に `freeze_preview(true)` で今の見た目の静止画をウィンドウに重ね（`freeze.rs`。クリックは素通し、UI スレッドで作って消す）、元の見た目に戻してから `freeze_preview(false)` で外す。保存ではダイアログを閉じるまで重ねたまま。読み直しとウィンドウを閉じたときにも外す。
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
-  - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`rsr:columns` の先頭の列 `set_start`（「DJ の開始時刻」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
+  - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`rsr:columns` の先頭の列 `set_start`（「セットの開始時刻（日付の横）」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
   - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="rsr:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `rsr:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
 - よく掛けた曲（2026-12-20）：メニューの「表示」→「よく掛けた曲…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、期間（直近 1 年、または履歴のある年）の中でよく掛けた曲の順位を出す。
   - 集計は `ranking.rs`（純粋関数）。曲は `content_id` でまとめ、掛けたセットの数で数える（1 つの HistoryID の中の重複は 1 回。HistoryID の無い記録は開始日ごとに 1 セット）。同じセット数は同じ順位。期間は開始時刻（記録時刻 − 再生時間設定）と表示の時刻帯で区切る（月の一覧と同じ）。

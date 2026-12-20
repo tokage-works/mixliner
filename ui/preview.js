@@ -733,7 +733,7 @@ function openExportMenu(event) {
   menu.textContent = "";
   for (const [action, heading] of [
     ["copy", "コピー"],
-    ["save", "保存…"],
+    ["save", "ファイルに保存"],
   ]) {
     menu.append(menuLabel(heading));
     for (const format of state.formats) {

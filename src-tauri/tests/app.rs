@@ -1608,7 +1608,7 @@ fn get_preview_switches_template_title_and_columns() {
     assert_eq!(rb["title"], "VRCRD");
     assert_eq!(rb["width"], 1280);
     let hidden = hidden_ids(&rb);
-    // 最初に見えるのは DJ の開始時刻（日付の横）、アート、アーティスト、アルバム、BPM、キー、時刻、経過
+    // 最初に見えるのは セットの開始時刻（日付の横）、アート、アーティスト、アルバム、BPM、キー、時刻、経過
     let all: HashSet<String> = rb["columns"]
         .as_array()
         .unwrap()
@@ -1629,9 +1629,9 @@ fn get_preview_switches_template_title_and_columns() {
             "offset"
         ])
     );
-    // DJ の開始時刻は、切り替えの欄の先頭
+    // セットの開始時刻は、切り替えの欄の先頭
     assert_eq!(rb["columns"][0]["id"], "set_start");
-    assert_eq!(rb["columns"][0]["label"], "DJ の開始時刻");
+    assert_eq!(rb["columns"][0]["label"], "セットの開始時刻（日付の横）");
     for id in ["comment", "label", "my_tag", "play_count"] {
         assert!(hidden.contains(id), "{id}");
     }

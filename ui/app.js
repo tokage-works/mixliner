@@ -69,7 +69,7 @@ const MENU = [
     ],
   },
   {
-    label: "保存…",
+    label: "ファイルに保存",
     items: [
       { action: "save", format: "mixcloud_cue", label: "Mixcloud CUE…" },
       { action: "save", format: "csv", label: "CSV…" },

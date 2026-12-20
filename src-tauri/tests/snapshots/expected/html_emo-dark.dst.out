@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="rsr:played-time" content="0">
 <meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="set_start=DJ の開始時刻;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="rsr:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=曲ごとの開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
 <meta name="rsr:hidden" content="album genre rating length label remixer composer original_artist year play_count my_tag comment">
 <meta name="rsr:group" content="エモ">
 <title>Setlist 2026-11-01</title>
