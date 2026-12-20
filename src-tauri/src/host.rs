@@ -33,6 +33,11 @@ const PREVIEW_LABEL: &str = "preview";
 const PREVIEW_TITLE: &str = "セトリ編集・画像化";
 const RANKING_LABEL: &str = "ranking";
 const RANKING_TITLE: &str = "よく掛けた曲";
+/// メインの既定の大きさ（中身、論理ピクセル）。幅は曲の表の全部の列が横スクロールなしで入る大きさ。
+/// 作業領域に入らない画面（1080p を 150% で使うノート PC など）では、初めて開くときに縮める（restore_window）
+const MAIN_SIZE: (f64, f64) = (1180.0, 700.0);
+const MAIN_MIN_SIZE: (f64, f64) = (820.0, 520.0);
+const CHILD_MIN_SIZE: (f64, f64) = (640.0, 480.0);
 /// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
 const BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
@@ -88,10 +93,68 @@ impl TauriHost {
 
     /// 作ったばかりの（隠れている）ウィンドウを、前に閉じた位置と大きさにする。
     /// 隠したまま最大化するとその場で見えてしまうので、最大化は見せるときに行う（base_builder の on_page_load）。
-    fn restore_window(&self, window: &WebviewWindow) {
-        if let (Some(placement), Ok(hwnd)) = (self.windows.get(window.label()), window.hwnd()) {
+    /// 覚えた位置が無ければ（初めて開く）、作業領域に収まる大きさにして、真ん中（子ウィンドウはメインの真ん中）に置く。
+    fn restore_window(&self, window: &WebviewWindow, min_size: (f64, f64)) {
+        let Ok(hwnd) = window.hwnd() else {
+            return;
+        };
+        if let Some(placement) = self.windows.get(window.label()) {
             window_state::apply(hwnd, &placement, &screens(window));
+            return;
         }
+        if let Some(rect) = self.first_rect(window, min_size) {
+            window_state::move_to(hwnd, rect);
+        }
+    }
+
+    /// 初めて開くウィンドウの位置と大きさ（枠を含む物理ピクセル）。
+    fn first_rect(&self, window: &WebviewWindow, min_size: (f64, f64)) -> Option<Rect> {
+        let to_i32 = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+        // 子ウィンドウはメインのいるモニター、メインは今いる（既定の位置の）モニター
+        let main = self
+            .handle
+            .get()?
+            .get_webview_window(MAIN_LABEL)
+            .filter(|main| main.label() != window.label());
+        let (anchor_window, anchor) = match &main {
+            Some(main) => {
+                let position = main.outer_position().ok()?;
+                let size = main.outer_size().ok()?;
+                let rect = Rect {
+                    x: position.x,
+                    y: position.y,
+                    width: to_i32(size.width),
+                    height: to_i32(size.height),
+                };
+                (main, Some(rect))
+            }
+            None => (window, None),
+        };
+        let monitor = anchor_window
+            .current_monitor()
+            .ok()
+            .flatten()
+            .or_else(|| anchor_window.primary_monitor().ok().flatten())?;
+        let work = work_area(&monitor);
+        // 大きさは今の（作った所の）拡大率で測れるので、置くモニターの拡大率に直す
+        let outer = window.outer_size().ok()?;
+        let inner = window.inner_size().ok()?;
+        let ratio = monitor.scale_factor() / window.scale_factor().ok()?;
+        let scaled = |value: u32| (f64::from(value) * ratio).round() as i32;
+        let frame = (
+            scaled(outer.width.saturating_sub(inner.width)),
+            scaled(outer.height.saturating_sub(inner.height)),
+        );
+        let min_size = (
+            (min_size.0 * monitor.scale_factor()).round() as i32 + frame.0,
+            (min_size.1 * monitor.scale_factor()).round() as i32 + frame.1,
+        );
+        Some(window_state::initial(
+            (scaled(outer.width), scaled(outer.height)),
+            min_size,
+            anchor.unwrap_or(work),
+            work,
+        ))
     }
 
     /// メインの子ウィンドウ（セトリ編集・画像化、よく掛けた曲）を開く。開いていれば番号を変えて移動し、前に出す。
@@ -128,14 +191,14 @@ impl TauriHost {
         let builder = base_builder(handle, label, url, &self.storage)
             .title(title)
             .inner_size(size.0, size.1)
-            .min_inner_size(640.0, 480.0);
+            .min_inner_size(CHILD_MIN_SIZE.0, CHILD_MIN_SIZE.1);
         // メインより手前に出し、最小化も連動させる
         let Ok(builder) = builder.parent(&main) else {
             return false;
         };
         match builder.build() {
             Ok(window) => {
-                self.restore_window(&window);
+                self.restore_window(&window, CHILD_MIN_SIZE);
                 harden(&window);
                 true
             }
@@ -170,25 +233,27 @@ impl TauriHost {
     }
 }
 
+/// モニターの作業領域（タスクバーを除いた範囲）
+fn work_area(monitor: &tauri::Monitor) -> Rect {
+    let work = monitor.work_area();
+    Rect {
+        x: work.position.x,
+        y: work.position.y,
+        width: i32::try_from(work.size.width).unwrap_or(i32::MAX),
+        height: i32::try_from(work.size.height).unwrap_or(i32::MAX),
+    }
+}
+
 /// モニターの作業領域。主モニターを先頭にする
 fn screens(window: &WebviewWindow) -> Screens {
-    let area = |monitor: &tauri::Monitor| {
-        let work = monitor.work_area();
-        Rect {
-            x: work.position.x,
-            y: work.position.y,
-            width: i32::try_from(work.size.width).unwrap_or(i32::MAX),
-            height: i32::try_from(work.size.height).unwrap_or(i32::MAX),
-        }
-    };
     let mut screens = Screens::default();
     if let Ok(Some(primary)) = window.primary_monitor() {
-        let work = area(&primary);
+        let work = work_area(&primary);
         screens.work_offset = (work.x - primary.position().x, work.y - primary.position().y);
         screens.work_areas.push(work);
     }
     for monitor in window.available_monitors().unwrap_or_default() {
-        let work = area(&monitor);
+        let work = work_area(&monitor);
         if !screens.work_areas.contains(&work) {
             screens.work_areas.push(work);
         }
@@ -614,11 +679,10 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
                 &setup_host.storage,
             )
             .title(WINDOW_TITLE)
-            // 幅は曲の表の全部の列が横スクロールなしで入る大きさ。高さは 1366×768 の画面に収まる大きさ
-            .inner_size(1180.0, 700.0)
-            .min_inner_size(820.0, 520.0)
+            .inner_size(MAIN_SIZE.0, MAIN_SIZE.1)
+            .min_inner_size(MAIN_MIN_SIZE.0, MAIN_MIN_SIZE.1)
             .build()?;
-            setup_host.restore_window(&window);
+            setup_host.restore_window(&window, MAIN_MIN_SIZE);
             harden(&window);
             Ok(())
         })

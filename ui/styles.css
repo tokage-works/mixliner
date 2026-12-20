@@ -139,7 +139,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 4px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -247,10 +247,11 @@ textarea {
 }
 
 /* ---- 本体 ---- */
+/* 1080p を 150% で使う画面（中身 約 1264×632）でも曲の表が広く使えるよう詰める（決定 2026-12-21。docs/DESIGN.md） */
 .layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 240px 1fr;
   min-height: 0;
 }
 
@@ -270,7 +271,7 @@ textarea {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 4px;
-  padding: 8px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -290,7 +291,7 @@ textarea {
 .month-picker {
   position: absolute;
   z-index: 5;
-  top: 46px;
+  top: 38px;
   left: 12px;
   right: 12px;
   padding: 8px;
@@ -345,7 +346,7 @@ textarea {
   display: grid;
   grid-template-columns: 1fr auto;
   width: 100%;
-  padding: 8px 12px;
+  padding: 4px 12px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -398,7 +399,7 @@ textarea {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px 8px;
+  padding: 8px 16px 4px;
 }
 
 .tracks-head h1 {
@@ -416,8 +417,8 @@ textarea {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  /* キーで動かした行が、貼り付いた見出し（30px）の下に隠れないようにする */
-  scroll-padding-top: 30px;
+  /* キーで動かした行が、貼り付いた見出し（26px）の下に隠れないようにする */
+  scroll-padding-top: 26px;
   border-top: 1px solid var(--line);
 }
 
@@ -430,7 +431,7 @@ table {
 
 th,
 td {
-  padding: 4px 8px;
+  padding: 2px 8px;
   border-bottom: 1px solid var(--line);
   text-align: left;
   white-space: nowrap;

@@ -101,6 +101,23 @@ pub fn fit(rect: Rect, work_areas: &[Rect]) -> Rect {
     }
 }
 
+/// 初めて開くウィンドウの位置と大きさ（枠を含む）。作業領域に収まるまで縮め（最小の大きさより小さくはしない）、
+/// anchor（メインは作業領域、子ウィンドウはメインのウィンドウ）の真ん中に置いて、作業領域からはみ出さないよう寄せる。
+/// 既定の大きさが、拡大率 150% の 1080p（作業領域 約 1280×672）に入らないため。
+pub fn initial(size: (i32, i32), min_size: (i32, i32), anchor: Rect, work: Rect) -> Rect {
+    let width = size.0.min(work.width).max(min_size.0);
+    let height = size.1.min(work.height).max(min_size.1);
+    let x = anchor.x + (anchor.width - width) / 2;
+    let y = anchor.y + (anchor.height - height) / 2;
+    Rect {
+        // 作業領域より大きいとき（最小の大きさが入らない）は左上をそろえる
+        x: x.min(work.right() - width).max(work.x),
+        y: y.min(work.bottom() - height).max(work.y),
+        width,
+        height,
+    }
+}
+
 /// GetWindowPlacement の値から作る。normal は作業領域が原点の座標なので、画面の座標に直す。
 fn from_win32(show: u32, flags: u32, normal: RECT, work_offset: (i32, i32)) -> Placement {
     let maximized = show == SW_SHOWMAXIMIZED.0 as u32
@@ -141,6 +158,11 @@ pub fn apply(hwnd: HWND, placement: &Placement, screens: &Screens) {
         },
         &screens.work_areas,
     );
+    move_to(hwnd, rect);
+}
+
+/// 隠したままのウィンドウを、その位置と大きさ（枠を含む物理ピクセル）にする。
+pub fn move_to(hwnd: HWND, rect: Rect) {
     // 1 回目で拡大率の違うモニターへ移ると大きさが変わるので、2 回目で正しい大きさにする
     for _ in 0..2 {
         // SAFETY: ポインターは渡さない。hwnd が無効なら失敗が返るだけ
@@ -271,6 +293,52 @@ mod tests {
         // モニターが分からなければ、そのまま
         let r = rect(5000, 0, 800, 600);
         assert_eq!(fit(r, &[]), r);
+    }
+
+    #[test]
+    fn first_windows_fit_the_work_area() {
+        // 1080p を 150% で使う画面の作業領域（物理ピクセル）。既定の 1180×700 は枠を含めて 1770×1110
+        let laptop = rect(0, 0, 1920, 1008);
+        assert_eq!(
+            initial((1770, 1110), (1230, 840), laptop, laptop),
+            rect(75, 0, 1770, 1008)
+        );
+        // 入る画面では大きさを変えず、真ん中に置く
+        assert_eq!(
+            initial((1196, 739), (836, 559), MAIN, MAIN),
+            rect(362, 150, 1196, 739)
+        );
+        // 2 枚目のモニター（作業領域の原点がずれている）
+        assert_eq!(
+            initial((1196, 739), (836, 559), RIGHT, RIGHT),
+            rect(1920 + 682, 330, 1196, 739)
+        );
+        // 最小の大きさより小さくはしない。入らなければ左上をそろえる
+        assert_eq!(
+            initial(
+                (1196, 739),
+                (836, 559),
+                rect(0, 0, 800, 500),
+                rect(0, 0, 800, 500)
+            ),
+            rect(0, 0, 836, 559)
+        );
+    }
+
+    #[test]
+    fn child_windows_open_over_the_main_window() {
+        // メインの真ん中
+        let main = rect(100, 100, 1196, 739);
+        assert_eq!(
+            initial((1116, 739), (656, 519), main, MAIN),
+            rect(140, 100, 1116, 739)
+        );
+        // メインが端にあれば、作業領域からはみ出さないよう寄せる
+        let main = rect(1500, 600, 1196, 739);
+        assert_eq!(
+            initial((1116, 739), (656, 519), main, MAIN),
+            rect(804, 301, 1116, 739)
+        );
     }
 
     #[test]
