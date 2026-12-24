@@ -29,6 +29,8 @@ const state = {
   tab: "list",
   // 今の期間（"recent" か "2025" の形）
   period: "recent",
+  // 最後に頼んだ期間。読み終える前や失敗の後の F5 でも、選んだ期間を読むため
+  wanted: "recent",
   // 画像の枠の既定の幅（テンプレートの幅）
   width: 0,
   // タブを離れたときのスクロールの位置（タブごと）
@@ -51,7 +53,7 @@ function warnIfUnsaved(result) {
 }
 
 // 集計は 1 つずつ行う（途中で期間を変えたら、最後の期間だけを続けて集計する）
-const getRanking = newestOnly((period) => call("get_ranking", { period: period ?? state.period }));
+const getRanking = newestOnly((period) => call("get_ranking", { period }));
 
 // 最後に始めた集計と、テンプレート・件数の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
 let loaded = Promise.resolve();
@@ -59,9 +61,10 @@ let arranged = Promise.resolve();
 // まだ済んでいないテンプレート・件数の変更の数
 let arranging = 0;
 
-// period を省くと今の期間のまま読み直す（F5）
+// period を省くと、最後に頼んだ期間を読み直す（F5）
 function load(period) {
-  loaded = loadPeriod(period, arranged);
+  if (period !== undefined) state.wanted = period;
+  loaded = loadPeriod(state.wanted, arranged);
   return loaded;
 }
 
@@ -71,6 +74,8 @@ async function loadPeriod(period, before) {
   const data = await getRanking(period);
   if (token !== state.request) return;
   if (!data.ok) {
+    // 一覧と画像は前の期間のままなので、選ぶ欄もそれに合わせる
+    $("period").value = state.period;
     showToast(reasonText(data.reason), [], true);
     return;
   }
@@ -372,7 +377,7 @@ function start() {
   $("copy-text").addEventListener("click", copyText);
   $("save-image").addEventListener("click", saveImage);
   $("copy-image").addEventListener("click", copyImage);
-  // F5 は今の期間のまま読み直す（ブラウザの再読み込みはさせない。撮影などの最中は何もしない）
+  // F5 は選んだ期間のまま読み直す（ブラウザの再読み込みはさせない。撮影などの最中は何もしない）
   document.addEventListener("keydown", (event) => {
     if (event.key !== "F5") return;
     event.preventDefault();

@@ -1,7 +1,7 @@
 //! ウィンドウの外側の仕事：単一起動、エラーのダイアログ、WebView2 の一時データの後始末、
 //! OS のテーマに合うウィンドウの地の色。
 //!
-//! ウィンドウそのものの組み立ては main.rs にある。
+//! ウィンドウそのものの組み立ては host.rs にある。
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -15,7 +15,7 @@ use windows::Win32::Foundation::{
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow, IDOK,
+    FindWindowW, IsIconic, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow, IDOK,
     MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND, SW_RESTORE,
 };
 
@@ -151,7 +151,10 @@ pub fn focus_existing_window() -> bool {
         if hwnd.is_invalid() || !IsWindowVisible(hwnd).as_bool() {
             return false;
         }
-        let _ = ShowWindow(hwnd, SW_RESTORE);
+        // 最小化しているときだけ戻す。SW_RESTORE は、最大化や、画面の端に並べた状態も解いてしまうため
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
         let _ = SetForegroundWindow(hwnd);
         true
     }

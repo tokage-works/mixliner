@@ -35,9 +35,11 @@ const state = {
   editQueue: [],
   // 編集を送っている途中なら、その完了（送り終えたら null）
   editing: null,
-  // 反映していない入力があると、アプリに最後に知らせた値と、知らせている途中か
-  typingSent: false,
+  // 反映していない入力があるかを、アプリに最後に知らせた値（まだなら null）と、知らせている途中か
+  typingSent: null,
   typingSending: false,
+  // 受け付けられなかった編集の理由。直すか、書き出しを 1 回止めて知らせるまで持つ
+  rejected: null,
   // 最後に受け取った編集表の行
   rows: [],
   // テキストの形式（{id, label}）
@@ -191,7 +193,7 @@ function renderControls(data) {
   renderColumns(data.columns);
   $("columns").hidden = data.columns.length === 0;
   $("reset-widths").hidden = !layout.resizable;
-  $("reset-widths").disabled = Object.keys(layout.widths).length === 0;
+  setDisabled([["reset-widths", Object.keys(layout.widths).length === 0]], `tab-${state.tab}`);
 }
 
 function updateInfo() {
@@ -273,6 +275,8 @@ function headerCells(doc) {
 }
 
 function onFrameLoaded() {
+  // 列幅をドラッグしている間に枠が替わったら、つまみも作り直すのでドラッグをやめる
+  abortResize?.();
   const doc = frameDoc();
   layout.applied = null;
   // 枠は常に中身の大きさに合わせるので、枠の中のスクロールバーは要らない（画像に写り込むため消す）
@@ -350,6 +354,9 @@ function fitFrame() {
 // ---- 列幅のつまみ ----
 
 const MIN_COLUMN = 24;
+// ドラッグの途中なら、幅を当ても保存もせずにやめる関数。
+// つかんでいるつまみが文書から外れると、つまみには終わりのイベントが届かないため、枠を替えるときに呼ぶ
+let abortResize = null;
 
 function drawGrips() {
   const layer = $("resize-layer");
@@ -401,11 +408,10 @@ function startResize(event, id, grip) {
     fitFrame();
     moveGrips();
   };
-  // ドラッグを終える（pointerup、pointercancel、lostpointercapture、Esc のどれでも 1 回だけ）。
-  // save が false なら、始めた時の幅に戻して保存しない
-  const finish = async (save) => {
-    if (finished) return;
+  // 受け取りをやめて、見た目を戻す
+  const detach = () => {
     finished = true;
+    abortResize = null;
     grip.removeEventListener("pointermove", move);
     grip.removeEventListener("pointerup", end);
     grip.removeEventListener("pointercancel", end);
@@ -414,6 +420,12 @@ function startResize(event, id, grip) {
     grip.classList.remove("is-active");
     document.body.classList.remove("is-resizing");
     if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+  };
+  // ドラッグを終える（pointerup、pointercancel、lostpointercapture、Esc のどれでも 1 回だけ）。
+  // save が false なら、始めた時の幅に戻して保存しない
+  const finish = async (save) => {
+    if (finished) return;
+    detach();
     if (!save) {
       applyWidths(initial);
       fitFrame();
@@ -437,6 +449,7 @@ function startResize(event, id, grip) {
       finish(false);
     }
   };
+  abortResize = detach;
   grip.addEventListener("pointermove", move);
   grip.addEventListener("pointerup", end);
   grip.addEventListener("pointercancel", end);
@@ -473,21 +486,42 @@ function editInput(row, field, value, edited) {
 }
 
 // 入力欄に新しい値を入れる。入力中の欄は、手を付けていない（元の値のまま）ときだけ入れ替えて全部を選び直す。
-// Enter で移った先の欄に、ずらす前の経過が残らないようにするため
+// Enter で移った先の欄に、ずらす前の経過が残らないようにするため。
+// ほかのウィンドウへ移ると、フォーカスが残ったまま値が送られる。そのときの経過は、ずらした後の経過に入れ替える。
+// 文字は、前後の空白を除くなど整えた値が返っても、戻って続きを打てるように、欄を離れるまでそのままにする
 function refreshInput(input, value) {
-  if (document.activeElement !== input) {
+  const { original, sent, field } = input.dataset;
+  const active = document.activeElement === input;
+  if (active && input.value === sent && field !== "offset") {
+    input.dataset.original = sent;
+    return;
+  }
+  if (!active) {
     input.value = value;
-  } else if (input.value === input.dataset.original && input.value !== value) {
+  } else if ((input.value === original || input.value === sent) && input.value !== value) {
     input.value = value;
     input.select();
   }
   input.dataset.original = value;
+  delete input.dataset.sent;
+}
+
+// 受け付けられなかった編集の欄を、最後に受け取った値に戻す（送ったときのままなら、フォーカスがあっても）。
+// 残すと、反映されたように見えるため
+function revertInput({ index, field = "offset", value, offset }) {
+  const input = $("edit-body").querySelector(`input[data-index="${index}"][data-field="${field}"]`);
+  const row = state.rows[index];
+  if (!input || !row || input.value !== (value ?? offset)) return;
+  input.value = field === "offset" ? row.offset : (row.values[field] ?? "");
+  input.dataset.original = input.value;
+  delete input.dataset.sent;
+  if (document.activeElement === input) input.select();
 }
 
 // 行の数が同じなら、入力欄を作り直さず値だけ書き換える（入力中の欄は、手を付けていなければ書き換える）
 function renderEditor(rows, edited) {
   state.rows = rows;
-  $("reset-edits").disabled = !edited;
+  setDisabled([["reset-edits", !edited]], `tab-${state.tab}`);
   const body = $("edit-body");
   if (body.rows.length !== rows.length) {
     body.textContent = "";
@@ -548,6 +582,7 @@ function onEditChange(event) {
   if (input.value === input.dataset.original) return;
   const index = Number(input.dataset.index);
   const field = input.dataset.field;
+  input.dataset.sent = input.value;
   queueEdit(field === "offset" ? { index, offset: input.value } : { index, field, value: input.value });
 }
 
@@ -603,11 +638,13 @@ async function sendEdits() {
 async function sendEdit(options) {
   const result = await call("edit_preview", options);
   if (!result.ok) {
+    state.rejected = result.reason;
     showToast(reasonText(result.reason), [], true);
-    // 受け付けられなかった入力は、最後に受け取った値に戻す
+    revertInput(options);
     renderEditor(state.rows, !$("reset-edits").disabled);
     return;
   }
+  state.rejected = null;
   state.editRev++;
   renderEditor(result.tracks, result.edited);
 }
@@ -625,7 +662,7 @@ async function syncTyping() {
   state.typingSending = true;
   try {
     while (hasPendingInput() !== state.typingSent) {
-      const typing = !state.typingSent;
+      const typing = hasPendingInput();
       const result = await call("set_preview_typing", typing);
       if (!result.ok) return;
       state.typingSent = typing;
@@ -735,6 +772,16 @@ async function run(task) {
     // 入力中の欄があれば確定させ、送っている編集と、待っているタイトルと DJ 名を反映してから書き出す
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     await flushEdits();
+    // 直前に直した値が受け付けられていなければ、書き出しを 1 回止めて知らせる
+    // （そのまま進むと、書き出しの知らせがエラーの知らせを消し、直っていないことに気づけないため）
+    if (state.rejected !== null) {
+      const reason = state.rejected;
+      state.rejected = null;
+      showToast("直した値が受け付けられなかったので、書き出しを止めました。元の値のままでよければ、もう一度押してください。", [
+        reasonText(reason),
+      ], true);
+      return;
+    }
     await flushHeader();
     // テンプレートや列を変えた直後なら、その内容になってから書き出す
     await settleLoads();
@@ -900,6 +947,8 @@ function watchBarHeight() {
 function start() {
   guardBrowserBehavior();
   watchBarHeight();
+  // 描画プロセスが落ちて読み直されたときに、前の画面で知らせた「入力中」が残らないようにする
+  syncTyping();
   setTab(state.tab);
   $("template").addEventListener("change", () => load({ template: $("template").value }));
   $("title").addEventListener("input", scheduleHeader);

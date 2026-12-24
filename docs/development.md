@@ -10,6 +10,7 @@
 - [Strawberry Perl](https://strawberryperl.com/)（`C:\Strawberry` に入れる）
   - DB の暗号（SQLCipher）に使う OpenSSL を、同梱のソースからビルドするために要る。
   - 場所は `.cargo/config.toml` の `OPENSSL_SRC_PERL` で指定している。Git Bash に付いてくる perl では失敗する。
+- 依存を変えて `THIRD-PARTY-NOTICES.md` を作り直す（`npm run notices`）ときだけ：[cargo-about](https://github.com/EmbarkStudios/cargo-about)（`cargo install cargo-about --locked`。0.9.3 で確かめた）。crate が手元に無いと言われたら、先に `npm run cargo -- fetch --manifest-path src-tauri/Cargo.toml` を実行する
 - 架空の DB やアイコンを作り直すときだけ：[uv](https://docs.astral.sh/uv/)（Python）
 - 配布物を手元で作るときだけ：.NET SDK 8 以降と、Velopack の CLI（`dotnet tool restore` で、`.config/dotnet-tools.json` に固定した版の `vpk` が入る。スクリプトは `dotnet vpk` で呼ぶ）
 
@@ -79,6 +80,7 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 - `vpk` の版（`.config/dotnet-tools.json`。ワークフローも `dotnet tool restore` でこれを入れる）は、`src-tauri/Cargo.toml` の `velopack` の版にそろえる。グローバルに入れた `vpk` は使わない（ほかのアプリ用に別の版のことがある）。
 - 更新を確かめるのは Velopack で入れたもの（Setup とポータブル版）だけ。debug 版や、exe だけを置いて起動したときは確かめない。
 - `vpk pack` は `--framework webview2` を付ける（`scripts/vpk-pack.mjs`）。WebView2 ランタイムの無い PC では、Setup が先にランタイムを入れる。ポータブル版は入れない。
+- Release の公開の途中（アップロード）で失敗したら、残った下書きの Release だけを消し（タグは残す）、ワークフローの失敗したジョブを再実行する。下書きが残っていると、同じ版の Release があるとして何度でも止まる。
 - `v*` のタグは消したり付け替えたりしない。間違えたら版を上げて出し直す（インストール済みの PC は、同じ版の中身が変わっても取り直さない）。
 
 ## 開発版を自分の PC に配る

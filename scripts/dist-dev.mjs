@@ -84,6 +84,16 @@ async function main() {
   const feedDir = join(dropboxFolder(), FEED_DIR_NAME);
   console.log(`開発版 ${version} を作ります。`);
 
+  // 前の出力を消すのはビルドより前に行う（dist 配下なので丸ごと消してよい）。Dropbox に掴まれて失敗しても、
+  // dev-feed 付きの exe が dist/ に残らないようにするため
+  const outputDir = join(root, "dist", "velopack-dev");
+  const packDir = join(root, "dist", "velopack-dev-pack");
+  const notesPath = join(root, "dist", "velopack-dev-notes.md");
+  for (const dir of [outputDir, packDir]) {
+    await retry(() => rmSync(dir, { recursive: true, force: true }));
+    await retry(() => mkdirSync(dir, { recursive: true }));
+  }
+
   // 1. ビルド（dev-feed 付き。版は exe に埋め込まれる）
   run("node", ["scripts/build-release.mjs", "--features", "dev-feed"], {
     env: { ...process.env, APP_PACK_VERSION: version },
@@ -91,23 +101,19 @@ async function main() {
   const exe = join(root, "dist", MAIN_EXE);
   if (!existsSync(exe)) fail(`${exe} がありません。`);
 
-  // 2. vpk pack（dist 配下なので丸ごと消してよい）
-  const outputDir = join(root, "dist", "velopack-dev");
-  const packDir = join(root, "dist", "velopack-dev-pack");
-  const notesPath = join(root, "dist", "velopack-dev-notes.md");
-  rmSync(outputDir, { recursive: true, force: true });
-  rmSync(packDir, { recursive: true, force: true });
-  mkdirSync(outputDir, { recursive: true });
-  mkdirSync(packDir, { recursive: true });
-  for (const [from, name] of [
-    [exe, MAIN_EXE],
-    [join(root, "LICENSE"), "LICENSE"],
-    [join(root, "THIRD-PARTY-NOTICES.md"), "THIRD-PARTY-NOTICES.md"],
-  ]) {
-    copyFileSync(from, join(packDir, name));
+  // 2. vpk pack
+  try {
+    for (const [from, name] of [
+      [exe, MAIN_EXE],
+      [join(root, "LICENSE"), "LICENSE"],
+      [join(root, "THIRD-PARTY-NOTICES.md"), "THIRD-PARTY-NOTICES.md"],
+    ]) {
+      await retry(() => copyFileSync(from, join(packDir, name)));
+    }
+  } finally {
+    // dev-feed 付きの exe を dist/ に残さない（release:local -- --no-build で配布物に入らないように）
+    await retry(() => rmSync(exe, { force: true }));
   }
-  // dev-feed 付きの exe を dist/ に残さない（release:local -- --no-build で配布物に入らないように）
-  rmSync(exe, { force: true });
   writeFileSync(notesPath, `開発版 ${version}\n`, "utf8");
   vpkPack({ version, channel: CHANNEL, packDir, outputDir, notesPath });
 

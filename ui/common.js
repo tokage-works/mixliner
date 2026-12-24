@@ -51,6 +51,15 @@ function newestOnly(task) {
   };
 }
 
+// ボタンを押せる・押せないにする。states は [id, 押せないか] の並び。
+// 押せなくしたボタンにフォーカスがあったら、fallback（id）へ移す（どこにも無くならないように）。
+// Enter を押し続けていても別の操作が始まらないよう、fallback は押しても何も起きないものにする
+function setDisabled(states, fallback) {
+  const focused = document.activeElement;
+  for (const [id, disabled] of states) $(id).disabled = disabled;
+  if (states.some(([id, disabled]) => disabled && $(id) === focused)) $(fallback).focus({ preventScroll: true });
+}
+
 function reasonText(reason) {
   return REASONS[reason] || REASONS.internal;
 }

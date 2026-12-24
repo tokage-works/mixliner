@@ -35,6 +35,9 @@ function renderMenubar(root, panel, model, view, handlers) {
     root.append(button);
   });
 
+  // 同じメニューの描き直し（光らせる項目が変わったとき）では、スクロールの位置を残す
+  const scrollTop = panel.dataset.open === String(view.open) ? panel.scrollTop : 0;
+  panel.dataset.open = String(view.open);
   panel.textContent = "";
   if (view.open < 0) {
     panel.hidden = true;
@@ -80,10 +83,12 @@ function renderMenubar(root, panel, model, view, handlers) {
     });
     panel.append(button);
   });
-  // 開いたメニューの名前の下に出す（画面の右からはみ出さないように）
+  // 開いたメニューの名前の下に出す（画面の右と下からはみ出さないように。下は入る高さにしてスクロールさせる）
   panel.hidden = false;
   const top = root.children[view.open].getBoundingClientRect();
+  panel.style.maxHeight = `${Math.max(80, window.innerHeight - top.bottom - 4)}px`;
   const width = panel.getBoundingClientRect().width;
   panel.style.left = `${Math.max(4, Math.min(top.left, window.innerWidth - width - 4))}px`;
   panel.style.top = `${top.bottom}px`;
+  panel.scrollTop = scrollTop;
 }

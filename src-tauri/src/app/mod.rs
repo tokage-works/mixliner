@@ -273,7 +273,7 @@ enum Origin {
 /// 1 つの Mutex でまとめて守る状態
 struct State {
     settings: Settings,
-    /// 履歴と曲の一覧をどこから読むか。import_bundle と close_bundle だけが変える
+    /// 履歴と曲の一覧をどこから読むか。データの切り替え（library.rs）だけが変える
     view: Origin,
     /// 最後に一覧へ出した曲。出力はこの中から選ぶ
     tracks: HashMap<String, PlayedTrack>,

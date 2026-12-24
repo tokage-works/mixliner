@@ -943,16 +943,18 @@ const WRITE_FILES: &[&str] = &[
     "app/bundle.rs",
     "app/library.rs",
     "app/mod.rs",
+    "host.rs",
     "json_file.rs",
     "logs.rs",
     "secure_store.rs",
     "settings.rs",
     "shell.rs",
+    "window_state.rs",
 ];
 
 fn write_files(sources: &[Src]) -> BTreeSet<String> {
     let write = Regex::new(
-        r"\b(fs::write|File::create|OpenOptions|fs::rename|fs::create_dir|create_dir_all|remove_dir_all|remove_file)\b",
+        r"\b(fs::write|File::create|File::options|OpenOptions|fs::copy|fs::rename|fs::create_dir|create_dir_all|fs::remove_dir|remove_dir_all|remove_file|write_file_atomic|rename_with_retry)\b",
     )
     .unwrap();
     sources
@@ -1348,6 +1350,8 @@ fn write_files_check_detects_files() {
             "fn a() {}\n#[cfg(test)]\nmod tests { fn t() { fs::remove_file(p); } }\n",
         ),
         src("d.rs", "let f = OpenOptions::new();"),
+        src("e.rs", "std::fs::copy(from, to)?;"),
+        src("f.rs", "json_file::write_file_atomic(path, text)"),
     ]);
-    assert_eq!(found, names(&["a.rs", "d.rs"]));
+    assert_eq!(found, names(&["a.rs", "d.rs", "e.rs", "f.rs"]));
 }

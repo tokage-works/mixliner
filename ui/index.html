@@ -37,7 +37,7 @@
           <select id="source-select" aria-label="一覧に出すデータ" title="rekordbox の履歴か、取り込んだデータかを選ぶ"></select>
         </div>
         <div class="month-area">
-          <div class="month-bar">
+          <div id="month-bar" class="month-bar" tabindex="-1">
             <button type="button" id="month-prev" class="month-step" aria-label="前の月">◀</button>
             <button
               type="button"
@@ -49,7 +49,7 @@
             ></button>
             <button type="button" id="month-next" class="month-step" aria-label="次の月">▶</button>
           </div>
-          <div id="month-picker" class="month-picker" hidden>
+          <div id="month-picker" class="month-picker" tabindex="-1" hidden>
             <div class="month-picker-head">
               <button type="button" id="year-prev" class="month-step" aria-label="前の年">◀</button>
               <span id="year-label" class="year-label"></span>

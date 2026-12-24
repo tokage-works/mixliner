@@ -37,6 +37,11 @@ public static class HiddenDesktop {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
   static extern bool CreateProcessW(string app, IntPtr cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref SI si, out PI pi);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern bool DuplicateHandle(IntPtr fromProcess, IntPtr handle, IntPtr toProcess, out IntPtr copy, uint access, bool inherit, uint options);
+  [DllImport("kernel32.dll")] static extern int ResumeThread(IntPtr thread);
+  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process, uint code);
   [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
   static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr devmode, int flags, uint access, IntPtr sa);
   [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
@@ -56,11 +61,33 @@ public static class HiddenDesktop {
   // Starts a program, its window shown the given way (nCmdShow), on the
   // named desktop (empty: the user's). Never falls back to the user's.
   public static int Run(string app, short show, string desktop) {
-    SI si = new SI(); si.cb = Marshal.SizeOf(typeof(SI)); si.flags = 1; si.show = show;
-    if (desktop != "") { Desktop(desktop); si.desktop = desktop; }
+    SI si = new SI(); si.cb = Marshal.SizeOf(typeof(SI));
+    // 0x100 (STARTF_USESTDHANDLES) with empty handles: the program gets no
+    // standard streams. A console program (a Tauri debug build, for one)
+    // would otherwise keep this PowerShell's output pipe open, and the
+    // caller's execFileSync would wait until the program ends.
+    si.flags = 1 | 0x100; si.show = show;
+    IntPtr d = IntPtr.Zero;
+    if (desktop != "") { d = Desktop(desktop); si.desktop = desktop; }
     PI pi;
-    if (!CreateProcessW(app, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref si, out pi))
+    // 0x4 (CREATE_SUSPENDED): the program waits until it holds the desktop.
+    if (!CreateProcessW(app, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, false, 0x4, IntPtr.Zero, null, ref si, out pi))
       throw new Exception("CreateProcess failed: " + Marshal.GetLastWin32Error());
+    // A desktop is destroyed when its last handle is closed, and this
+    // PowerShell's handle closes when it exits, right after this returns.
+    // A program that has not yet made its first window by then (one that
+    // reads files before it does) finds no desktop and dies, or fails to
+    // make its window. A copy of the handle in the program keeps the desktop
+    // as long as the program runs. 0x2: DUPLICATE_SAME_ACCESS.
+    if (d != IntPtr.Zero) {
+      IntPtr copy;
+      if (!DuplicateHandle(GetCurrentProcess(), d, pi.process, out copy, 0, false, 0x2)) {
+        int error = Marshal.GetLastWin32Error();
+        TerminateProcess(pi.process, 1); CloseHandle(pi.process); CloseHandle(pi.thread);
+        throw new Exception("DuplicateHandle failed: " + error);
+      }
+    }
+    ResumeThread(pi.thread);
     CloseHandle(pi.process); CloseHandle(pi.thread);
     return pi.pid;
   }

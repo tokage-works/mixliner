@@ -503,8 +503,6 @@ impl Application {
         json!({"ok": true, "path": path, "warnings": json_strings(&warnings)})
     }
 
-    /// 曲の文字か経過を編集する。`{index, field, value}`、`{index, offset}`、`{reset: true}`。
-    /// 返り値は編集表の行（HTML は get_preview で作り直す）。
     /// 編集表に、まだ反映していない入力があるかを覚える。
     pub fn set_preview_typing(&self, typing: &Value) -> Value {
         let Some(typing) = typing.as_bool() else {
@@ -533,6 +531,8 @@ impl Application {
         !self.has_unsaved_edits() || self.host.confirm_discard(window, discard)
     }
 
+    /// 曲の文字か経過を編集する。`{index, field, value}`、`{index, offset}`、`{reset: true}`。
+    /// 返り値は編集表の行（HTML は get_preview で作り直す）。
     pub fn edit_preview(&self, options: &Value) -> Value {
         sanitize(self.edit_preview_impl(options))
     }

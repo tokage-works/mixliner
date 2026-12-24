@@ -27,7 +27,7 @@ pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// 最初の確認までの待ち。開発用の更新元は手元のフォルダを読むだけなので短くてよい
 #[cfg(feature = "dev-feed")]
 pub const FIRST_CHECK_DELAY: Duration = Duration::from_secs(20);
-/// 確認の間隔（ダウンロードまで済むまで繰り返す）
+/// 確認の間隔（ダウンロードの後も、さらに新しい版が出ていないかを確かめ続ける）
 #[cfg(feature = "dev-feed")]
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(10 * 60);
 #[cfg(not(feature = "dev-feed"))]
@@ -42,8 +42,14 @@ const DEV_FEED_DIR: &str = ".rekordbox-setlist-recorder\\releases";
 /// Velopack の起動時の処理。main の最初（単一起動やウィンドウより前）に呼ぶ。
 /// インストールやアンインストールのときに Velopack から呼ばれたら、ここで終了する。
 /// ダウンロード済みの版はここでは入れない（`apply_pending_on_startup` で入れる）。
-pub fn handle_startup() {
-    VelopackApp::build().set_auto_apply_on_startup(false).run();
+/// 返すのは、Velopack が更新の後に起動し直したものか（入れ替えに失敗して、前の版を起動し直したときも true）。
+pub fn handle_startup() -> bool {
+    let mut restarted = false;
+    VelopackApp::build()
+        .set_auto_apply_on_startup(false)
+        .on_restarted(|_| restarted = true)
+        .run();
+    restarted
 }
 
 /// 起動時に入れる、ダウンロード済みの版。試験では偽物を渡す。
@@ -55,9 +61,17 @@ pub trait PendingUpdate {
 }
 
 /// ダウンロード済みの版があれば、入れて起動し直す。単一起動の判定を通った後、ウィンドウを作る前に呼ぶ。
-/// 戻ったら（新しい版がない、適用に失敗した）、今の版で起動を続ける。
-pub fn apply_pending_on_startup(update: &dyn PendingUpdate) {
+/// 戻ったら（新しい版がない、適用を頼めなかった）、今の版で起動を続ける。
+///
+/// restarted は `handle_startup` の結果。入れ替えの失敗はここへ戻らず、Velopack が前の版を起動し直す。
+/// その起動でもまだ新しい版が残っているのは、入れ替えに失敗したとき。続けて試すと、起動と失敗を
+/// 繰り返して画面が出ないので、今の版で開く（画面のボタンか、次の起動でもう一度試せる）。
+pub fn apply_pending_on_startup(update: &dyn PendingUpdate, restarted: bool) {
     if !update.has_pending() {
+        return;
+    }
+    if restarted {
+        logs::failure("update.apply_pending", Some("NotReplaced"));
         return;
     }
     logs::event("update.apply_pending");
@@ -296,8 +310,19 @@ mod tests {
             applied: Cell::new(0),
         };
         // 適用に失敗しても戻ってくる（呼んだ側は今の版で起動を続ける）
-        apply_pending_on_startup(&fake);
+        apply_pending_on_startup(&fake, false);
         assert_eq!(fake.applied.get(), 1);
+    }
+
+    #[test]
+    fn failed_replacement_is_not_retried_right_after_restart() {
+        // 入れ替えに失敗すると、Velopack は新しい版を残したまま、前の版を起動し直す
+        let fake = FakePending {
+            pending: true,
+            applied: Cell::new(0),
+        };
+        apply_pending_on_startup(&fake, true);
+        assert_eq!(fake.applied.get(), 0);
     }
 
     #[test]
@@ -306,7 +331,7 @@ mod tests {
             pending: false,
             applied: Cell::new(0),
         };
-        apply_pending_on_startup(&fake);
+        apply_pending_on_startup(&fake, false);
         assert_eq!(fake.applied.get(), 0);
     }
 

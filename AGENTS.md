@@ -22,7 +22,7 @@ rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再�
 v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
 - 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
-  - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。ダウンロードの後も確かめ続け、さらに新しい版が出たら、そのダウンロードが済んだところで差し替える（入れるのはダウンロードの済んだ版）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ（画面は 30 秒ごとに `get_status` を読み、ボタンを出す）。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`。失敗したら今の版で続ける）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
+  - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。ダウンロードの後も確かめ続け、さらに新しい版が出たら、そのダウンロードが済んだところで差し替える（入れるのはダウンロードの済んだ版）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ（画面は 30 秒ごとに `get_status` を読み、ボタンを出す）。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`）。入れ替えに失敗すると、Velopack は新しい版を残したまま前の版を起動し直すので、その起動（`handle_startup` の返り値が true）では続けて試さず、今の版で開く（試すと、起動と失敗を繰り返して画面が出ない）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
   - Velopack でインストールしていない（debug、exe だけを置いた）ときは何もしない。更新の失敗は画面に出さず、ログに種類だけを残す（同じ種類は続けて書かない）。
   - Setup は WebView2 ランタイムが無い PC ではそれも入れる（`vpk pack --framework webview2`。`scripts/vpk-pack.mjs`）。
   - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
@@ -67,6 +67,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
   - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
   - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、画像のタブなら送り終えてから画像を作り直す。編集のタブにいる間は作り直さず、画像のタブへ移るときと、画像か HTML を書き出すときに `ensureFrame` で作り直す（`editRev` と `shownRev` が違えば古い）。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
+  - 直した値が受け付けられなかったら（`state.rejected`）、次の書き出しを 1 回止めて知らせる。
   - 書き出しは、送っている編集、タイトルと DJ 名、始めてある読み直し（テンプレート、列）が済むのを待ってから行う（`run`）。
   - テンプレートは 19 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
     - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 15 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
@@ -133,6 +134,10 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - InPrivate。保存先は `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2` で、起動時と終了時に消す。
 - 同梱の画面（`http://tauri.localhost`）と `about:blank`、`about:srcdoc`（セトリの iframe）以外へは移動させない（`navigation_allowed`。単体テストあり）。新しいウィンドウとダウンロードは拒否する。
 - 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。メインの F5 と右クリックは画面の側で受ける。入力欄の右クリックメニュー（コピー・貼り付け）も出ない（Ctrl+C/V で足りるので戻さない。決定 2026-12-04）。
+- WebView2 を使えないときは、`shell::WEBVIEW_ERROR` を出して終わる。ランタイムが無いことは組み立ての前に確かめ、メインのウィンドウを作れなかったことは `setup` の中で受ける（`setup` がエラーを返すと、Tauri は panic で終え、`build()` の Err には来ない）。
+- 描画プロセスが落ちたら読み直す（`recover_from_crash`。10 秒のうちに続けて落ちたら読み直さない）。セトリの編集はアプリの側にあるので戻る。
+- 最小化の間の描画は止めていない。動き続ける表示が無く、使うのは 30 秒ごとの `get_status` だけのため。動き続ける表示を足すなら、`windows-app-perf` スキルの方法で止める。
+- 画像の枠（`#frame`）は見るだけで、マウスもフォーカスも受けない（`pointer-events: none`、`tabindex="-1"`）。受けると、F5 などが画面に届かず、テンプレートのリンクも動く。
 - 拡大（Ctrl+ホイール、ピンチ）は止める（`zoom_hotkeys_enabled(false)`。セトリ画像の撮影の幅がずれないように）。`tests/guards.rs` が確かめる。
 - 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグを止める（`common.js` の `guardBrowserBehavior`。両方のウィンドウで呼ぶ）。文字は入力欄とトーストだけ選べる。
 - Enter や Esc を見るキーの処理は、IME の変換中（`isImeKey`）には何もしない。

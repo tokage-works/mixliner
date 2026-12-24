@@ -118,6 +118,9 @@ body.capturing .toast {
 #frame {
   display: block;
   border: 0;
+  /* 見るだけの枠。マウスを受けると、フォーカスが枠の中へ移って F5 などが画面に届かず、
+     テンプレートのリンクも動いてしまう */
+  pointer-events: none;
   outline: 1px solid var(--line);
   background: var(--surface);
 }

@@ -2,10 +2,11 @@
 //!
 //! 画面から呼ばれる処理は crate::app にあり、ここはウィンドウや OS に関わる操作（Host）だけを持つ。
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -15,7 +16,12 @@ use tauri::{
     WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
-use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2, ICoreWebView2Settings3, COREWEBVIEW2_PROCESS_FAILED_KIND,
+    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+};
+use webview2_com::ProcessFailedEventHandler;
 use windows::core::{Interface, HSTRING, PCWSTR};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -44,6 +50,8 @@ const BROWSER_ARGS: &str =
 /// 画面が出るまで待つ時間。過ぎたら WebView2 の案内を出して終わる。
 /// インストール直後の初回起動は、ウイルス対策の走査と WebView2 の初期化が重なって遅いことがあるので長めにする
 const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
+/// 描画プロセスが落ちて読み直した後、この時間のうちにまた落ちたら、繰り返さないよう読み直さない
+const RELOAD_INTERVAL: Duration = Duration::from_secs(10);
 /// 撮影の前後に見た目を止める、戻すのを待つ時間
 const FREEZE_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -542,7 +550,42 @@ fn harden(window: &WebviewWindow) {
         if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
             let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
         }
+        recover_from_crash(&core);
     });
+}
+
+/// 描画プロセスが落ちたら（メモリ不足など）、画面を読み直す。何もしないと WebView2 のエラーのページのまま残り、
+/// F5 も右クリックも止めてあるので戻せない。セトリの編集はアプリの側にあるので、読み直せば戻る。
+/// GPU などのプロセスは WebView2 が自分で起動し直すので、何もしない。
+///
+/// # Safety
+/// UI スレッドで呼ぶ。
+unsafe fn recover_from_crash(core: &ICoreWebView2) {
+    let reloaded: Cell<Option<Instant>> = Cell::new(None);
+    let handler = ProcessFailedEventHandler::create(Box::new(move |core, args| {
+        let (Some(core), Some(args)) = (core, args) else {
+            return Ok(());
+        };
+        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+        args.ProcessFailedKind(&mut kind)?;
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+            logs::failure("webview.process", Some("browser_exited"));
+        } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+            logs::failure("webview.process", Some("render_exited"));
+            // 撮影の途中なら、重ねた静止画を外す画面の JS も止まっている
+            freeze::clear();
+            let again = reloaded
+                .get()
+                .is_some_and(|at| at.elapsed() < RELOAD_INTERVAL);
+            if !again {
+                reloaded.set(Some(Instant::now()));
+                core.Reload()?;
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    let _ = core.add_ProcessFailed(&handler, &mut token);
 }
 
 /// 画面からの呼び出しを crate::app へ渡す。呼べる名前はウィンドウごとに決まっている
@@ -639,8 +682,11 @@ fn fail_startup(message: &str, code: i32) -> ! {
 }
 
 /// 画面を出す前の準備（単一起動、ログ、更新の適用、保存先の掃除）をして、アプリを組み立てる。
-/// 2 つ目の起動のときは None。単一起動の印は、終了まで持ち続けるため返す
-fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathBuf)> {
+/// 2 つ目の起動のときは None。単一起動の印は、終了まで持ち続けるため返す。
+/// restarted は、Velopack が更新の後に起動し直したものか（`update::handle_startup` の結果）
+fn build_app(
+    restarted: bool,
+) -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathBuf)> {
     let user_data = runtime::user_data_dir();
     // 2 つ目の起動なら、既存のウィンドウを前面に出して終わる
     let instance_lock = shell::enter_single_instance(&user_data)?;
@@ -648,9 +694,14 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
     logs::install_panic_hook(&user_data);
     logs::event(&format!("start {}", crate::VERSION));
     // ダウンロード済みの更新は、1 つ目のプロセスだけが入れる（2 つ目は上で終わっていて、更新に触れない）。
-    // 入れられたらここで終わって新しい版が起動する。失敗したら今の版で続ける
+    // 頼めたらここで終わり、新しい版が起動する。入れ替えに失敗して起動し直されたときは、今の版で続ける
     let updater = Updater::new();
-    apply_pending_on_startup(&updater);
+    apply_pending_on_startup(&updater, restarted);
+    // ランタイムが無ければ、ここで案内する（ウィンドウを作るところまで進むと、Tauri の英語の案内が先に出る）
+    if tauri::webview_version().is_err() {
+        logs::failure("startup.webview", Some("missing"));
+        fail_startup(shell::WEBVIEW_ERROR, 1);
+    }
 
     let storage = match runtime::webview_storage_dir() {
         Ok(path) => path,
@@ -684,7 +735,7 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = setup_host.handle.set(handle.clone());
-            let window = base_builder(
+            let built = base_builder(
                 &handle,
                 MAIN_LABEL,
                 WebviewUrl::App("index.html".into()),
@@ -693,7 +744,15 @@ fn build_app() -> Option<(shell::InstanceLock, tauri::App, Arc<TauriHost>, PathB
             .title(WINDOW_TITLE)
             .inner_size(MAIN_SIZE.0, MAIN_SIZE.1)
             .min_inner_size(MAIN_MIN_SIZE.0, MAIN_MIN_SIZE.1)
-            .build()?;
+            .build();
+            // setup はイベントループの中で呼ばれ、エラーを返すと Tauri が panic で終える（下の build の Err には来ない）。
+            // 何も出さずに終わらないよう、ここで案内する
+            let Ok(window) = built else {
+                // 案内を出している間に、見張り（spawn_load_watchdog）が同じ案内を重ねないようにする
+                setup_host.main_loaded.store(true, Ordering::SeqCst);
+                logs::failure("startup.webview", Some("window"));
+                fail_startup(shell::WEBVIEW_ERROR, 1);
+            };
             setup_host.restore_window(&window, MAIN_MIN_SIZE);
             harden(&window);
             Ok(())
@@ -762,9 +821,9 @@ fn run_until_exit(app: tauri::App, storage: PathBuf) {
     });
 }
 
-/// アプリを起動して、終了まで動かす。
-pub fn run() {
-    let Some((_instance_lock, app, host, storage)) = build_app() else {
+/// アプリを起動して、終了まで動かす。restarted は、Velopack が更新の後に起動し直したものか。
+pub fn run(restarted: bool) {
+    let Some((_instance_lock, app, host, storage)) = build_app(restarted) else {
         return;
     };
     spawn_load_watchdog(host);

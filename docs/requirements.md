@@ -84,7 +84,7 @@
 13. **Velopack での配布と更新**（2026-11-25、v0.3.0）：
    - 配布物は Velopack の Setup（`RekordboxSetlistRecorder-win-Setup.exe`）とポータブル版（`RekordboxSetlistRecorder-win-Portable.zip`）。インストールに管理者の権限は要らない。
    - パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない。`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため。
-   - 起動時に 1 回、GitHub の Releases（`src-tauri/Cargo.toml` の `repository`）で新しい版を確かめ、裏でダウンロードする。準備ができたら画面のボタンで更新して再起動する。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが入れる（Velopack の起動時の自動適用は使わない。2 つ目の起動で 1 つ目が止められるため）。
+   - 起動直後と、その後 6 時間ごとに、GitHub の Releases（`src-tauri/Cargo.toml` の `repository`）で新しい版を確かめ、裏でダウンロードする（はじめは起動時の 1 回だけだった。ダウンロードの後も確かめ続け、さらに新しい版が出たら差し替える）。準備ができたら画面のボタンで更新して再起動する。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが入れる（Velopack の起動時の自動適用は使わない。2 つ目の起動で 1 つ目が止められるため）。
    - Velopack で入れていない（debug、exe だけを置いた）ときは確かめない。失敗は画面に出さず、ログに種類だけを残す。設定の項目は足さない（`settings.json` を v0.1.0 と同じに保つため）。
    - リリースは `v*` のタグの push で GitHub Actions が作る（`.github/workflows/release.yml`）。
 14. **セトリ編集・画像化、年月の切り替え、キー表記**（2026-11-26）：

@@ -549,6 +549,11 @@ td.dim {
   text-align: left;
 }
 
+/* 取り込んだデータが多いと、画面の高さに入らない。高さの上限は menubar.js が、開いた位置から決める */
+#menubar-panel {
+  overflow-y: auto;
+}
+
 /* 光らせるのは 1 つだけ。右クリックのメニューはフォーカスのある項目（マウスを動かすと移る）、バーのメニューは is-active */
 .menu:focus,
 .menu button:focus {

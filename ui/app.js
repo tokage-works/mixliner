@@ -341,18 +341,14 @@ function renderSourceSelect() {
 // ---- 更新 ----
 
 // 更新の確認とダウンロードは裏で進む（起動時と、その後も定期的に。src-tauri/src/update.rs）。
-// 済むまで状態をときどき読み直す。get_status は軽い（DB は読まない）ので、開いている間ずっと続ける
+// 状態をときどき読み直す。準備ができた後も、さらに新しい版に差し替わることがあるので続ける。
+// get_status は軽い（DB は読まない）ので、開いている間ずっと続けてよい
 const UPDATE_POLL_MS = 30000;
-let updateTimer = null;
 let applyingUpdate = false;
 
 function renderUpdate(update) {
   const button = $("apply-update");
   const ready = Boolean(update && update.ready);
-  if (ready && updateTimer !== null) {
-    clearInterval(updateTimer);
-    updateTimer = null;
-  }
   if (!ready) {
     button.hidden = true;
     return;
@@ -363,7 +359,7 @@ function renderUpdate(update) {
 }
 
 function watchUpdate() {
-  updateTimer = setInterval(refreshStatus, UPDATE_POLL_MS);
+  setInterval(refreshStatus, UPDATE_POLL_MS);
 }
 
 // 成功したらアプリが終わり、新しい版で起動し直す。失敗は知らせない（ログに残る）
@@ -398,10 +394,17 @@ function escapeHtml(text) {
 
 // ---- 履歴（セッション）の一覧 ----
 
+// 最後に出した list_sessions の番号。鍵の取得などで待つ間にデータを切り替えると、前の応答が後から届くので捨てる
+let sessionsRequest = 0;
+
+// 読めたら true、失敗なら false。後から頼んだ読み込みに追い越されたら何も変えずに null（呼んだ側もそこで止める）。
 // retryKey：手での読み直し（F5）なら、鍵が取れなかったあとの待ちの間でも、すぐ取り直させる
 async function loadSessions({ retryKey = false } = {}) {
+  const token = ++sessionsRequest;
   const result = await withStatusPolling(call("list_sessions", retryKey ? { retryKey: true } : null));
+  if (token !== sessionsRequest) return null;
   await refreshStatus();
+  if (token !== sessionsRequest) return null;
   if (!result.ok) {
     showNotice(result.reason);
     state.sessions = [];
@@ -460,8 +463,13 @@ function renderMonthBar() {
   label.textContent = state.month ? monthText(state.month) : "履歴なし";
   label.disabled = !state.month;
   label.setAttribute("aria-expanded", String(state.pickerYear !== null));
-  $("month-prev").disabled = !state.month || state.month <= months[months.length - 1];
-  $("month-next").disabled = !state.month || state.month >= months[0];
+  setDisabled(
+    [
+      ["month-prev", !state.month || state.month <= months[months.length - 1]],
+      ["month-next", !state.month || state.month >= months[0]],
+    ],
+    "month-bar",
+  );
   renderMonthPicker();
 }
 
@@ -479,8 +487,13 @@ function renderMonthPicker() {
   const years = [...months].map((m) => Number(m.slice(0, 4)));
   const year = state.pickerYear;
   $("year-label").textContent = `${year}年`;
-  $("year-prev").disabled = year <= Math.min(...years);
-  $("year-next").disabled = year >= Math.max(...years);
+  setDisabled(
+    [
+      ["year-prev", year <= Math.min(...years)],
+      ["year-next", year >= Math.max(...years)],
+    ],
+    "month-picker",
+  );
   const grid = $("month-grid");
   grid.textContent = "";
   for (let mon = 1; mon <= 12; mon++) {
@@ -666,6 +679,9 @@ async function openMonth(month) {
 // ---- 曲の一覧 ----
 
 let lastQuery = null;
+// 今出している曲の一覧（query を文字列にしたもの）。同じ一覧の読み直しかを見分ける。
+// 見出しは曲が増えると変わる（最後の曲の時刻が入る）ので、比べるのに使わない
+let shownQuery = null;
 // 最後に出した list_tracks の番号。古い要求の応答は捨てる（preview.js の load と同じ考え方）
 let tracksRequest = 0;
 // 1 つずつ読む。アプリの側が書き出しに使う一覧（最後に読み終えたもの）を、画面の一覧とずらさないためでもある
@@ -684,7 +700,8 @@ async function loadTracks(query, title) {
     return;
   }
   showNotice(null);
-  const keepSelection = state.title === title;
+  const keepSelection = shownQuery === JSON.stringify(query);
+  shownQuery = JSON.stringify(query);
   const previous = keepSelection ? new Set(state.selected) : new Set();
   state.title = title;
   state.tracks = result.tracks;
@@ -692,7 +709,7 @@ async function loadTracks(query, title) {
   state.selected = new Set([...previous].filter((id) => ids.has(id)));
   if (!ids.has(state.baseId)) state.baseId = null;
   if (state.cursor >= state.tracks.length || !keepSelection) state.cursor = -1;
-  if (!keepSelection) state.anchor = -1;
+  if (state.anchor >= state.tracks.length || !keepSelection) state.anchor = -1;
   renderTracks();
   // 別の一覧に替わったら先頭から見せる（同じ一覧の読み直しでは位置を変えない）
   if (!keepSelection) $("table-wrap").scrollTop = 0;
@@ -1179,6 +1196,7 @@ async function loadLibrary() {
 function clearTracks() {
   tracksRequest++;
   lastQuery = null;
+  shownQuery = null;
   state.sessionKey = null;
   state.title = "";
   state.tracks = [];
@@ -1193,6 +1211,7 @@ function clearTracks() {
 async function showNewSource(month) {
   clearTracks();
   const ok = await loadSessions();
+  if (ok === null) return;
   if (!ok) {
     setMonth(null);
     return;
@@ -1435,6 +1454,12 @@ function openMenubarByKey(index, last) {
   menubar.model = menuModel();
   const enabled = enabledItems(index);
   openMenubar(index, (last ? enabled[enabled.length - 1] : enabled[0]) ?? -1);
+  revealMenuItem();
+}
+
+// 項目が多くてスクロールするメニューで、キーで光らせた項目を見える所へ出す
+function revealMenuItem() {
+  $("menubar-panel").querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
 }
 
 function closeMenubar() {
@@ -1452,6 +1477,7 @@ function moveMenuItem(delta) {
   const next = at < 0 ? (delta > 0 ? 0 : enabled.length - 1) : (at + delta + enabled.length) % enabled.length;
   menubar.item = enabled[next];
   renderMenu();
+  revealMenuItem();
 }
 
 // 項目を押した。メニューを閉じてから、その処理を始める（処理は state.busy で 1 つずつ）
@@ -1547,6 +1573,7 @@ async function reload() {
   const library = loadLibrary();
   const ok = await loadSessions({ retryKey: true });
   await library;
+  if (ok === null) return;
   if (!ok) {
     setMonth(null);
     return;
@@ -1678,10 +1705,13 @@ function bindEvents() {
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());
   $("dj-cancel").addEventListener("click", () => $("dj-dialog").close());
-  $("played-manual").addEventListener("focus", () => {
-    const manual = document.querySelector('input[name="played-mode"][value="manual"]');
-    if (manual) manual.checked = true;
-  });
+  // 秒数の欄を押すか値を変えたら「手動で指定」にする。Tab で通っただけ（focus）では変えない
+  for (const type of ["pointerdown", "input"]) {
+    $("played-manual").addEventListener(type, () => {
+      const manual = document.querySelector('input[name="played-mode"][value="manual"]');
+      if (manual) manual.checked = true;
+    });
+  }
   $("month-prev").addEventListener("click", () => stepMonth(-1));
   $("month-next").addEventListener("click", () => stepMonth(1));
   $("month-label").addEventListener("click", openMonthPicker);

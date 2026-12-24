@@ -3,6 +3,6 @@
 
 fn main() {
     // Velopack のインストールとアンインストールのフック。そのときはここで終わるので、何よりも先に呼ぶ
-    rsr::update::handle_startup();
-    rsr::host::run();
+    let restarted = rsr::update::handle_startup();
+    rsr::host::run(restarted);
 }

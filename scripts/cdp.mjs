@@ -4,9 +4,9 @@
 //
 // Nothing here opens a window: a check that uses it never takes the
 // keyboard from whatever the user is working in.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
@@ -86,8 +86,18 @@ export async function connectPage(port, { ready = "document.readyState === 'comp
       await sleep(100);
     }
   };
-  // A window that was just started may still be loading its page.
-  await settle();
+  // A window that was just started may still be loading its page. Until the
+  // first answer arrives the list already names the new address, while the
+  // document is still the empty one, which calls itself complete.
+  const empty = page.url === "" || page.url.startsWith("about:");
+  // An address nobody answers at ends in the browser's own error page, which
+  // calls itself complete too.
+  const failed = 'location.protocol === "chrome-error:"';
+  await settle(empty ? ready : `location.href !== "about:blank" && (${failed} || (${ready}))`);
+  if (await run(failed)) {
+    ws.close();
+    throw new Error(`the page could not be opened: ${page.url}`);
+  }
   return {
     run,
     send,
@@ -186,10 +196,30 @@ export async function serveFolder(dir) {
   };
 }
 
-/** A Chromium browser on this computer: Edge (always there on Windows), then Chrome. */
+/**
+ * The newest chrome-headless-shell that Playwright put on this computer: a
+ * Chromium without a window and without the password manager, so it never
+ * tries to sign in to Windows (see `profileArgs`).
+ */
+function findHeadlessShell() {
+  const root = join(process.env.LOCALAPPDATA ?? "", "ms-playwright");
+  if (process.platform !== "win32" || !existsSync(root)) return undefined;
+  const version = (name) => Number(name.split("-")[1]);
+  return readdirSync(root)
+    .filter((name) => /^chromium_headless_shell-\d+$/.test(name))
+    .sort((a, b) => version(b) - version(a))
+    .flatMap((name) => [
+      join(root, name, "chrome-headless-shell-win64", "chrome-headless-shell.exe"),
+      join(root, name, "chrome-win", "headless_shell.exe"),
+    ])
+    .find((p) => existsSync(p));
+}
+
+/** A Chromium browser on this computer: chrome-headless-shell, then Edge (always there on Windows), then Chrome. */
 export function findBrowser() {
   const roots = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
   const places = [
+    findHeadlessShell(),
     ...roots.map((r) => join(r, "Microsoft", "Edge", "Application", "msedge.exe")),
     ...roots.map((r) => join(r, "Google", "Chrome", "Application", "chrome.exe")),
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
@@ -198,9 +228,52 @@ export function findBrowser() {
     "/usr/bin/google-chrome",
     "/usr/bin/chromium",
   ];
-  const found = (process.env.CHECK_BROWSER ? [process.env.CHECK_BROWSER] : places).find((p) => existsSync(p));
+  const found = (process.env.CHECK_BROWSER ? [process.env.CHECK_BROWSER] : places).find((p) => p && existsSync(p));
   if (!found) throw new Error("no Edge or Chrome was found (set CHECK_BROWSER to one)");
   return found;
+}
+
+/** How many sign-ins to Windows have failed for this user (0 where it cannot be read). */
+function failedSignIns() {
+  const read = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", '([ADSI]"WinNT://./$env:USERNAME,user").BadPasswordAttempts.Value'],
+    { encoding: "utf8", windowsHide: true, timeout: 10000 },
+  );
+  return Number.parseInt(read.stdout, 10) || 0;
+}
+
+/**
+ * The arguments that start `browser` on the profile folder `profile` without
+ * locking the user out of Windows.
+ *
+ * On a new profile Edge and Chrome try to sign in to Windows with an empty
+ * password, to learn whether the account has one. Each try is a failed
+ * sign-in, and ten within ten minutes lock the account: neither the PIN nor
+ * a fingerprint works until ten minutes have passed. So the answer is written
+ * into the profile beforehand, the features that ask are turned off, and
+ * nothing is started once failures have piled up all the same.
+ */
+export function profileArgs(profile, browser) {
+  if (/headless[-_]shell/.test(browser)) return [`--user-data-dir=${profile}`];
+  if (process.platform === "win32") {
+    const failed = failedSignIns();
+    if (failed >= 5) {
+      throw new Error(
+        `not starting a browser: ${failed} sign-ins to Windows have failed, and 10 lock the account. ` +
+          "Lock the screen (Win+L) and sign in once to clear the count, then find out what is failing.",
+      );
+    }
+    const state = join(profile, "Local State");
+    if (!existsSync(state)) {
+      mkdirSync(profile, { recursive: true });
+      // Chrome counts microseconds from 1601, and keeps them as a string.
+      const now = String((BigInt(Date.now()) + 11644473600000n) * 1000n);
+      const known = { os_password_blank: false, os_password_last_changed: now };
+      writeFileSync(state, JSON.stringify({ password_manager: known }));
+    }
+  }
+  return [`--user-data-dir=${profile}`, "--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill"];
 }
 
 /**
@@ -210,12 +283,14 @@ export function findBrowser() {
  */
 export async function startHeadless({ url = "about:blank", width = 960, height = 540, ready, seconds = 30 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "headless-"));
+  const browser = findBrowser();
+  const guard = profileArgs(profile, browser);
   const child = spawn(
-    findBrowser(),
+    browser,
     [
       "--headless=new",
       "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
+      ...guard,
       `--window-size=${width},${height}`,
       "--no-first-run",
       "--no-default-browser-check",
