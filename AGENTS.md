@@ -66,14 +66,15 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
 - セトリ編集・画像化：右クリックの「セトリ編集・画像化…」で別ウィンドウ（`ui/preview.html`）を開く。「編集」と「画像」のタブ。
   - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
   - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
-  - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、送り終えてから画像を作り直す。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
+  - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、画像のタブなら送り終えてから画像を作り直す。編集のタブにいる間は作り直さず、画像のタブへ移るときと、画像か HTML を書き出すときに `ensureFrame` で作り直す（`editRev` と `shownRev` が違えば古い）。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
+  - 書き出しは、送っている編集、タイトルと DJ 名、始めてある読み直し（テンプレート、列）が済むのを待ってから行う（`run`）。
   - テンプレートは 19 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
     - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 15 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
     - テンプレートは外部の資源を読めないので、書体は Windows に入っているものだけを使う。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
   - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
   - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。
-  - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。
+  - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。結果の大きさには表示の拡大率が掛かるので、画面が渡す `pixelRatio`（`devicePixelRatio`）で割って頼み、1 回で済ませる。幅が違ったときだけ補正して撮り直す。
   - 撮影は WebView2 の表示を一時的に撮る範囲へ切り替えるので、ウィンドウの中身が一瞬変わって見える。画面の JS は撮る前に `freeze_preview(true)` で今の見た目の静止画をウィンドウに重ね（`freeze.rs`。クリックは素通し、UI スレッドで作って消す）、元の見た目に戻してから `freeze_preview(false)` で外す。保存ではダイアログを閉じるまで重ねたまま。読み直しとウィンドウを閉じたときにも外す。
   - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
   - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`rsr:columns` の先頭の列 `set_start`（「セットの開始時刻（日付の横）」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
@@ -125,6 +126,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 想定内の失敗は `{ok: false, reason: ...}` で返す。想定外の失敗（panic）は固定のエラーに変え、中身を画面へ渡さない。
 - コマンドは UI スレッドの外で動かす（`#[tauri::command(async)]`）。DB の読み取りや保存ダイアログで画面を止めないため。撮影だけは `with_webview` で UI スレッドへ渡す。
 - `app/` は、ロックを持ったまま `Host` の関数や DB の読み取りを呼ばない。
+- 選ぶたびに DB を読むもの（曲の一覧、よく掛けた曲の期間）は、画面の側で `newestOnly`（`common.js`）を通し、1 つずつ、待っている分は最後の 1 つだけを読む。
 
 ### WebView の設定（`host.rs`）
 
@@ -149,6 +151,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 起動時に別スレッドで解決を始める。
 - 実 DB を開けた鍵だけを保存する。
 - `SQLITE_NOTADB` が 3 回続いたら、2 からやり直す。
+- `PRAGMA key` には、パスフレーズから導いた鍵（raw key の形）を渡す（`rb/kdf.rs`）。DB は読むたびに開き直すので、SQLCipher に任せると毎回 PBKDF2 を 256,000 回まわす。導いた鍵は最後の 1 つだけをメモリに持ち、塩（ファイルの先頭 16 バイト）かパスフレーズが変われば導き直す。鍵と同じく、ファイルとログに出さない。
 - DPAPI の entropy はこのツール専用で、Now Playing の `key.dpapi` とは共有しない。Python 版が保存した `key.dpapi` はそのまま読める。
 - Blowfish は自前の実装（`rb/key/blowfish.rs`）。鍵の長さの扱いが一般のクレートと合わないため。
 

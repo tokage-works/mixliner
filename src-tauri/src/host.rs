@@ -21,7 +21,7 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::app::{AppOptions, Application, Discard, Host, WindowKind};
-use crate::capture::{self, CaptureError, Clip};
+use crate::capture::{self, CaptureError, Clip, Scale};
 use crate::runtime::{self, WINDOW_TITLE};
 use crate::update::{apply_pending_on_startup, Updater};
 use crate::window_state::{self, Rect, Screens, WindowStates, WINDOW_FILE};
@@ -384,7 +384,12 @@ impl Host for TauriHost {
         self.ranking_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Ranking).is_some()
     }
 
-    fn capture(&self, window: WindowKind, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
+    fn capture(
+        &self,
+        window: WindowKind,
+        clip: Clip,
+        scale: Scale,
+    ) -> Result<Vec<u8>, CaptureError> {
         let window = self.window(window).ok_or(CaptureError::Failed)?;
         capture::capture_png(&window, clip, scale)
     }

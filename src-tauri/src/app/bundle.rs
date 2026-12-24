@@ -241,7 +241,7 @@ impl Application {
             ),
             Some("session") => match &wanted {
                 TrackQuery::Session(history_id) => Scope::Session(history_id.clone()),
-                TrackQuery::Range(..) => return Err("bad_request"),
+                TrackQuery::Range(..) | TrackQuery::Plays(..) => return Err("bad_request"),
             },
             _ => return Err("bad_request"),
         };

@@ -28,10 +28,12 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
 use crate::artwork::ArtworkLoader;
-use crate::capture::{CaptureError, Clip};
+use crate::capture::{CaptureError, Clip, Scale};
 use crate::export::common::{ExportRequest, ExportResult};
 use crate::export::{format_spec, render};
-use crate::history::{list_sessions, list_tracks_in_range, list_tracks_in_session};
+use crate::history::{
+    list_plays_in_range, list_sessions, list_tracks_in_range, list_tracks_in_session,
+};
 use crate::jscompat::py_strip;
 use crate::json_file::write_file_atomic;
 use crate::logs;
@@ -212,7 +214,12 @@ pub trait Host: Send + Sync {
     /// よく掛けた曲のウィンドウが開いているか
     fn ranking_is_open(&self) -> bool;
     /// window（Preview か Ranking）の、clip の範囲を PNG で撮る
-    fn capture(&self, window: WindowKind, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError>;
+    fn capture(
+        &self,
+        window: WindowKind,
+        clip: Clip,
+        scale: Scale,
+    ) -> Result<Vec<u8>, CaptureError>;
     /// window（Preview か Ranking）の見た目を、今のまま止める（true）、戻す（false）。
     /// 撮影の間、ウィンドウの中身が切り替わって見えないようにする
     fn freeze(&self, window: WindowKind, frozen: bool);
@@ -325,6 +332,8 @@ enum TrackQuery {
     Session(Option<String>),
     /// created_at が [from, to) の曲
     Range(DateTime<Utc>, DateTime<Utc>),
+    /// Range と同じ曲。DB からはマイタグを読まない（集計用）
+    Plays(DateTime<Utc>, DateTime<Utc>),
 }
 
 impl TrackQuery {
@@ -332,6 +341,7 @@ impl TrackQuery {
         match self {
             TrackQuery::Session(history_id) => list_tracks_in_session(db, history_id.as_deref()),
             TrackQuery::Range(from, to) => list_tracks_in_range(db, *from, *to),
+            TrackQuery::Plays(from, to) => list_plays_in_range(db, *from, *to),
         }
     }
 
@@ -343,7 +353,7 @@ impl TrackQuery {
                 TrackQuery::Session(history_id) => {
                     track.history_id.as_deref().filter(|id| !id.is_empty()) == history_id.as_deref()
                 }
-                TrackQuery::Range(from, to) => {
+                TrackQuery::Range(from, to) | TrackQuery::Plays(from, to) => {
                     *from <= track.created_at_utc && track.created_at_utc < *to
                 }
             })

@@ -11,7 +11,9 @@ use common::{
     build_closed_fixture, build_demo, build_fixture, build_odd_types, create_mini, memory_db,
     random_key, run_sql, DAY1, DAY2, DEMO_DAY, DEMO_PREVIOUS_MONTH, UNKNOWN_HISTORY,
 };
-use rsr::history::{list_sessions, list_tracks_in_range, list_tracks_in_session, HistoryError};
+use rsr::history::{
+    list_plays_in_range, list_sessions, list_tracks_in_range, list_tracks_in_session, HistoryError,
+};
 use rsr::model::{PlayedTrack, Session};
 use rsr::rb::db::open_database;
 use rusqlite::Connection;
@@ -406,6 +408,18 @@ fn my_tags_order_dedupe_and_deleted() {
     .unwrap();
     assert_eq!(ranged[0].content_id.as_deref(), Some("1000"));
     assert_eq!(ranged[0].my_tags, vec!["Peak", "Dark", "Happy"]);
+}
+
+#[test]
+fn plays_in_range_are_the_same_tracks_without_my_tags() {
+    let (_dir, db) = plain_db();
+    let (from, to) = (utc(2026, 10, 31, 0, 0, 0, 0), utc(2026, 11, 2, 0, 0, 0, 0));
+    let mut tracks = list_tracks_in_range(&db, from, to).unwrap();
+    assert!(tracks.iter().any(|track| !track.my_tags.is_empty()));
+    for track in &mut tracks {
+        track.my_tags.clear();
+    }
+    assert_eq!(list_plays_in_range(&db, from, to).unwrap(), tracks);
 }
 
 #[test]

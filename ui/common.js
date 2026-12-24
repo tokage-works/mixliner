@@ -27,6 +27,30 @@ async function call(name, ...args) {
   }
 }
 
+// task を同時に 1 つだけ動かす関数を作る。動いている間に頼まれた分は、最後の 1 つだけを続けて動かす
+// （キーを押し続けたときなどに、もう見ない分まで順に読んで待たせないため）。
+// 追い越された分は動かさず、undefined で終える
+function newestOnly(task) {
+  let running = false;
+  let waiting = null;
+  const start = async (args) => {
+    running = true;
+    try {
+      return await task(...args);
+    } finally {
+      running = false;
+      const next = waiting;
+      waiting = null;
+      if (next) next.resolve(start(next.args));
+    }
+  };
+  return (...args) => {
+    if (!running) return start(args);
+    if (waiting) waiting.resolve();
+    return new Promise((resolve) => (waiting = { args, resolve }));
+  };
+}
+
 function reasonText(reason) {
   return REASONS[reason] || REASONS.internal;
 }

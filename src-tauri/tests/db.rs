@@ -134,6 +134,25 @@ fn encrypted_db_opens_with_key_and_rejects_wrong_or_missing_key() {
 }
 
 #[test]
+fn right_key_opens_again_after_a_wrong_key_and_another_db() {
+    // 導いた鍵を 1 つだけ覚える（rb/kdf.rs）。違う鍵や別の DB の後でも、取り違えない
+    let dir = TempDir::new().unwrap();
+    let (key, other_key) = (random_key(), random_key());
+    let path = path_text(&build_closed_fixture(&dir.path().join("a"), Some(&key)));
+    let other = path_text(&build_closed_fixture(
+        &dir.path().join("b"),
+        Some(&other_key),
+    ));
+    for _ in 0..2 {
+        assert_eq!(verify_key(&path, &key), VerifyKey::Ok);
+        assert_eq!(verify_key(&path, &key), VerifyKey::Ok);
+        assert_eq!(verify_key(&path, &other_key), VerifyKey::WrongKey);
+        assert_eq!(verify_key(&other, &other_key), VerifyKey::Ok);
+        assert_eq!(verify_key(&other, &key), VerifyKey::WrongKey);
+    }
+}
+
+#[test]
 fn encrypted_db_after_quit_opens_with_key() {
     let dir = TempDir::new().unwrap();
     let key = random_key();

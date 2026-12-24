@@ -28,6 +28,9 @@ const state = {
   request: 0,
   // "edit"（編集表）か "image"（画像）
   tab: "image",
+  // 受け付けられた編集の数と、そのうち画像（枠）に入っている分。違えば画像は古い
+  editRev: 0,
+  shownRev: 0,
   // 送る前の編集（順番に 1 つずつ送る）
   editQueue: [],
   // 編集を送っている途中なら、その完了（送り終えたら null）
@@ -59,14 +62,24 @@ const layout = {
 
 let trackCount = 0;
 
+// 最後に始めた読み直し（テンプレート、列、タイトルなど）の完了
+let loading = Promise.resolve(true);
+
+// 画像と編集表を読み直す。失敗したときだけ false。
 // previous は、直前に呼んだ update_preview_layout の結果（保存できたかを一緒に知らせるため）
-async function load(options, previous) {
+function load(options, previous) {
+  loading = loadPreview(options, previous);
+  return loading;
+}
+
+async function loadPreview(options, previous) {
   const token = ++state.request;
+  const rev = state.editRev;
   const data = await call("get_preview", options || {});
-  if (token !== state.request) return;
+  if (token !== state.request) return true;
   if (!data.ok) {
     showToast(reasonText(data.reason), [], true);
-    return;
+    return false;
   }
   layout.resizable = Boolean(data.resizable);
   layout.templateWidth = data.width;
@@ -74,11 +87,23 @@ async function load(options, previous) {
   trackCount = data.count;
   state.formats = data.formats || [];
   renderControls(data);
-  renderEditor(data.tracks || [], data.edited);
+  // 読んでいる間に受け付けられた編集があれば、この応答の行は古いかもしれないので、表はそのままにする
+  if (rev === state.editRev) renderEditor(data.tracks || [], data.edited);
+  state.shownRev = rev;
   showFrame(data.html, data.width);
   const warnings = [...(data.warnings || [])];
   if (takeUnsaved(data) || (previous && takeUnsaved(previous))) warnings.push(UNSAVED_MESSAGE);
   if (warnings.length) showToast("注意", warnings, true);
+  return true;
+}
+
+// 始めてある読み直しがすべて済むまで待つ
+async function settleLoads() {
+  let current;
+  do {
+    current = loading;
+    await current;
+  } while (current !== loading);
 }
 
 // 設定を保存できなかったことは、この表示の間に 1 回だけ知らせる
@@ -157,10 +182,11 @@ function renderControls(data) {
   renderTemplates(data.templateGroups, data.template);
   renderRejected(data.rejectedTemplates);
   const title = $("title");
-  if (document.activeElement !== title) title.value = data.title;
+  // 入力をまだ送っていない間は、前の値で上書きしない
+  if (!headerPending && document.activeElement !== title) title.value = data.title;
   title.placeholder = data.defaultTitle;
   const djName = $("dj-name");
-  if (document.activeElement !== djName) djName.value = data.djName ?? "";
+  if (!headerPending && document.activeElement !== djName) djName.value = data.djName ?? "";
 
   renderColumns(data.columns);
   $("columns").hidden = data.columns.length === 0;
@@ -196,6 +222,31 @@ function showFrame(html, width) {
   };
   frame.srcdoc = html;
   if (previous) previous();
+}
+
+let ensuring = null;
+
+// 画像を今の編集の内容にし、描き終えるまで待つ。作り直せなければ false（理由は load が知らせる）。
+// 編集のタブにいる間は画像を作り直さないので、画像を見せる前と、枠を使う書き出しの前に呼ぶ
+function ensureFrame() {
+  ensuring ??= updateFrame().finally(() => (ensuring = null));
+  return ensuring;
+}
+
+async function updateFrame() {
+  for (;;) {
+    await flushEdits();
+    // 待っているタイトルと DJ 名を先に送る（送る前に読み直すと、前の値で欄を上書きするため）
+    await flushHeader();
+    await settleLoads();
+    if (state.shownRev !== state.editRev) {
+      if (!(await load({}))) return false;
+      continue;
+    }
+    await waitFrameLoaded();
+    // 枠を待つ間に入った編集があれば、もう一度
+    if (!state.editing && state.shownRev === state.editRev) return true;
+  }
 }
 
 // 枠の読み込みが済むまで待つ。待っている間に差し替わったら、新しい枠を待つ
@@ -393,13 +444,18 @@ function startResize(event, id, grip) {
   document.addEventListener("keydown", cancel);
 }
 
-async function resetWidths() {
+function resetWidths() {
+  loading = clearWidths();
+  return loading;
+}
+
+async function clearWidths() {
   const result = await call("update_preview_layout", { reset: true });
   if (!result.ok) {
     showToast(reasonText(result.reason), [], true);
-    return;
+    return false;
   }
-  await load({}, result);
+  return load({}, result);
 }
 
 // ---- 編集表 ----
@@ -528,27 +584,32 @@ function queueEdit(options) {
   if (!state.editing) state.editing = sendEdits();
 }
 
-// 編集を 1 つずつ順に送る。送り終えたら画像を作り直す
+// 編集を 1 つずつ順に送る。画像のタブなら、送り終えたところで画像を作り直す
+// （編集のタブでは見えないので、画像のタブへ移るときに ensureFrame がまとめて作り直す）。
+// 作り直している間に入った編集も、残さずに送る
 async function sendEdits() {
-  let changed = false;
   try {
-    while (state.editQueue.length) {
-      const options = state.editQueue.shift();
-      const result = await call("edit_preview", options);
-      if (!result.ok) {
-        showToast(reasonText(result.reason), [], true);
-        // 受け付けられなかった入力は、最後に受け取った値に戻す
-        renderEditor(state.rows, !$("reset-edits").disabled);
-        continue;
-      }
-      changed = true;
-      renderEditor(result.tracks, result.edited);
-    }
-    if (changed) await load({});
+    do {
+      const before = state.editRev;
+      while (state.editQueue.length) await sendEdit(state.editQueue.shift());
+      if (state.editRev !== before && state.tab === "image") await load({});
+    } while (state.editQueue.length);
   } finally {
     state.editing = null;
     syncTyping();
   }
+}
+
+async function sendEdit(options) {
+  const result = await call("edit_preview", options);
+  if (!result.ok) {
+    showToast(reasonText(result.reason), [], true);
+    // 受け付けられなかった入力は、最後に受け取った値に戻す
+    renderEditor(state.rows, !$("reset-edits").disabled);
+    return;
+  }
+  state.editRev++;
+  renderEditor(result.tracks, result.edited);
 }
 
 // 編集表に、まだ反映していない入力があるか
@@ -603,6 +664,8 @@ function setTab(tab) {
     fitFrame();
     drawGrips();
     if (back) window.scrollTo(window.scrollX, state.imageScroll);
+    // 編集のタブで直した分を画像に入れる
+    if (state.shownRev !== state.editRev) ensureFrame();
   }
 }
 
@@ -650,6 +713,7 @@ async function withClip(action) {
         height: rect.height,
       },
       scale: chosenScale(),
+      pixelRatio: window.devicePixelRatio,
     });
   } finally {
     document.body.classList.remove("capturing");
@@ -672,6 +736,8 @@ async function run(task) {
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     await flushEdits();
     await flushHeader();
+    // テンプレートや列を変えた直後なら、その内容になってから書き出す
+    await settleLoads();
     await task();
   } finally {
     state.busy = false;
@@ -682,16 +748,17 @@ async function run(task) {
   }
 }
 
-// 画像は画像のタブで撮る（編集のタブにいたら切り替えて、描き終えるのを待つ）
+// 画像は画像のタブで撮る（編集のタブにいたら切り替えて、描き終えるのを待つ）。最新の画像を出せなければ false
 async function showImageTab() {
   if (state.tab !== "image") setTab("image");
-  await waitFrameLoaded();
+  if (!(await ensureFrame())) return false;
   await nextFrame();
+  return true;
 }
 
 function saveImage() {
   return run(async () => {
-    await showImageTab();
+    if (!(await showImageTab())) return;
     const result = await withClip((options) => call("save_preview_image", options));
     report(result, (r) => `画像を保存しました：${r.path}`);
   });
@@ -699,7 +766,7 @@ function saveImage() {
 
 function copyImage() {
   return run(async () => {
-    await showImageTab();
+    if (!(await showImageTab())) return;
     const result = await withClip((options) => call("copy_preview_image", options));
     report(result, () => "画像をコピーしました。");
   });
@@ -707,6 +774,8 @@ function copyImage() {
 
 function saveHtml() {
   return run(async () => {
+    // 列の幅は枠の中で測るので、枠を最新にしてから読む
+    if (!(await ensureFrame())) return;
     const applied = layout.applied;
     const options = applied
       ? {

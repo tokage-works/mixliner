@@ -6,7 +6,7 @@ rekordbox 7.2 の実 DB のコピーで確認した（2026-11-01〜02、姉妹�
 
 - Windows：`%APPDATA%\Pioneer\rekordbox\master.db`（WAL モード。rekordbox の起動中は `master.db-wal` がある）
 - SQLCipher 4 で暗号化されている。`PRAGMA key='<64 桁の 16 進>'` だけで開ける（cipher や legacy の PRAGMA は不要。Python の `sqlcipher3-wheels` で確認した）。
-- このツールで開くのは `src-tauri/src/rb/db.rs` の `open_database` だけ。読み取り専用の URI（`file:...?mode=ro`）で開き、ロックを 5 秒まで待ち、`PRAGMA key` を送る。
+- このツールで開くのは `src-tauri/src/rb/db.rs` の `open_database` だけ。読み取り専用の URI（`file:...?mode=ro`）で開き、ロックを 5 秒まで待ち、`PRAGMA key` を送る。渡すのは、鍵とファイルの先頭 16 バイト（塩）から PBKDF2-HMAC-SHA512 を 256,000 回まわして導いた 32 バイトの raw key（`x'<64 桁の 16 進>'`）。SQLCipher が開くたびに行う計算と同じもので、2 回目からは計算を省ける（`rb/kdf.rs`）。開けた後、`PRAGMA cache_size` で、この接続が持つキャッシュを 8 MB にする（メモリだけの設定）。
 - 不正な UTF-8 を含む行がある。文字列は不正な部分を置き換えて読む（`src-tauri/src/rb/normalize.rs`）。
 - `-wal` があれば、読み取り専用で開閉しても `master.db` と `-wal` は変わらない。WAL にしかない最新行も読める。
 - `-wal` がないときに `mode=ro` だけで開くと `-wal` と `-shm` が作られて残る。

@@ -315,7 +315,7 @@ pub fn list_sessions(db: &Connection) -> Result<Vec<Session>, HistoryError> {
     Ok(sessions)
 }
 
-/// JOIN 1 回で曲を読み、created_at と rowid の順に並べる。
+/// JOIN 1 回で曲を読み、created_at と rowid の順に並べる。マイタグは読まない（attach_my_tags）。
 fn query_tracks(
     db: &Connection,
     info: &SchemaInfo,
@@ -468,7 +468,14 @@ fn query_tracks(
     drop(rows);
     drop(stmt);
     parsed_rows.sort_by_key(|(created, rowid, _)| (*created, *rowid));
-    let mut tracks: Vec<PlayedTrack> = parsed_rows.into_iter().map(|(_, _, track)| track).collect();
+    Ok(parsed_rows.into_iter().map(|(_, _, track)| track).collect())
+}
+
+/// 曲にマイタグを付ける。
+fn attach_my_tags(
+    db: &Connection,
+    mut tracks: Vec<PlayedTrack>,
+) -> Result<Vec<PlayedTrack>, HistoryError> {
     let content_ids: Vec<String> = tracks
         .iter()
         .filter_map(|track| track.content_id.clone())
@@ -491,27 +498,45 @@ pub fn list_tracks_in_session(
 ) -> Result<Vec<PlayedTrack>, HistoryError> {
     snapshot(db, || {
         let info = inspect_schema(db)?;
-        if !has_column(history_columns(&info), "HistoryID") {
-            return match history_id {
-                None => query_tracks(db, &info, "", &[]),
-                Some(_) => Ok(Vec::new()),
-            };
-        }
         let column = format!("h.{}", quote_ident("HistoryID"));
-        match history_id {
+        let has_history_id = has_column(history_columns(&info), "HistoryID");
+        let tracks = match history_id {
+            None if !has_history_id => query_tracks(db, &info, "", &[])?,
+            Some(_) if !has_history_id => return Ok(Vec::new()),
             None => query_tracks(
                 db,
                 &info,
                 &format!(" AND ({column} IS NULL OR {column} = '')"),
                 &[],
-            ),
-            Some(id) => query_tracks(db, &info, &format!(" AND {column} = ?"), &[id.to_string()]),
-        }
+            )?,
+            Some(id) => query_tracks(db, &info, &format!(" AND {column} = ?"), &[id.to_string()])?,
+        };
+        attach_my_tags(db, tracks)
     })
 }
 
 /// created_at が [from_utc, to_utc) の曲。再生順。
 pub fn list_tracks_in_range(
+    db: &Connection,
+    from_utc: DateTime<Utc>,
+    to_utc: DateTime<Utc>,
+) -> Result<Vec<PlayedTrack>, HistoryError> {
+    snapshot(db, || {
+        let tracks = tracks_in_range(db, from_utc, to_utc)?;
+        attach_my_tags(db, tracks)
+    })
+}
+
+/// list_tracks_in_range と同じ曲を、マイタグを読まずに返す（my_tags は空）。集計のように曲の数だけを使うとき用
+pub fn list_plays_in_range(
+    db: &Connection,
+    from_utc: DateTime<Utc>,
+    to_utc: DateTime<Utc>,
+) -> Result<Vec<PlayedTrack>, HistoryError> {
+    snapshot(db, || tracks_in_range(db, from_utc, to_utc))
+}
+
+fn tracks_in_range(
     db: &Connection,
     from_utc: DateTime<Utc>,
     to_utc: DateTime<Utc>,
@@ -528,19 +553,17 @@ pub fn list_tracks_in_range(
         .unwrap_or(to_utc)
         .format("%Y-%m-%d")
         .to_string();
-    let tracks = snapshot(db, || {
-        let info = inspect_schema(db)?;
-        if !has_column(history_columns(&info), "created_at") {
-            return Ok(Vec::new());
-        }
-        let date_part = format!("substr(h.{}, 1, 10)", quote_ident("created_at"));
-        query_tracks(
-            db,
-            &info,
-            &format!(" AND {date_part} >= ? AND {date_part} <= ?"),
-            &[low, high],
-        )
-    })?;
+    let info = inspect_schema(db)?;
+    if !has_column(history_columns(&info), "created_at") {
+        return Ok(Vec::new());
+    }
+    let date_part = format!("substr(h.{}, 1, 10)", quote_ident("created_at"));
+    let tracks = query_tracks(
+        db,
+        &info,
+        &format!(" AND {date_part} >= ? AND {date_part} <= ?"),
+        &[low, high],
+    )?;
     Ok(tracks
         .into_iter()
         .filter(|track| from_utc <= track.created_at_utc && track.created_at_utc < to_utc)

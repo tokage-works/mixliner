@@ -167,8 +167,8 @@ fn assert_none(what: &str, violations: Vec<String>) {
 // 文として書かれた SQL だけを見る（文章中の単語や str::replace では反応しない）
 const WRITE_SQL: &str = r"(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|DROP\s+(TABLE|INDEX|VIEW|TRIGGER)|CREATE\s+(TEMP\s+|TEMPORARY\s+|UNIQUE\s+)?(TABLE|INDEX|VIEW|TRIGGER)|ALTER\s+TABLE|VACUUM)\b";
 const WRITE_PRAGMA: &str = r"(?i)rekey|journal_mode|wal_checkpoint|wal_autocheckpoint";
-/// 使ってよい PRAGMA（鍵と、表の列の情報）
-const ALLOWED_PRAGMAS: &[&str] = &["key", "table_info"];
+/// 使ってよい PRAGMA（鍵、表の列の情報、この接続だけの読み取りのキャッシュの大きさ）
+const ALLOWED_PRAGMAS: &[&str] = &["cache_size", "key", "table_info"];
 
 fn write_sql_violations(name: &str, text: &str) -> Vec<String> {
     let mut found = find_all(name, text, &Regex::new(WRITE_SQL).unwrap());
@@ -914,6 +914,7 @@ const UNSAFE_FILES: &[&str] = &[
     "clipboard.rs",
     "freeze.rs",
     "host.rs",
+    "rb/kdf.rs",
     "secure_store.rs",
     "shell.rs",
     "window_state.rs",

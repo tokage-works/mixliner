@@ -668,11 +668,13 @@ async function openMonth(month) {
 let lastQuery = null;
 // 最後に出した list_tracks の番号。古い要求の応答は捨てる（preview.js の load と同じ考え方）
 let tracksRequest = 0;
+// 1 つずつ読む。アプリの側が書き出しに使う一覧（最後に読み終えたもの）を、画面の一覧とずらさないためでもある
+const listTracks = newestOnly((query) => call("list_tracks", query));
 
 async function loadTracks(query, title) {
   lastQuery = { query, title };
   const token = ++tracksRequest;
-  const result = await withStatusPolling(call("list_tracks", query));
+  const result = await withStatusPolling(listTracks(query));
   if (token !== tracksRequest) return;
   await refreshStatus();
   if (token !== tracksRequest) return;
@@ -828,7 +830,7 @@ function clearSelection() {
 // index の曲を 0:00 にする。-1 なら指定を解除する（選んだ範囲の最初の曲が 0:00）
 function setBase(index) {
   state.baseId = index >= 0 ? state.tracks[index].id : null;
-  renderTracks();
+  updateRowStates();
 }
 
 // カーソルを next の曲へ動かす。extend（Shift）なら範囲を選び、keep（Ctrl）なら今の選択を残す
@@ -1542,8 +1544,9 @@ function menubarKeyUp(event) {
 // ---- 読み込み ----
 
 async function reload() {
-  await loadLibrary();
+  const library = loadLibrary();
   const ok = await loadSessions({ retryKey: true });
+  await library;
   if (!ok) {
     setMonth(null);
     return;
@@ -1654,7 +1657,8 @@ function bindEvents() {
     }
     if (event.key === "F5") {
       event.preventDefault();
-      reload();
+      // 押し続けている間の繰り返しでは読み直さない
+      if (!event.repeat) reload();
     } else if (event.key.toLowerCase() === "a" && event.ctrlKey && !isTyping(event.target)) {
       event.preventDefault();
       selectAll();

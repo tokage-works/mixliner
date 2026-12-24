@@ -118,7 +118,7 @@ impl Application {
             return fail("bad_request");
         };
         let (tracks, sessions) =
-            match self.read_tracks_and_sessions(&view, &TrackQuery::Range(from, to)) {
+            match self.read_tracks_and_sessions(&view, &TrackQuery::Plays(from, to)) {
                 Ok(read) => read,
                 Err(reason) => return fail(reason),
             };

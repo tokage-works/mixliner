@@ -50,10 +50,25 @@ function warnIfUnsaved(result) {
   showToast(UNSAVED_MESSAGE, [], true);
 }
 
+// 集計は 1 つずつ行う（途中で期間を変えたら、最後の期間だけを続けて集計する）
+const getRanking = newestOnly((period) => call("get_ranking", { period: period ?? state.period }));
+
+// 最後に始めた集計と、テンプレート・件数の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
+let loaded = Promise.resolve();
+let arranged = Promise.resolve();
+// まだ済んでいないテンプレート・件数の変更の数
+let arranging = 0;
+
 // period を省くと今の期間のまま読み直す（F5）
-async function load(period) {
+function load(period) {
+  loaded = loadPeriod(period, arranged);
+  return loaded;
+}
+
+async function loadPeriod(period, before) {
+  await before;
   const token = ++state.request;
-  const data = await call("get_ranking", { period: period ?? state.period });
+  const data = await getRanking(period);
   if (token !== state.request) return;
   if (!data.ok) {
     showToast(reasonText(data.reason), [], true);
@@ -93,6 +108,8 @@ function renderControls(data) {
     [["recent", "直近 1 年"], ...(data.years || []).map((year) => [String(year), `${year} 年`])],
     data.period,
   );
+  // 選び直した直後なら、応答の値はその前のものなので、欄を戻さない
+  if (arranging) return;
   fillSelect($("count"), (data.counts || []).map((n) => [String(n), `上位 ${n} 曲`]), String(data.count));
   fillSelect($("template"), (data.templates || []).map((t) => [t.name, t.label]), data.template);
 }
@@ -193,7 +210,14 @@ function fitFrame() {
 
 // ---- テンプレートと件数 ----
 
-async function updateLayout(options) {
+function updateLayout(options) {
+  arranging++;
+  arranged = arrange(options, Promise.all([loaded, arranged])).finally(() => arranging--);
+  return arranged;
+}
+
+async function arrange(options, before) {
+  await before;
   const token = ++state.request;
   const result = await call("update_ranking_layout", options);
   if (token !== state.request) return;
@@ -266,6 +290,7 @@ async function withClip(action) {
         height: rect.height,
       },
       scale: chosenScale(),
+      pixelRatio: window.devicePixelRatio,
     });
   } finally {
     document.body.classList.remove("capturing");
@@ -282,6 +307,8 @@ async function run(task) {
   const focused = document.activeElement;
   for (const id of [...EXPORT_BUTTONS, ...CONTROLS]) $(id).disabled = true;
   try {
+    // 期間やテンプレートを変えた直後なら、その内容になってから書き出す
+    await Promise.all([loaded, arranged]);
     await task();
   } finally {
     state.busy = false;
@@ -349,7 +376,7 @@ function start() {
   document.addEventListener("keydown", (event) => {
     if (event.key !== "F5") return;
     event.preventDefault();
-    if (!state.busy) load();
+    if (!state.busy && !event.repeat) load();
   });
   bindToast();
   load("recent");

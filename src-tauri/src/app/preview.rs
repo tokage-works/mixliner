@@ -14,7 +14,7 @@ use super::json::{json_strings, rejected_json, sanitize, template_groups_json, w
 use super::templates::{grouped_names, sorted_names, template_fallback_warning};
 use super::{base_request, fail, Application, Discard, Origin, Settings, State, WindowKind};
 use crate::artwork::ArtworkLoader;
-use crate::capture::Clip;
+use crate::capture::{Clip, Scale};
 use crate::export::common::{make_file_name, ExportError, ExportRequest, ExportResult, Layout};
 use crate::export::{format_spec, parse_template_meta, render, TemplateMeta};
 use crate::jscompat::py_strip;
@@ -142,9 +142,13 @@ pub(super) struct Shot {
     pub(super) file_name: String,
 }
 
+/// ウィンドウの表示の拡大率（devicePixelRatio）として受ける範囲。Windows の設定は 100〜500 %
+const PIXEL_RATIO_RANGE: std::ops::RangeInclusive<f64> = 0.5..=5.0;
+
 /// 画面が渡した撮影の範囲と倍率を確かめる（セトリ画像とランキングで共通）。
 /// 範囲は数値、倍率は 1 か 2、大きさは MAX_CAPTURE_* 以下。
-pub(super) fn parse_capture(options: &Value) -> Result<(Clip, f64), &'static str> {
+/// pixelRatio（ウィンドウの devicePixelRatio）は撮る回数を減らすためだけに使うので、読めなければ 1 とみなす。
+pub(super) fn parse_capture(options: &Value) -> Result<(Clip, Scale), &'static str> {
     let options = options.as_object().ok_or("bad_request")?;
     // Python の `scale in (1, 2)`：1.0 と 2.0 も、True（= 1）も通る
     let scale = match options.get("scale") {
@@ -181,7 +185,14 @@ pub(super) fn parse_capture(options: &Value) -> Result<(Clip, f64), &'static str
             width,
             height,
         },
-        scale,
+        Scale {
+            output: scale,
+            pixel_ratio: options
+                .get("pixelRatio")
+                .and_then(Value::as_f64)
+                .filter(|ratio| PIXEL_RATIO_RANGE.contains(ratio))
+                .unwrap_or(1.0),
+        },
     ))
 }
 

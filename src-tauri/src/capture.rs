@@ -28,6 +28,15 @@ pub struct Clip {
     pub height: f64,
 }
 
+/// 撮る大きさ。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Scale {
+    /// 出来上がりの倍率（clip の幅 × これが PNG の幅）
+    pub output: f64,
+    /// ウィンドウの表示の拡大率。WebView2 は撮った画像の大きさにこれを掛ける
+    pub pixel_ratio: f64,
+}
+
 /// 撮影できなかった理由。中身は画面へ出さず、ログに種類だけを書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureError {
@@ -89,12 +98,12 @@ fn decode_result(json: &str) -> Result<Vec<u8>, CaptureError> {
     Ok(png)
 }
 
-/// 幅が期待と違うときの、撮り直しの倍率。撮り直しが要らなければ None。
-fn corrected_scale(clip_width: f64, scale: f64, actual_width: u32) -> Option<f64> {
-    let expected = (clip_width * scale).round();
+/// 幅が期待と違うときの、撮り直しの倍率。撮り直しが要らなければ None。asked は 1 回目に頼んだ倍率。
+fn corrected_scale(clip_width: f64, output: f64, asked: f64, actual_width: u32) -> Option<f64> {
+    let expected = (clip_width * output).round();
     let actual = f64::from(actual_width);
     if actual > 0.0 && (actual - expected).abs() > 1.0 {
-        Some(scale * expected / actual)
+        Some(asked * expected / actual)
     } else {
         None
     }
@@ -102,15 +111,16 @@ fn corrected_scale(clip_width: f64, scale: f64, actual_width: u32) -> Option<f64
 
 /// ページ座標の clip の範囲を、幅が clip の幅 × scale の PNG にする。
 ///
-/// Windows の表示の拡大率（125 % など）が結果の大きさに掛かる場合に備え、幅が違えば
-/// 倍率を補正して撮り直す。
+/// 結果の大きさには Windows の表示の拡大率（125 % など）が掛かるので、その分を割って頼む。
+/// それでも幅が違えば（拡大率が違っていた）、倍率を補正して撮り直す。
 pub fn capture_png(
     window: &WebviewWindow,
     clip: Clip,
-    scale: f64,
+    scale: Scale,
 ) -> Result<Vec<u8>, CaptureError> {
-    let png = capture_once(window, clip, scale)?;
-    match corrected_scale(clip.width, scale, png_width(&png)) {
+    let asked = scale.output / scale.pixel_ratio;
+    let png = capture_once(window, clip, asked)?;
+    match corrected_scale(clip.width, scale.output, asked, png_width(&png)) {
         Some(retry_scale) => capture_once(window, clip, retry_scale),
         None => Ok(png),
     }
@@ -209,12 +219,17 @@ mod tests {
     #[test]
     fn scale_is_corrected_only_when_width_differs() {
         // 期待どおり（1 px の誤差は許す）
-        assert_eq!(corrected_scale(1080.0, 2.0, 2160), None);
-        assert_eq!(corrected_scale(1080.0, 2.0, 2161), None);
+        assert_eq!(corrected_scale(1080.0, 2.0, 2.0, 2160), None);
+        assert_eq!(corrected_scale(1080.0, 2.0, 2.0, 2161), None);
         // 表示の拡大率 125 % が掛かった
-        let retry = corrected_scale(1080.0, 2.0, 2700).unwrap();
+        let retry = corrected_scale(1080.0, 2.0, 2.0, 2700).unwrap();
         assert!((retry - 1.6).abs() < 1e-9);
+        // 先に割って頼んでいれば、撮り直しは要らない
+        assert_eq!(corrected_scale(1080.0, 2.0, 1.6, 2160), None);
+        // 割った値が違っていた（150 % と聞いたが実際は 100 %）
+        let retry = corrected_scale(1080.0, 2.0, 2.0 / 1.5, 1440).unwrap();
+        assert!((retry - 2.0).abs() < 1e-9);
         // 幅を読めなかったときは撮り直さない
-        assert_eq!(corrected_scale(1080.0, 2.0, 0), None);
+        assert_eq!(corrected_scale(1080.0, 2.0, 2.0, 0), None);
     }
 }

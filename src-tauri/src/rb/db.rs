@@ -3,7 +3,7 @@
 //! 開き方は Now Playing（姉妹ツール）と共通で、そちらで実 DB のコピーを使って確かめた。
 //!
 //! このモジュールが実 DB を開く唯一の場所（`open_database`）。
-//! 書き込み系の SQL と、鍵と表の情報以外の PRAGMA は使わない。
+//! 書き込み系の SQL と、鍵、表の情報、読み取りのキャッシュの大きさ以外の PRAGMA は使わない。
 //! エラーは種類（`DbErrorKind`）だけを扱い、SQLite のメッセージ本文は外へ出さない
 //! （本文に鍵やパスが入る可能性があるため）。
 
@@ -13,8 +13,13 @@ use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
+use super::kdf::pragma_key;
+
 /// 開くときに待つ時間（Python 版の timeout=5.0）
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// 読んだページを持っておく量（8 MB。既定は 2 MB）。1 年分の曲のように広く読むとき、同じページを
+/// 読み直して復号し直す回数が減る。この接続のメモリだけの設定で、ファイルには書かない
+const CACHE_SIZE_SQL: &str = "PRAGMA cache_size=-8000";
 
 /// -wal があるか。rekordbox の起動中はある。
 pub fn wal_present(path: &str) -> bool {
@@ -112,6 +117,9 @@ pub fn open_database(path: &str, key: Option<&str>) -> Result<Connection, DbErro
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
         | OpenFlags::SQLITE_OPEN_URI
         | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    // 鍵の導出（数十 ms かかりうる。kdf.rs）は、-wal を確かめるより前に済ませる。確かめてから最初の
+    // クエリまでの間に時間のかかる処理を挟むと、その間に rekordbox が終了したとき -wal と -shm を作りうる
+    let key = key.map(|key| pragma_key(path, key));
     let db = connect_readonly(path, &wal_present, |uri| {
         Connection::open_with_flags(uri, flags).map_err(|e| DbError::from_sqlite(&e))
     })?;
@@ -127,6 +135,8 @@ pub fn open_database(path: &str, key: Option<&str>) -> Result<Connection, DbErro
         row.get::<_, i64>(0)
     })
     .map_err(|e| DbError::from_sqlite(&e))?;
+    db.execute_batch(CACHE_SIZE_SQL)
+        .map_err(|e| DbError::from_sqlite(&e))?;
     Ok(db)
 }
 

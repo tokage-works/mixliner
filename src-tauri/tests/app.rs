@@ -16,7 +16,7 @@ use rsr::app::{
     session_key, AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS,
     PREVIEW_COMMANDS, RANKING_COMMANDS,
 };
-use rsr::capture::{CaptureError, Clip};
+use rsr::capture::{CaptureError, Clip, Scale};
 use rsr::jscompat::now_ms;
 use rsr::rb::db::{open_database, DbError, DbErrorKind};
 use rsr::rb::key::resolver::KeyResolver;
@@ -53,10 +53,10 @@ struct HostState {
     preview_open: bool,
     preview_serials: Vec<u64>,
     /// セトリ編集・画像化の撮影と静止画
-    captures: Vec<(Clip, f64)>,
+    captures: Vec<(Clip, Scale)>,
     freezes: Vec<bool>,
     /// よく掛けた曲の撮影と静止画
-    ranking_captures: Vec<(Clip, f64)>,
+    ranking_captures: Vec<(Clip, Scale)>,
     ranking_freezes: Vec<bool>,
     /// capture に渡されたウィンドウの種類（呼ばれた順）
     capture_windows: Vec<WindowKind>,
@@ -180,7 +180,12 @@ impl Host for FakeHost {
         self.with(|s| s.ranking_open)
     }
 
-    fn capture(&self, window: WindowKind, clip: Clip, scale: f64) -> Result<Vec<u8>, CaptureError> {
+    fn capture(
+        &self,
+        window: WindowKind,
+        clip: Clip,
+        scale: Scale,
+    ) -> Result<Vec<u8>, CaptureError> {
         self.run_hook();
         self.with(|s| {
             if s.fail_capture {
@@ -1807,7 +1812,10 @@ fn save_preview_image_writes_png() {
                 width: 1080.0,
                 height: 400.0
             },
-            2.0
+            Scale {
+                output: 2.0,
+                pixel_ratio: 1.0
+            }
         )]
     );
 }
@@ -1914,13 +1922,37 @@ fn clip_scale_accepts_what_python_accepts() {
             .copy_preview_image(&json!({"clip": clip.clone(), "scale": scale}));
         assert_eq!(result["ok"], true, "{scale}: {result}");
         let last = p.env.host.with(|st| st.captures.last().copied()).unwrap();
-        assert_eq!(last.1, expected, "{scale}");
+        assert_eq!(last.1.output, expected, "{scale}");
     }
     for scale in [json!(2.5), json!(1.5), json!(-1), json!(3), json!(null)] {
         let result = p
             .app()
             .copy_preview_image(&json!({"clip": clip.clone(), "scale": scale}));
         assert_eq!(result["reason"], "bad_request", "{scale}");
+    }
+}
+
+#[test]
+fn clip_pixel_ratio_is_only_a_hint() {
+    // 表示の拡大率は撮る回数を減らすためだけの値。読めなければ 1 とみなし、断らない
+    let p = PreviewEnv::new();
+    p.open();
+    p.set_open(true);
+    for (ratio, expected) in [
+        (json!(1.5), 1.5),
+        (json!(1), 1.0),
+        (json!(0), 1.0),
+        (json!(-2), 1.0),
+        (json!(1e9), 1.0),
+        (json!("1.5"), 1.0),
+        (json!(null), 1.0),
+    ] {
+        let mut args = clip_args();
+        args["pixelRatio"] = ratio.clone();
+        let result = p.app().copy_preview_image(&args);
+        assert_eq!(result["ok"], true, "{ratio}: {result}");
+        let last = p.env.host.with(|st| st.captures.last().copied()).unwrap();
+        assert_eq!(last.1.pixel_ratio, expected, "{ratio}");
     }
 }
 
