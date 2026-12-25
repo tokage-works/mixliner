@@ -51,7 +51,7 @@ body.capturing .toast {
 }
 
 .pv-title input {
-  width: 22em;
+  width: 18em;
 }
 
 .pv-dj input {
@@ -89,8 +89,14 @@ body.capturing .toast {
 /* 画像のタブだけに出す設定 */
 .pv-image-fields {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* 項目の選択とは別の設定なので、少し離す */
+.pv-scale {
+  margin-left: 8px;
 }
 
 .pv-icon {
@@ -107,7 +113,7 @@ body.capturing .toast {
   content: "\e838";
 }
 
-/* ボタンの下に開く面（ほかの形式のメニューと、画像の設定） */
+/* ボタンの下に開く面（ほかの形式のメニューと、表示する項目） */
 .pv-drop {
   position: relative;
 }
@@ -119,7 +125,7 @@ body.capturing .toast {
   left: 0;
 }
 
-.pv-settings {
+.pv-columns {
   display: grid;
   justify-items: start;
   gap: 12px;
@@ -133,23 +139,11 @@ body.capturing .toast {
   box-shadow: var(--shadow);
 }
 
-.pv-settings:focus {
+.pv-columns:focus {
   outline: none;
 }
 
-.pv-settings fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.pv-settings legend {
-  padding: 0 0 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.pv-settings label {
+.pv-columns label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -159,11 +153,6 @@ body.capturing .toast {
   display: grid;
   grid-template-columns: auto auto;
   gap: 4px 20px;
-}
-
-.pv-scale label {
-  display: inline-flex;
-  margin-right: 16px;
 }
 
 body.capturing .pv-drop-panel {

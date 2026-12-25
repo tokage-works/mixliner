@@ -74,7 +74,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - テンプレートは 19 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
     - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 15 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
     - テンプレートは外部の資源を読めないので、書体は Windows に入っているものだけを使う。
-  - 上のバーは 2 段：書き出し（右上）と、名前とテンプレート。表示する列、列の幅を戻す、倍率は「画像の設定」の面（`toggleSettings`）、HTML とテキストの形式は「ほかの形式」のメニューに入れる（決定 2026-12-25。`docs/DESIGN.md`）。
+  - 上のバーは 2 段：書き出し（右上）と、名前とテンプレート。項目の選択と列の幅を戻すは「表示する項目」の面（`toggleColumns`）、倍率はその右の選ぶ欄、HTML とテキストの形式は「ほかの形式」のメニューに入れる（決定 2026-12-25。`docs/DESIGN.md`）。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
   - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
   - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。

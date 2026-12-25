@@ -11,7 +11,7 @@ const REASONS = {
   template_missing: "テンプレートが見つかりません。",
   export_failed: "セトリを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
-  too_large: "画像が大きすぎます。「画像の設定」で大きさを 1x にするか、曲を減らしてください。",
+  too_large: "画像が大きすぎます。大きさを 1x にするか、曲を減らしてください。",
   bad_offset: "経過は M:SS か H:MM:SS（ずらすなら +0:30 や -15）で、前の曲より後の時間にしてください。",
   bad_value: "BPM は 0 より大きい数で入力してください。",
   bad_format: "書き出しの形式が正しくありません。",
@@ -191,9 +191,9 @@ function renderControls(data) {
   if (!headerPending && document.activeElement !== djName) djName.value = data.djName ?? "";
 
   renderColumns(data.columns);
-  $("columns").hidden = data.columns.length === 0;
+  $("columns").hidden = data.columns.length === 0 && !layout.resizable;
   $("reset-widths").hidden = !layout.resizable;
-  setDisabled([["reset-widths", Object.keys(layout.widths).length === 0]], "settings-button");
+  setDisabled([["reset-widths", Object.keys(layout.widths).length === 0]], "columns-button");
 }
 
 // 幅は、書き出す画像の幅（倍率を掛けた後）
@@ -698,7 +698,7 @@ function setTab(tab) {
   }
   $("editor").hidden = tab !== "edit";
   // 画像だけの設定は、編集のタブでは出さない
-  closeSettings();
+  closeColumns();
   $("image-fields").hidden = tab !== "image";
   $("stage").classList.toggle("is-offstage", tab !== "image");
   if (tab === "image") {
@@ -723,7 +723,7 @@ function onTabKey(event) {
 // ---- 書き出し ----
 
 function chosenScale() {
-  return Number(document.querySelector('input[name="scale"]:checked')?.value || 1);
+  return Number($("scale").value);
 }
 
 function nextFrame() {
@@ -769,7 +769,7 @@ const EXPORT_BUTTONS = ["save-image", "copy-image", "export-button"];
 async function run(task) {
   if (state.busy) return;
   state.busy = true;
-  closeSettings();
+  closeColumns();
   // ボタンを止めるとフォーカスが外れるので、終わったら押したボタンへ戻す
   const focused = document.activeElement;
   for (const id of EXPORT_BUTTONS) $(id).disabled = true;
@@ -843,7 +843,7 @@ function saveHtml() {
   });
 }
 
-// ---- ボタンの下に開くもの（ほかの形式、画像の設定） ----
+// ---- ボタンの下に開くもの（ほかの形式、表示する項目） ----
 
 // 開いた面がウィンドウの右からはみ出すなら、その分だけ左へ寄せる
 function keepInside(panel) {
@@ -852,39 +852,39 @@ function keepInside(panel) {
   if (over > 0) panel.style.left = `${-Math.ceil(over)}px`;
 }
 
-// 画像の設定は、続けて変えられるように、選んでも閉じない
-function toggleSettings(event) {
-  const panel = $("settings-panel");
+// 表示する項目は、続けて変えられるように、選んでも閉じない
+function toggleColumns(event) {
+  const panel = $("columns-panel");
   if (!panel.hidden) {
-    closeSettings();
+    closeColumns();
     return;
   }
   panel.hidden = false;
   keepInside(panel);
-  $("settings-button").setAttribute("aria-expanded", "true");
+  $("columns-button").setAttribute("aria-expanded", "true");
   // キーで押したクリックは detail が 0
   const first = event.detail === 0 ? panel.querySelector("input, button:not(:disabled)") : null;
   (first ?? panel).focus({ preventScroll: true });
 }
 
-function closeSettings() {
-  const panel = $("settings-panel");
+function closeColumns() {
+  const panel = $("columns-panel");
   if (panel.hidden) return;
   const hadFocus = panel.contains(document.activeElement);
   panel.hidden = true;
-  $("settings-button").setAttribute("aria-expanded", "false");
-  if (hadFocus) $("settings-button").focus({ preventScroll: true });
+  $("columns-button").setAttribute("aria-expanded", "false");
+  if (hadFocus) $("columns-button").focus({ preventScroll: true });
 }
 
-function onSettingsKey(event) {
-  if (event.key !== "Escape" || $("settings-panel").hidden) return;
+function onColumnsKey(event) {
+  if (event.key !== "Escape" || $("columns-panel").hidden) return;
   event.preventDefault();
-  closeSettings();
+  closeColumns();
 }
 
 // Tab で外へ出たら閉じる（ウィンドウを離れたときは移り先が無いので、開いたままにする）
-function onSettingsLeave(event) {
-  if (event.relatedTarget && !$("settings").contains(event.relatedTarget)) closeSettings();
+function onColumnsLeave(event) {
+  if (event.relatedTarget && !$("columns").contains(event.relatedTarget)) closeColumns();
 }
 
 // ---- 画像のほかの形式の書き出し（編集を当てた曲） ----
@@ -1020,16 +1020,16 @@ function start() {
   });
   document.addEventListener("mousedown", (event) => {
     if (!$("export-button").parentElement.contains(event.target)) closeExportMenu();
-    if (!$("settings").contains(event.target)) closeSettings();
+    if (!$("columns").contains(event.target)) closeColumns();
   });
-  $("settings-button").addEventListener("click", toggleSettings);
-  $("settings").addEventListener("keydown", onSettingsKey);
-  $("settings").addEventListener("focusout", onSettingsLeave);
-  document.querySelector(".pv-scale").addEventListener("change", updateInfo);
+  $("columns-button").addEventListener("click", toggleColumns);
+  $("columns").addEventListener("keydown", onColumnsKey);
+  $("columns").addEventListener("focusout", onColumnsLeave);
+  $("scale").addEventListener("change", updateInfo);
   window.addEventListener("blur", closeExportMenu);
   window.addEventListener("resize", () => {
     closeExportMenu();
-    closeSettings();
+    closeColumns();
   });
   $("save-image").addEventListener("click", saveImage);
   $("copy-image").addEventListener("click", copyImage);

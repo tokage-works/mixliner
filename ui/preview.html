@@ -42,23 +42,22 @@
             <select id="template"></select>
           </label>
           <button type="button" id="open-templates" class="pv-icon is-folder" aria-label="テンプレートのフォルダを開く" title="テンプレートのフォルダを開く（置いた .html のうち、テンプレートの形式に合うものがすべて一覧に出る）"></button>
-          <div id="settings" class="pv-drop">
-            <button type="button" id="settings-button" class="has-menu" aria-expanded="false" aria-controls="settings-panel">画像の設定</button>
-            <div id="settings-panel" class="pv-drop-panel pv-settings" role="group" aria-label="画像の設定" tabindex="-1" hidden>
-              <fieldset id="columns" hidden>
-                <legend>表示する列</legend>
-                <span id="column-list" class="pv-column-list"></span>
-              </fieldset>
+          <div id="columns" class="pv-drop">
+            <button type="button" id="columns-button" class="has-menu" aria-expanded="false" aria-controls="columns-panel">表示する項目</button>
+            <div id="columns-panel" class="pv-drop-panel pv-columns" role="group" aria-label="表示する項目" tabindex="-1" hidden>
+              <div id="column-list" class="pv-column-list"></div>
               <button type="button" id="reset-widths" hidden title="列の境界をドラッグして変えた幅を、テンプレートの既定に戻す">
                 列の幅を戻す
               </button>
-              <fieldset class="pv-scale">
-                <legend>画像の大きさ</legend>
-                <label><input type="radio" name="scale" value="1" checked /> 標準（1x）</label>
-                <label><input type="radio" name="scale" value="2" /> 高精細（2x）</label>
-              </fieldset>
             </div>
           </div>
+          <label class="pv-field pv-scale">
+            大きさ
+            <select id="scale" title="画像の大きさ。2x は縦横 2 倍の高精細">
+              <option value="1">1x</option>
+              <option value="2">2x</option>
+            </select>
+          </label>
         </div>
       </div>
       <p id="template-rejected" class="note" hidden></p>
