@@ -16,7 +16,7 @@ const REASONS = {
   template_missing: "テンプレートが見つかりません。",
   export_failed: "ランキングを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
-  too_large: "画像が大きすぎます。倍率を 1x にするか、件数を減らしてください。",
+  too_large: "画像が大きすぎます。大きさを 1x にするか、件数を減らしてください。",
   open_failed: "ウィンドウを開けませんでした。",
 };
 
@@ -246,6 +246,8 @@ function setTab(tab) {
     $(`tab-${id}`).tabIndex = tab === id ? 0 : -1;
   }
   $("list").hidden = tab !== "list";
+  // 画像だけの設定は、一覧のタブでは出さない
+  $("image-fields").hidden = tab !== "image";
   $("stage").classList.toggle("is-offstage", tab !== "image");
   if (tab === "image") fitFrame();
   if (changed) window.scrollTo(window.scrollX, state.scroll[tab]);

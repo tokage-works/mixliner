@@ -1,29 +1,61 @@
 /* トークンは docs/DESIGN.md の値だけを使う */
 :root {
   color-scheme: light dark;
-  --bg: #f4f5f6;
+  --bg: #e9ecf1;
+  --pane: #f7f8fa;
   --surface: #ffffff;
-  --fg: #1b1c1e;
-  --muted: #565a61;
-  --line: #d5d8dc;
-  --select: #dce6fa;
-  --accent: #2153c4;
-  --warn: #9a5a00;
+  --fg: #161a20;
+  --muted: #545b67;
+  --line: #dde1e8;
+  --stroke: #d3d8e0;
+  --control: #ffffff;
+  --control-hover: #f3f5f8;
+  --hover: #e8ecf2;
+  --current: #d9dfe9;
+  --menu-active: #e8ecf2;
+  --select: #dbe5f8;
+  --select-hover: #cfdcf4;
+  --accent: #2757bd;
+  --on-accent: #ffffff;
+  --wave: #b9c9ea;
+  --cue: #8a5200;
+  --warn: #a83a25;
+  --track: #dbe0e8;
+  --thumb: #8b93a1;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%23545b67' stroke-width='1.2'/%3E%3C/svg%3E");
   --radius: 4px;
-  --font-ui: "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
-  --font-num: "Cascadia Mono", Consolas, monospace;
+  --radius-large: 8px;
+  --shadow: 0 8px 16px rgb(0 0 0 / 0.22);
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-heading: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-code: "Cascadia Mono", Consolas, monospace;
+  --font-icon: "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #16171a;
-    --surface: #1e2024;
-    --fg: #e4e6e9;
-    --muted: #a0a4ab;
-    --line: #31343a;
-    --select: #233a63;
+    --bg: #101318;
+    --pane: #171b22;
+    --surface: #212731;
+    --fg: #e9edf3;
+    --muted: #98a1b0;
+    --line: #262c36;
+    --stroke: #303744;
+    --control: #1c212a;
+    --control-hover: #242a35;
+    --hover: #1f242d;
+    --current: #232a37;
+    --menu-active: #2e3644;
+    --select: #223150;
+    --select-hover: #253658;
     --accent: #7ea6f5;
-    --warn: #e8a84a;
+    --on-accent: #0e1a33;
+    --wave: #35486f;
+    --cue: #f0ae4a;
+    --warn: #ff9479;
+    --track: #0a0c10;
+    --thumb: #5d6675;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%2398a1b0' stroke-width='1.2'/%3E%3C/svg%3E");
   }
 }
 
@@ -70,13 +102,13 @@ select {
 
 button {
   padding: 4px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--control);
 }
 
 button:not(:disabled):hover {
-  border-color: var(--muted);
+  background: var(--control-hover);
 }
 
 /* 押せないことが見て分かるよう薄くする */
@@ -84,10 +116,22 @@ button:disabled {
   opacity: 0.5;
 }
 
-button.primary {
-  border-color: var(--accent);
+button.primary,
+button.primary:not(:disabled):hover {
+  border-color: transparent;
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
+}
+
+button.primary:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+
+/* 押すとメニューが開くボタン */
+button.has-menu::after {
+  content: "\e70d";
+  margin-left: 8px;
+  font: 9px/1 var(--font-icon);
 }
 
 input[type="text"],
@@ -95,9 +139,55 @@ input[type="password"],
 input[type="number"],
 select {
   padding: 4px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   border-radius: var(--radius);
+  background-color: var(--control);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: var(--chevron);
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 10px;
+}
+
+select:not(:disabled):hover {
+  background-color: var(--control-hover);
+}
+
+/* 開いた選択肢の地 */
+option,
+optgroup {
   background: var(--surface);
+  color: var(--fg);
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 6px;
+  background: var(--thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 :focus-visible {
@@ -106,46 +196,69 @@ select {
 }
 
 /* ---- メインメニュー ---- */
-/* Windows のメニューのバーと同じく、名前を並べるだけの 1 行。開いたメニューは右クリックのメニューと同じ見た目 */
-.menubar {
-  display: flex;
-  align-items: stretch;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.menubar-top {
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--fg);
-}
-
-.menubar:not(.is-engaged) .menubar-top:hover,
-.menubar-top.is-active {
-  border-color: transparent;
-  background: var(--select);
-}
-
-.menubar-key {
-  margin-left: 1px;
-}
-
-/* ---- 上のバー ---- */
-.bar {
+/* 名前を並べるだけの 1 行。開いたメニューは右クリックのメニューと同じ見た目。右端は更新のボタン */
+.topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 4px 12px 2px 8px;
 }
 
-.status {
-  margin: 0;
+.topbar > button {
+  flex: none;
+  padding: 1px 12px;
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.menubar {
+  display: flex;
+  align-items: stretch;
+}
+
+.menubar-top {
+  padding: 2px 9px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+/* 使っている間はマウスの下を光らせない（光らせるのは 1 つだけ） */
+.menubar-top:not(:disabled):hover {
+  background: transparent;
+}
+
+.menubar:not(.is-engaged) .menubar-top:hover,
+.menubar .menubar-top.is-active {
+  background: var(--current);
+}
+
+.menubar-key {
+  margin-left: 1px;
   color: var(--muted);
+}
+
+/* ---- 下の 1 行（選んだ数と、読み込みの状態） ---- */
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 16px 5px 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.foot p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-info {
+  flex: none;
 }
 
 .status strong {
@@ -153,23 +266,8 @@ select {
   font-weight: 600;
 }
 
-/* 幅が足りないときは、左の状態より先に右（の版の表記）を縮める */
-.bar-actions {
-  display: flex;
-  flex: 0 100 auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.bar-actions button {
-  flex: none;
-  white-space: nowrap;
-}
-
 .notice {
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 
@@ -233,16 +331,16 @@ select {
 .manual-key-row input {
   flex: 1;
   min-width: 0;
-  font-family: var(--font-num);
+  font-family: var(--font-code);
 }
 
 textarea {
   padding: 4px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--control);
   color: var(--fg);
-  font: 13px/1.4 var(--font-num);
+  font: 13px/1.4 var(--font-code);
   resize: vertical;
 }
 
@@ -259,10 +357,9 @@ textarea {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--line);
 }
 
-/* 年月のバー：◀ 2026年11月 ▶。年月を押すと、下に月を選ぶカレンダーを開く（カレンダーの位置は .month-area が基準） */
+/* 年月のバー：< 2026年11月 >。年月を押すと、下に月を選ぶカレンダーを開く（カレンダーの位置は .month-area が基準） */
 .month-area {
   position: relative;
 }
@@ -271,13 +368,34 @@ textarea {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 4px;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 12px 8px;
+}
+
+.month-bar button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.month-bar button:not(:disabled):hover {
+  background: var(--current);
 }
 
 .month-step {
-  padding: 4px 10px;
-  font-size: 11px;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+}
+
+.month-step::before {
+  font: 11px/1 var(--font-icon);
+}
+
+.month-step.is-prev::before {
+  content: "\e76b";
+}
+
+.month-step.is-next::before {
+  content: "\e76c";
 }
 
 .month-label {
@@ -291,14 +409,14 @@ textarea {
 .month-picker {
   position: absolute;
   z-index: 5;
-  top: 38px;
+  top: 40px;
   left: 12px;
   right: 12px;
   padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-large);
   background: var(--surface);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  box-shadow: var(--shadow);
 }
 
 .month-picker-head {
@@ -337,19 +455,21 @@ textarea {
 .session-list {
   flex: 1;
   margin: 0;
-  padding: 0;
+  padding: 0 6px 8px;
   overflow-y: auto;
   list-style: none;
+}
+
+.session-list li {
+  margin-bottom: 2px;
 }
 
 .session-list button {
   display: grid;
   grid-template-columns: 1fr auto;
   width: 100%;
-  padding: 4px 12px;
+  padding: 5px 10px;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   text-align: left;
 }
@@ -359,23 +479,32 @@ textarea {
   outline-offset: -2px;
 }
 
+.session-list button:hover {
+  background: var(--hover);
+}
+
 .session-list button[aria-current="true"] {
-  background: var(--select);
+  background: var(--current);
 }
 
 .session-date {
   font-weight: 600;
 }
 
+.session-list button[aria-current="true"] .session-date {
+  color: var(--accent);
+}
+
 .session-count {
   color: var(--muted);
-  font-family: var(--font-num);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .session-meta {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .session-all .session-date {
@@ -387,52 +516,65 @@ textarea {
   color: var(--muted);
 }
 
+/* 本文の面。左の欄と上下のバーは地のままにする */
 .tracks {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--pane);
 }
 
 .tracks-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px 4px;
+  padding: 9px 12px 4px 18px;
 }
 
 .tracks-head h1 {
+  overflow: hidden;
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font: 600 16px/1.4 var(--font-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.selection-info {
-  margin: 0;
-  color: var(--muted);
+.tracks-head button {
+  flex: none;
+}
+
+/* 曲の長さを並べた帯（timeline.js が描く）。文字の書体はここから取る */
+.timeline {
+  display: block;
+  flex: none;
+  width: calc(100% - 36px);
+  height: 40px;
+  margin: 2px 18px 4px;
+  font-family: var(--font-ui);
 }
 
 .table-wrap {
   flex: 1;
   min-height: 0;
+  padding: 0 8px;
   overflow: auto;
   /* キーで動かした行が、貼り付いた見出し（26px）の下に隠れないようにする */
   scroll-padding-top: 26px;
-  border-top: 1px solid var(--line);
 }
 
 table {
   width: 100%;
-  border-collapse: collapse;
-  background: var(--surface);
+  border-collapse: separate;
+  border-spacing: 0;
   user-select: none;
 }
 
+/* 行の間に罫線は引かない。選んだ行とマウスの下の行を面で示す */
 th,
 td {
-  padding: 2px 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 2.5px 10px;
   text-align: left;
   white-space: nowrap;
 }
@@ -441,9 +583,21 @@ th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  background: var(--pane);
   color: var(--muted);
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+/* 曲名を主に、ほかの列を従にする */
+td {
+  color: var(--muted);
+}
+
+td.title {
+  color: var(--fg);
 }
 
 td.title,
@@ -455,7 +609,6 @@ td.artist {
 
 .num,
 .time {
-  font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
@@ -468,8 +621,50 @@ tbody tr {
   cursor: default;
 }
 
+tbody tr:hover {
+  --row: var(--hover);
+}
+
 tbody tr[aria-selected="true"] {
-  background: var(--select);
+  --row: var(--select);
+}
+
+tbody tr[aria-selected="true"]:hover {
+  --row: var(--select-hover);
+}
+
+tbody td {
+  background: var(--row, transparent);
+}
+
+/* 表示を 150% などに拡大すると、列の境目に地の色の細い線が見える。右の列へ 1px はみ出して隠す */
+tbody td:not(:last-child) {
+  box-shadow: 1px 0 0 var(--row, transparent);
+}
+
+/* 続けて選んだ行は 1 つの面にし、その角だけを丸める（印は app.js の markSelectionEdges） */
+tbody tr:not([aria-selected="true"]) td:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+tbody tr:not([aria-selected="true"]) td:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+tbody tr.sel-first td:first-child {
+  border-top-left-radius: var(--radius);
+}
+
+tbody tr.sel-first td:last-child {
+  border-top-right-radius: var(--radius);
+}
+
+tbody tr.sel-last td:first-child {
+  border-bottom-left-radius: var(--radius);
+}
+
+tbody tr.sel-last td:last-child {
+  border-bottom-right-radius: var(--radius);
 }
 
 #track-body:focus-visible {
@@ -483,57 +678,54 @@ tbody tr[aria-selected="true"] {
   outline-offset: -1px;
 }
 
-/* 0:00 にした曲 */
+/* 0:00 にした曲。帯の印と同じ色 */
 tr.base td.offset {
-  color: var(--accent);
+  color: var(--cue);
   font-weight: 600;
 }
 
-/* 60 秒未満の間隔（docs/DESIGN.md のシグネチャ） */
+/* 60 秒未満の間隔 */
 td.short {
   color: var(--warn);
   font-weight: 600;
 }
 
-/* 前の曲から 10 分以上空いた行。セットの切れ目として、行の上だけ muted 色の 2px の線にする
-   （border-collapse では太い方が勝つので、前の行の 1px の下罫線に重なる） */
+/* 前の曲から 10 分以上空いた行。セットの切れ目として、行の上だけに線を引く */
 tbody tr.break td {
-  border-top: 2px solid var(--muted); /* slop-ok: 表の区切り線。履歴の 10 分以上の空き（セットの切れ目）を示す。ユーザーの指定 */
+  border-top: 1px solid var(--muted); /* slop-ok: 表の区切り線。履歴の 10 分以上の空き（セットの切れ目）を示す。ユーザーの指定 */
 }
 
-td.dim {
-  color: var(--muted);
+/* 線の端が角丸で曲がらないように */
+tbody tr.break td:is(:first-child, :last-child) {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
-.hint {
-  margin: 0;
-  padding: 6px 16px;
-  border-top: 1px solid var(--line);
+td.title.dim {
   color: var(--muted);
-  font-size: 13px;
 }
 
 /* ---- 右クリックのメニュー ---- */
 .menu {
   position: fixed;
   z-index: 10;
-  min-width: 260px;
-  padding: 4px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  min-width: 250px;
+  padding: 4px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-large);
   background: var(--surface);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow);
 }
 
 .menu-label {
-  padding: 4px 12px;
+  padding: 3px 12px 2px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .menu-sep {
-  margin: 4px 0;
-  border-top: 1px solid var(--line);
+  margin: 4px -4px;
+  border-top: 1px solid var(--stroke);
 }
 
 .menu button {
@@ -544,7 +736,6 @@ td.dim {
   width: 100%;
   padding: 4px 12px 4px 24px;
   border: 0;
-  border-radius: 0;
   background: transparent;
   text-align: left;
 }
@@ -560,9 +751,13 @@ td.dim {
   outline: none;
 }
 
-.menu button:focus,
-.menu button.is-active {
-  background: var(--select);
+.menu button:not(:disabled):hover {
+  background: transparent;
+}
+
+.menu button:not(:disabled):focus,
+.menu button:not(:disabled).is-active {
+  background: var(--menu-active);
 }
 
 .menu button:disabled {
@@ -579,8 +774,8 @@ td.dim {
 
 .menu-shortcut {
   color: var(--muted);
-  font-family: var(--font-num);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 21px;
 }
 
 /* ---- rekordbox Setlist Recorder について（About） ---- */
@@ -596,7 +791,7 @@ td.dim {
 .about-build {
   margin: 0 0 20px;
   color: var(--muted);
-  font-family: var(--font-num);
+  font-family: var(--font-code);
   font-size: 13px;
 }
 
@@ -617,7 +812,8 @@ td.dim {
 }
 
 /* 既定のブラウザで開くもの。ページの移動ではないので a ではなく button にする */
-button.link {
+button.link,
+button.link:not(:disabled):hover {
   padding: 0;
   border: 0;
   background: transparent;
@@ -634,10 +830,10 @@ button.link {
   z-index: 20;
   max-width: min(560px, calc(100vw - 32px));
   padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-large);
   background: var(--surface);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow);
 }
 
 .toast.is-error p {
@@ -657,11 +853,12 @@ button.link {
 /* ---- 設定 ---- */
 .dialog {
   width: min(560px, calc(100vw - 32px));
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding: 20px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-large);
   background: var(--surface);
   color: var(--fg);
+  box-shadow: var(--shadow);
 }
 
 .dialog::backdrop {
@@ -670,13 +867,13 @@ button.link {
 
 .dialog h2 {
   margin: 0 0 12px;
-  font-size: 16px;
+  font: 600 18px/1.4 var(--font-heading);
 }
 
 .dialog fieldset {
   margin: 0 0 12px;
   padding: 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--stroke);
   border-radius: var(--radius);
 }
 
@@ -739,7 +936,5 @@ button.link {
 
   .sessions {
     max-height: 40vh;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
   }
 }

@@ -33,9 +33,9 @@ Microsoft Edge WebView2 ランタイムが必要です。\
 
 /// ライトの地の色（ui/styles.css の :root の --bg。docs/DESIGN.md の bg）。
 /// どちらかを変えたら、もう一方もそろえる（tests/ui.rs が一致を確かめる）
-pub const BACKGROUND_LIGHT: (u8, u8, u8) = (0xF4, 0xF5, 0xF6);
+pub const BACKGROUND_LIGHT: (u8, u8, u8) = (0xE9, 0xEC, 0xF1);
 /// ダークの地の色（ui/styles.css の prefers-color-scheme: dark の --bg）。そろえ方はライトと同じ
-pub const BACKGROUND_DARK: (u8, u8, u8) = (0x16, 0x17, 0x1A);
+pub const BACKGROUND_DARK: (u8, u8, u8) = (0x10, 0x13, 0x18);
 
 /// アプリのテーマの設定（HKCU の Personalize の AppsUseLightTheme）を読んだ結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -11,6 +11,18 @@
   <body class="ranking">
     <header class="pv-bar">
       <div class="pv-row">
+        <div class="pv-tabs" role="tablist" aria-label="表示">
+          <button type="button" id="tab-list" role="tab" aria-selected="true" aria-controls="list">一覧</button>
+          <button type="button" id="tab-image" role="tab" aria-selected="false" aria-controls="stage">画像</button>
+        </div>
+        <p id="info" class="pv-info"></p>
+        <div class="pv-actions">
+          <button type="button" id="copy-text">テキストをコピー</button>
+          <button type="button" id="copy-image">画像をコピー</button>
+          <button type="button" id="save-image" class="primary">画像を保存…</button>
+        </div>
+      </div>
+      <div class="pv-row">
         <label class="pv-field">
           期間
           <select id="period"></select>
@@ -19,25 +31,17 @@
           件数
           <select id="count"></select>
         </label>
-        <label class="pv-field">
-          テンプレート
-          <select id="template"></select>
-        </label>
-      </div>
-      <div class="pv-row">
-        <div class="pv-tabs" role="tablist" aria-label="表示">
-          <button type="button" id="tab-list" role="tab" aria-selected="true" aria-controls="list">一覧</button>
-          <button type="button" id="tab-image" role="tab" aria-selected="false" aria-controls="stage">画像</button>
+        <div id="image-fields" class="pv-row" hidden>
+          <label class="pv-field">
+            テンプレート
+            <select id="template"></select>
+          </label>
+          <fieldset class="pv-scale">
+            <legend>画像の大きさ</legend>
+            <label><input type="radio" name="scale" value="1" checked /> 標準（1x）</label>
+            <label><input type="radio" name="scale" value="2" /> 高精細（2x）</label>
+          </fieldset>
         </div>
-        <fieldset class="pv-scale">
-          <legend>倍率</legend>
-          <label><input type="radio" name="scale" value="1" checked /> 1x</label>
-          <label><input type="radio" name="scale" value="2" /> 2x</label>
-        </fieldset>
-        <button type="button" id="copy-text">テキストをコピー</button>
-        <button type="button" id="save-image" class="primary">画像を保存…</button>
-        <button type="button" id="copy-image">画像をコピー</button>
-        <p id="info" class="pv-info"></p>
       </div>
     </header>
 

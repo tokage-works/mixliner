@@ -6,7 +6,7 @@ YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセ�
 - 非公式のツールです。AlphaTheta（Pioneer DJ）とは関係ありません。
 - rekordbox のデータベース（`master.db`）は読むだけで、書き換えません。
 
-![履歴の一覧から曲を選び、右クリックで YouTube タイムスタンプや Mixcloud CUE、セトリ画像などに書き出す画面](docs/images/screenshot.png)
+![履歴の一覧から曲を選び、「書き出し」で YouTube タイムスタンプや Mixcloud CUE、セトリ画像などに書き出す画面](docs/images/screenshot.png)
 
 ## 動作環境
 
@@ -31,7 +31,7 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
 
 1. 起動します。rekordbox は起動中でも終了後でも読めます。
 2. 左上で年月を選び、その下の一覧から履歴（日ごとのプレイリスト）を選びます。
-3. 右の表で曲を選び（クリック、Shift、Ctrl、Ctrl+A）、右クリックかメニューの「書き出し」で形式を選びます。
+3. 右の表で曲を選び（クリック、Shift、Ctrl、Ctrl+A）、右上の「書き出し」か右クリックで形式を選びます。表の上の帯で、セットの流れと選んだ範囲が分かります。
    - 「セトリ編集・画像化…」：別のウィンドウで曲名や時刻を直し、セトリ画像（PNG）や HTML セトリにします。
    - 「コピー」「ファイルに保存」：YouTube タイムスタンプ、Mixcloud CUE、CSV、JSON。
    - 経過は選んだ最初の曲が 0:00 です。右クリックの「この曲を 0:00 にする」で変えられます。

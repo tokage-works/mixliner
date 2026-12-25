@@ -10,14 +10,24 @@
   </head>
   <body class="preview">
     <header class="pv-bar">
+      <!-- 1 段目：タブと書き出し -->
       <div class="pv-row">
-        <label class="pv-field">
-          テンプレート
-          <select id="template"></select>
-        </label>
-        <button type="button" id="open-templates" title="置いた .html のうち、テンプレートの形式に合うものがすべて一覧に出る">
-          フォルダを開く
-        </button>
+        <div class="pv-tabs" role="tablist" aria-label="表示">
+          <button type="button" id="tab-edit" role="tab" aria-selected="false" aria-controls="editor">編集</button>
+          <button type="button" id="tab-image" role="tab" aria-selected="true" aria-controls="stage">画像</button>
+        </div>
+        <p id="info" class="pv-info"></p>
+        <div class="pv-actions">
+          <div class="pv-drop">
+            <button type="button" id="export-button" class="has-menu" aria-haspopup="true" aria-expanded="false">ほかの形式</button>
+            <div id="export-menu" class="menu pv-drop-panel" role="menu" tabindex="-1" hidden></div>
+          </div>
+          <button type="button" id="copy-image">画像をコピー</button>
+          <button type="button" id="save-image" class="primary">画像を保存…</button>
+        </div>
+      </div>
+      <!-- 2 段目：どちらのタブでも使う名前と、画像だけの設定 -->
+      <div class="pv-row">
         <label class="pv-field pv-title">
           タイトル
           <input type="text" id="title" maxlength="200" spellcheck="false" />
@@ -26,41 +36,38 @@
           DJ 名
           <input type="text" id="dj-name" maxlength="200" spellcheck="false" />
         </label>
-        <fieldset id="columns" class="pv-columns" hidden>
-          <legend>表示する列</legend>
-          <span id="column-list" class="pv-column-list"></span>
-        </fieldset>
+        <div id="image-fields" class="pv-image-fields">
+          <label class="pv-field">
+            テンプレート
+            <select id="template"></select>
+          </label>
+          <button type="button" id="open-templates" class="pv-icon is-folder" aria-label="テンプレートのフォルダを開く" title="テンプレートのフォルダを開く（置いた .html のうち、テンプレートの形式に合うものがすべて一覧に出る）"></button>
+          <div id="settings" class="pv-drop">
+            <button type="button" id="settings-button" class="has-menu" aria-expanded="false" aria-controls="settings-panel">画像の設定</button>
+            <div id="settings-panel" class="pv-drop-panel pv-settings" role="group" aria-label="画像の設定" tabindex="-1" hidden>
+              <fieldset id="columns" hidden>
+                <legend>表示する列</legend>
+                <span id="column-list" class="pv-column-list"></span>
+              </fieldset>
+              <button type="button" id="reset-widths" hidden title="列の境界をドラッグして変えた幅を、テンプレートの既定に戻す">
+                列の幅を戻す
+              </button>
+              <fieldset class="pv-scale">
+                <legend>画像の大きさ</legend>
+                <label><input type="radio" name="scale" value="1" checked /> 標準（1x）</label>
+                <label><input type="radio" name="scale" value="2" /> 高精細（2x）</label>
+              </fieldset>
+            </div>
+          </div>
+        </div>
       </div>
       <p id="template-rejected" class="note" hidden></p>
-      <div class="pv-row">
-        <div class="pv-tabs" role="tablist" aria-label="表示">
-          <button type="button" id="tab-edit" role="tab" aria-selected="false" aria-controls="editor">編集</button>
-          <button type="button" id="tab-image" role="tab" aria-selected="true" aria-controls="stage">画像</button>
-        </div>
-        <fieldset class="pv-scale">
-          <legend>倍率</legend>
-          <label><input type="radio" name="scale" value="1" checked /> 1x（標準）</label>
-          <label><input type="radio" name="scale" value="2" /> 2x（高精細）</label>
-        </fieldset>
-        <button type="button" id="reset-widths" hidden title="列の境界をドラッグして変えた幅を、テンプレートの既定に戻す">
-          列幅を戻す
-        </button>
-        <button type="button" id="save-image" class="primary">画像を保存…</button>
-        <button type="button" id="copy-image">画像をコピー</button>
-        <button type="button" id="save-html">HTML を保存…</button>
-        <div class="pv-export">
-          <button type="button" id="export-button" aria-haspopup="true" aria-expanded="false">書き出し ▾</button>
-          <div id="export-menu" class="menu pv-export-menu" role="menu" tabindex="-1" hidden></div>
-        </div>
-        <p id="info" class="pv-info"></p>
-      </div>
     </header>
 
     <section id="editor" class="pv-editor" role="tabpanel" aria-labelledby="tab-edit" hidden>
       <div class="pv-editor-head">
         <p class="note">
-          文字と経過を直せます（Enter か、欄から離れたときに反映。↑ ↓ で上下の行へ、Esc で入力を取り消し）。経過を変えると、後ろの曲もすべて同じだけずれます（「+0:30」「-15」のように、ずらす量でも入れられます）。
-          編集は rekordbox には書き戻さず、このウィンドウを開き直すと消えます。
+          経過を変えると、後ろの曲も同じだけずれます。直した内容は rekordbox には書き戻さず、このウィンドウを閉じると消えます。
         </p>
         <button type="button" id="reset-edits" disabled>編集をすべて戻す</button>
       </div>
@@ -69,7 +76,7 @@
           <thead>
             <tr>
               <th class="num">#</th>
-              <th class="time" title="0:00 の曲からの経過（M:SS か H:MM:SS）">経過</th>
+              <th class="time" title="0:00 の曲からの経過（M:SS か H:MM:SS）。「+0:30」「-15」のように、ずらす量でも入れられる">経過</th>
               <th class="time">開始</th>
               <th>曲名</th>
               <th>アーティスト</th>

@@ -18,7 +18,6 @@ body.ranking {
   display: grid;
   gap: 8px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
 
@@ -51,25 +50,29 @@ body.capturing .toast {
 
 .pv-tabs {
   display: flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--track);
 }
 
 .pv-tabs button {
-  border-radius: 0;
+  padding: 3px 16px;
+  border-color: transparent;
+  background: transparent;
 }
 
-.pv-tabs button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.pv-tabs button:last-child {
-  margin-left: -1px;
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.pv-tabs button[aria-selected="true"] {
-  border-color: var(--accent);
-  background: var(--select);
+.pv-tabs button[aria-selected="true"],
+.pv-tabs button[aria-selected="true"]:hover {
+  border-color: var(--stroke);
+  background: var(--surface);
   font-weight: 600;
+}
+
+/* 書き出しのボタンは右端に寄せる */
+.pv-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .pv-scale {
@@ -136,6 +139,7 @@ body.capturing .toast {
 
 /* バーに貼り付く見出しの位置（バーの高さは ranking.js が --bar-height に入れる） */
 .rk-list th {
+  background: var(--bg);
   top: var(--bar-height, 0px);
 }
 

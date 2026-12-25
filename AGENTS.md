@@ -40,11 +40,13 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
   - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきでセトリ編集・画像化の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
   - テンプレートは読むときに改行を LF にそろえる（`templates::normalize_newlines`）。そろえないと、git の設定で CRLF になった環境で出力が変わる。
-  - セトリ編集・画像化の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
+  - セトリ編集・画像化の、テンプレートの欄の右のフォルダのボタン（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
 - メインメニュー（2026-12-14）：ウィンドウの一番上に、画面の部品（HTML）でメニューのバーを作る（ファイル、編集、表示、書き出し、ヘルプ）。Windows 標準のメニューにしないのは、ダークテーマで白いままになり、押したときの処理が Rust 側から始まるため。
   - `ui/menubar.js` は描くだけ（中身と押せるかは `app.js` の `menuModel`、開閉は `menubar` の状態）。開閉とキーの判断は `app.js` の「メインメニュー」の節だけで行う。
   - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ と Home、End で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
-  - 右クリックのメニュー（曲の書き出し、左の一覧のデータ一式）は残す。上のバーは状態の表示と「更新して再起動」のボタンだけ。
+  - 右クリックのメニュー（曲の書き出し、左の一覧のデータ一式）は残す。メニューの行の右端は「更新して再起動」のボタン、状態の表示（再生時間設定、時刻帯、読み込み、取り込みの進み具合）は下の 1 行。
+  - 曲の見出しの右の「書き出し」ボタン（2026-12-25）は、右クリックのメニューの書き出しの部分を出す（`openExportMenu`）。
+- 曲の表の上の帯（タイムライン。2026-12-25。`ui/timeline.js`）：曲の長さを横に並べ、選んだ曲と 0:00 の位置を見せる。`timeline.js` は並べて描き、マウスの下の曲を返すだけ（canvas 1 枚。曲ごとの要素は作らない）。選択は `app.js` で、表の行と同じ `clickRow`、`selectRange` を通す。並びは `renderTracks` と幅の変化のときだけ作り直し、選択の変化では描き直すだけにする。決まりは `docs/DESIGN.md` の「帯の決まり」
   - 「ファイル」→「終了」は `quit`。メインのウィンドウを `close()` し、閉じるボタンと同じ道を通す。
 - ウィンドウの位置と大きさ（2026-12-15。`window_state.rs`）：メインとセトリ編集・画像化のそれぞれを `userData/window.json` に物理ピクセルで持つ。隠したまま戻し、最大化は見せるときに行う。タイトルバーがどの作業領域にも見えない位置なら、いちばん重なる作業領域に収める（`fit`）。保存は、閉じるときと、ほかのウィンドウへ移ったとき。壊れたファイルは無かったことにする。
   - 覚えた位置が無い（初めて開く）ときは、作業領域に収まるまで縮めて真ん中に置く（`window_state::initial`、`host.rs` の `first_rect`）。子ウィンドウはメインのいるモニターで、メインの真ん中。既定の大きさは 1080p を 150% で使う画面（作業領域 約 1280×672）に入らないため（決定 2026-12-21。対象の画面は `docs/DESIGN.md` の「画面の大きさ」）。
@@ -52,10 +54,10 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 反映していない入力は、画面が `set_preview_typing` で知らせる（`preview.js` の `syncTyping`）。
   - ダイアログは `shell::confirm`（`MessageBoxW`。既定は「キャンセル」）。答えるまで戻らないので UI スレッドから呼ばない。尋ねている間に重ねて起きた操作は、やめたものとして扱う。
 - 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「rekordbox Setlist Recorder について」）に「制作：tokage works」とリンクを出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
-- メイン画面の左上は年月のバー（◀ 年月 ▶、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
+- メイン画面の左上は年月のバー（< 年月 >、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
-  - 写す間は `library/.importing-<名前>/` に書き、`data.json` まで書けてから名前を変える（`.` で始まるので一覧に出ない）。途中で終了して残ったものは、次の取り込みの前に消す。アートワークは 16 本のスレッドで並べて読む（Dropbox のオンラインのみのファイルは 1 枚ごとにダウンロードを待ち、1 枚ずつでは 136 枚で 1 分を超えた）。進み具合は `get_status` の `importing`（`{done, total}`）で、画面は取り込みの間だけ 0.5 秒ごとに読んで上のバーに出す。
+  - 写す間は `library/.importing-<名前>/` に書き、`data.json` まで書けてから名前を変える（`.` で始まるので一覧に出ない）。途中で終了して残ったものは、次の取り込みの前に消す。アートワークは 16 本のスレッドで並べて読む（Dropbox のオンラインのみのファイルは 1 枚ごとにダウンロードを待ち、1 枚ずつでは 136 枚で 1 分を超えた）。進み具合は `get_status` の `importing`（`{done, total}`）で、画面は取り込みの間だけ 0.5 秒ごとに読んで下の 1 行に出す。
   - 左の上の選ぶ欄（`list_library`、`open_library`）で、rekordbox の履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`close_bundle` で DB に戻す。
   - 削除（`delete_library`）は確かめてから `userData/library/<id>` を消す。出していたら DB に戻す。ID は `library` の中の 1 階層のフォルダ名だけを受け、一覧にあるものだけを開く・消す。
   - 一覧は `data.json` の更新時刻と大きさが変わるまで要約を覚える（`Application.library_cache`）。取り込みと削除は `library_write` で 1 つずつ行う（取る順は `library_write` → 状態）。
@@ -72,6 +74,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - テンプレートは 19 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
     - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 15 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
     - テンプレートは外部の資源を読めないので、書体は Windows に入っているものだけを使う。
+  - 上のバーは 2 段：書き出し（右上）と、名前とテンプレート。表示する列、列の幅を戻す、倍率は「画像の設定」の面（`toggleSettings`）、HTML とテキストの形式は「ほかの形式」のメニューに入れる（決定 2026-12-25。`docs/DESIGN.md`）。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
   - テンプレート、隠した列、列幅は `settings.json` の `previewTemplate` と `previewLayouts`（テンプレートごと）に保存する。前の版が `previewLayouts` に書いた `keyNotation` は読まずに捨てる。
   - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。
@@ -142,7 +145,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグを止める（`common.js` の `guardBrowserBehavior`。両方のウィンドウで呼ぶ）。文字は入力欄とトーストだけ選べる。
 - Enter や Esc を見るキーの処理は、IME の変換中（`isImeKey`）には何もしない。
 - 操作（キー、フォーカス、スクロール、Esc）の決まりは `docs/DESIGN.md` の「操作」。一覧や欄を作り直す処理を足すときは、フォーカスとスクロールの位置を残す。項目をマウスで光らせるときは `isRealMove` を見る（描き直すと、止まっているマウスにも動きのイベントが来る）。
-- ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#f4f5f6`、ダーク `#16171a`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
+- ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#e9ecf1`、ダーク `#101318`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
 - CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。
 - セトリの iframe は `sandbox="allow-same-origin"` で、テンプレートのスクリプトは動かない（コンソールに「Blocked script execution in 'about:srcdoc'」と出るのは、Tauri が差し込むスクリプトが止められているためで、正常）。
 

@@ -11,7 +11,7 @@ const REASONS = {
   template_missing: "テンプレートが見つかりません。",
   export_failed: "セトリを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
-  too_large: "画像が大きすぎます。倍率を 1x にするか、曲を減らしてください。",
+  too_large: "画像が大きすぎます。「画像の設定」で大きさを 1x にするか、曲を減らしてください。",
   bad_offset: "経過は M:SS か H:MM:SS（ずらすなら +0:30 や -15）で、前の曲より後の時間にしてください。",
   bad_value: "BPM は 0 より大きい数で入力してください。",
   bad_format: "書き出しの形式が正しくありません。",
@@ -193,12 +193,13 @@ function renderControls(data) {
   renderColumns(data.columns);
   $("columns").hidden = data.columns.length === 0;
   $("reset-widths").hidden = !layout.resizable;
-  setDisabled([["reset-widths", Object.keys(layout.widths).length === 0]], `tab-${state.tab}`);
+  setDisabled([["reset-widths", Object.keys(layout.widths).length === 0]], "settings-button");
 }
 
+// 幅は、書き出す画像の幅（倍率を掛けた後）
 function updateInfo() {
   const width = Math.round(parseFloat($("frame").style.width) || layout.templateWidth);
-  $("info").textContent = `${trackCount} 曲 ・ 幅 ${width}px`;
+  $("info").textContent = `${trackCount} 曲 ・ 幅 ${width * chosenScale()}px`;
 }
 
 function hiddenColumns() {
@@ -696,6 +697,9 @@ function setTab(tab) {
     $(`tab-${id}`).tabIndex = tab === id ? 0 : -1;
   }
   $("editor").hidden = tab !== "edit";
+  // 画像だけの設定は、編集のタブでは出さない
+  closeSettings();
+  $("image-fields").hidden = tab !== "image";
   $("stage").classList.toggle("is-offstage", tab !== "image");
   if (tab === "image") {
     fitFrame();
@@ -760,11 +764,12 @@ async function withClip(action) {
   }
 }
 
-const EXPORT_BUTTONS = ["save-image", "copy-image", "save-html", "export-button"];
+const EXPORT_BUTTONS = ["save-image", "copy-image", "export-button"];
 
 async function run(task) {
   if (state.busy) return;
   state.busy = true;
+  closeSettings();
   // ボタンを止めるとフォーカスが外れるので、終わったら押したボタンへ戻す
   const focused = document.activeElement;
   for (const id of EXPORT_BUTTONS) $(id).disabled = true;
@@ -838,7 +843,51 @@ function saveHtml() {
   });
 }
 
-// ---- テキストの形式の書き出し（編集を当てた曲） ----
+// ---- ボタンの下に開くもの（ほかの形式、画像の設定） ----
+
+// 開いた面がウィンドウの右からはみ出すなら、その分だけ左へ寄せる
+function keepInside(panel) {
+  panel.style.left = "";
+  const over = panel.getBoundingClientRect().right - (document.documentElement.clientWidth - 4);
+  if (over > 0) panel.style.left = `${-Math.ceil(over)}px`;
+}
+
+// 画像の設定は、続けて変えられるように、選んでも閉じない
+function toggleSettings(event) {
+  const panel = $("settings-panel");
+  if (!panel.hidden) {
+    closeSettings();
+    return;
+  }
+  panel.hidden = false;
+  keepInside(panel);
+  $("settings-button").setAttribute("aria-expanded", "true");
+  // キーで押したクリックは detail が 0
+  const first = event.detail === 0 ? panel.querySelector("input, button:not(:disabled)") : null;
+  (first ?? panel).focus({ preventScroll: true });
+}
+
+function closeSettings() {
+  const panel = $("settings-panel");
+  if (panel.hidden) return;
+  const hadFocus = panel.contains(document.activeElement);
+  panel.hidden = true;
+  $("settings-button").setAttribute("aria-expanded", "false");
+  if (hadFocus) $("settings-button").focus({ preventScroll: true });
+}
+
+function onSettingsKey(event) {
+  if (event.key !== "Escape" || $("settings-panel").hidden) return;
+  event.preventDefault();
+  closeSettings();
+}
+
+// Tab で外へ出たら閉じる（ウィンドウを離れたときは移り先が無いので、開いたままにする）
+function onSettingsLeave(event) {
+  if (event.relatedTarget && !$("settings").contains(event.relatedTarget)) closeSettings();
+}
+
+// ---- 画像のほかの形式の書き出し（編集を当てた曲） ----
 
 function openExportMenu(event) {
   const menu = $("export-menu");
@@ -851,17 +900,20 @@ function openExportMenu(event) {
     ["copy", "コピー"],
     ["save", "ファイルに保存"],
   ]) {
+    if (menu.children.length) {
+      const separator = document.createElement("div");
+      separator.className = "menu-sep";
+      menu.append(separator);
+    }
     menu.append(menuLabel(heading));
     for (const format of state.formats) {
       const text = action === "save" ? `${format.label}…` : format.label;
       menu.append(menuButton(text, false, () => exportText(action, format), closeExportMenu));
     }
   }
-  menu.style.left = "";
+  menu.append(menuButton("HTML セトリ…", false, saveHtml, closeExportMenu));
   menu.hidden = false;
-  // ウィンドウの右からはみ出すなら、その分だけ左へ寄せる
-  const over = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 4);
-  if (over > 0) menu.style.left = `${-Math.ceil(over)}px`;
+  keepInside(menu);
   $("export-button").setAttribute("aria-expanded", "true");
   // キーで押したクリックは detail が 0
   focusMenu(menu, event.detail === 0);
@@ -967,13 +1019,20 @@ function start() {
     if (!$("export-menu").hidden) focusMenu($("export-menu"), false);
   });
   document.addEventListener("mousedown", (event) => {
-    if (!event.target.closest(".pv-export")) closeExportMenu();
+    if (!$("export-button").parentElement.contains(event.target)) closeExportMenu();
+    if (!$("settings").contains(event.target)) closeSettings();
   });
+  $("settings-button").addEventListener("click", toggleSettings);
+  $("settings").addEventListener("keydown", onSettingsKey);
+  $("settings").addEventListener("focusout", onSettingsLeave);
+  document.querySelector(".pv-scale").addEventListener("change", updateInfo);
   window.addEventListener("blur", closeExportMenu);
-  window.addEventListener("resize", closeExportMenu);
+  window.addEventListener("resize", () => {
+    closeExportMenu();
+    closeSettings();
+  });
   $("save-image").addEventListener("click", saveImage);
   $("copy-image").addEventListener("click", copyImage);
-  $("save-html").addEventListener("click", saveHtml);
   $("reset-widths").addEventListener("click", resetWidths);
   $("open-templates").addEventListener("click", openTemplatesFolder);
   window.addEventListener("focus", refreshTemplates);

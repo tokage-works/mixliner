@@ -8,15 +8,11 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <nav id="menubar" class="menubar" aria-label="メインメニュー"></nav>
-    <div id="menubar-panel" class="menu" role="menu" hidden></div>
-
-    <header class="bar">
-      <p id="status" class="status">読み込み中…</p>
-      <div class="bar-actions">
-        <button type="button" id="apply-update" class="primary" hidden></button>
-      </div>
+    <header class="topbar">
+      <nav id="menubar" class="menubar" aria-label="メインメニュー"></nav>
+      <button type="button" id="apply-update" hidden></button>
     </header>
+    <div id="menubar-panel" class="menu" role="menu" hidden></div>
 
     <section id="bundle-bar" class="notice bundle-bar" hidden>
       <p id="bundle-text"></p>
@@ -38,7 +34,7 @@
         </div>
         <div class="month-area">
           <div id="month-bar" class="month-bar" tabindex="-1">
-            <button type="button" id="month-prev" class="month-step" aria-label="前の月">◀</button>
+            <button type="button" id="month-prev" class="month-step is-prev" aria-label="前の月"></button>
             <button
               type="button"
               id="month-label"
@@ -47,13 +43,13 @@
               aria-expanded="false"
               title="クリックで月を選ぶ"
             ></button>
-            <button type="button" id="month-next" class="month-step" aria-label="次の月">▶</button>
+            <button type="button" id="month-next" class="month-step is-next" aria-label="次の月"></button>
           </div>
           <div id="month-picker" class="month-picker" tabindex="-1" hidden>
             <div class="month-picker-head">
-              <button type="button" id="year-prev" class="month-step" aria-label="前の年">◀</button>
+              <button type="button" id="year-prev" class="month-step is-prev" aria-label="前の年"></button>
               <span id="year-label" class="year-label"></span>
-              <button type="button" id="year-next" class="month-step" aria-label="次の年">▶</button>
+              <button type="button" id="year-next" class="month-step is-next" aria-label="次の年"></button>
             </div>
             <div id="month-grid" class="month-grid"></div>
           </div>
@@ -64,8 +60,19 @@
       <section class="tracks" aria-labelledby="tracks-title">
         <div class="tracks-head">
           <h1 id="tracks-title">履歴を選んでください</h1>
-          <p id="selection-info" class="selection-info"></p>
+          <button
+            type="button"
+            id="export-button"
+            class="primary has-menu"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="選んだ曲を書き出す（曲の右クリックでも選べる）"
+          >
+            書き出し
+          </button>
         </div>
+        <!-- 曲の表と同じ内容を図にしたもの。キーと読み上げは表で受ける -->
+        <canvas id="timeline" class="timeline" aria-hidden="true" hidden></canvas>
         <div class="table-wrap" id="table-wrap">
           <table id="track-table">
             <thead>
@@ -83,11 +90,13 @@
             <tbody id="track-body" tabindex="0"></tbody>
           </table>
         </div>
-        <p class="hint">
-          クリックで選択、Shift と Ctrl で複数選択、Ctrl+A ですべて選択。右クリックで書き出す。左の一覧は ↑ ↓ キーで移れ、右クリックすると全データをフォルダに書き出せる。
-        </p>
       </section>
     </main>
+
+    <footer class="foot">
+      <p id="selection-info" class="selection-info"></p>
+      <p id="status" class="status">読み込み中…</p>
+    </footer>
 
     <div id="menu" class="menu" role="menu" tabindex="-1" hidden></div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -226,6 +235,7 @@
 
     <script src="common.js"></script>
     <script src="menubar.js"></script>
+    <script src="timeline.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

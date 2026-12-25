@@ -782,13 +782,71 @@ function renderTracks() {
     if (track.spotify || track.unknown) row.children[4].classList.add("dim");
   });
   body.append(fragment);
+  markSelectionEdges();
+  layoutTimeline();
   renderSelectionInfo();
 }
 
 function renderSelectionInfo() {
   const count = state.selected.size;
   const total = state.tracks.length;
-  $("selection-info").textContent = total ? `${count} / ${total} 曲を選択中` : "";
+  let text = "";
+  if (count) text = `${count} / ${total} 曲を選択中`;
+  else if (total) text = `${total} 曲 ・ 曲を選ぶと書き出せます`;
+  $("selection-info").textContent = text;
+}
+
+// ---- 曲の表の上の帯（描くのは timeline.js） ----
+
+// 今の帯の並び。曲か幅が変わったら作り直す
+let timeline = { bars: [], ticks: [] };
+
+function layoutTimeline() {
+  const canvas = $("timeline");
+  canvas.hidden = state.tracks.length === 0;
+  timeline = timelineLayout(state.tracks, canvas.clientWidth, LONG_GAP_SEC);
+  paintTimeline();
+}
+
+function paintTimeline() {
+  const canvas = $("timeline");
+  if (canvas.hidden) return;
+  drawTimeline(canvas, timeline, {
+    selected: (index) => state.selected.has(state.tracks[index].id),
+    base: baseIndex(),
+  });
+}
+
+// 帯の上のマウスの位置にある曲。切れ目の上なら -1
+function timelineIndex(event) {
+  return timelineHit(timeline.bars, event.clientX - $("timeline").getBoundingClientRect().left);
+}
+
+function showRow(index) {
+  $("track-body").rows[index]?.scrollIntoView({ block: "nearest" });
+}
+
+// 帯のクリックは表の行のクリックと同じ。押したまま動かすと、押した曲からの範囲を選ぶ
+function timelineDown(event) {
+  const index = timelineIndex(event);
+  if (event.button !== 0 || index < 0) return;
+  // フォーカスは表に置く（続けてキーで動かせるように）
+  event.preventDefault();
+  focusTracks();
+  clickRow(index, event);
+  showRow(index);
+}
+
+function timelineMove(event) {
+  const index = timelineIndex(event);
+  const canvas = $("timeline");
+  const track = state.tracks[index];
+  canvas.title = track ? `${index + 1}. ${track.title}${track.artist ? ` / ${track.artist}` : ""}（${track.clock}）` : "";
+  if (!canvas.hasPointerCapture(event.pointerId) || index < 0 || index === state.cursor || state.anchor < 0) return;
+  selectRange(state.anchor, index, event.ctrlKey);
+  state.cursor = index;
+  updateRowStates();
+  showRow(index);
 }
 
 function updateRowStates() {
@@ -807,7 +865,19 @@ function updateRowStates() {
       row.cells[1].textContent = offsetText(track);
     }
   }
+  markSelectionEdges();
+  paintTimeline();
   renderSelectionInfo();
+}
+
+// 続けて選んだ行を 1 つの面に見せるため、かたまりの最初と最後の行に印を付ける（その角だけを丸める）
+function markSelectionEdges() {
+  const selected = state.tracks.map((track) => state.selected.has(track.id));
+  for (const row of $("track-body").rows) {
+    const index = Number(row.dataset.index);
+    row.classList.toggle("sel-first", selected[index] && !selected[index - 1]);
+    row.classList.toggle("sel-last", selected[index] && !selected[index + 1]);
+  }
 }
 
 // ---- 選択 ----
@@ -861,7 +931,7 @@ function moveCursor(next, extend, keep) {
   }
   state.cursor = next;
   updateRowStates();
-  $("track-body").rows[next]?.scrollIntoView({ block: "nearest" });
+  showRow(next);
 }
 
 // Space はカーソルの曲を選び、Ctrl+Space はカーソルの曲の選択だけを切り替える（クリック、Ctrl+クリックと同じ）
@@ -918,10 +988,8 @@ function focusTracks() {
   $("track-body").focus({ preventScroll: true });
 }
 
-function openMenu(x, y, rowIndex, byKeyboard) {
-  menuReturn = focusTracks;
-  const menu = $("menu");
-  menu.textContent = "";
+// 選んだ曲の書き出しの項目を menu に並べる
+function appendExportItems(menu) {
   const count = state.selected.size;
   menu.append(menuLabel(count ? `${count} 曲を書き出す` : "曲を選んでください"));
   for (const group of MENU) {
@@ -932,6 +1000,14 @@ function openMenu(x, y, rowIndex, byKeyboard) {
       menu.append(menuButton(item.label, count === 0, () => runExport(item.action, item.format), closeMenu));
     }
   }
+}
+
+// 曲の右クリックのメニュー
+function openMenu(x, y, rowIndex, byKeyboard) {
+  menuReturn = focusTracks;
+  const menu = $("menu");
+  menu.textContent = "";
+  appendExportItems(menu);
   const sep = document.createElement("div");
   sep.className = "menu-sep";
   menu.append(sep);
@@ -943,6 +1019,24 @@ function openMenu(x, y, rowIndex, byKeyboard) {
   );
   placeMenu(menu, x, y, byKeyboard);
 }
+
+// 見出しの右の「書き出し」。右クリックのメニューの書き出しの部分を、ボタンの下に右をそろえて出す
+function openExportMenu(event) {
+  const button = $("export-button");
+  // 開いているときに押したら閉じる（押した時点で document の mousedown が閉じている）
+  if (exportMenuWasOpen && event.detail !== 0) return;
+  menuReturn = () => button.focus({ preventScroll: true });
+  const menu = $("menu");
+  menu.textContent = "";
+  appendExportItems(menu);
+  menu.hidden = false;
+  const rect = button.getBoundingClientRect();
+  // キーで押したクリックは detail が 0
+  placeMenu(menu, rect.right - menu.getBoundingClientRect().width, rect.bottom + 4, event.detail === 0);
+  button.setAttribute("aria-expanded", "true");
+}
+
+let exportMenuWasOpen = false;
 
 // メニューを、画面からはみ出さない位置に出す
 function placeMenu(menu, x, y, byKeyboard) {
@@ -1000,6 +1094,7 @@ function closeMenu() {
   if (menu.hidden) return;
   const hadFocus = menu.contains(document.activeElement);
   menu.hidden = true;
+  $("export-button").setAttribute("aria-expanded", "false");
   if (hadFocus) menuReturn?.();
 }
 
@@ -1616,10 +1711,9 @@ function bindEvents() {
     if (!row || event.button !== 0) return;
     clickRow(Number(row.dataset.index), event);
   });
-  body.addEventListener("contextmenu", (event) => {
+  // 曲の上（表の行か帯）での右クリック
+  const trackMenu = (event, index) => {
     event.preventDefault();
-    const row = event.target.closest("tr");
-    const index = row ? Number(row.dataset.index) : -1;
     // 選んでいない行を右クリックしたら、その行だけを選ぶ
     if (index >= 0 && !state.selected.has(state.tracks[index].id)) {
       state.selected = new Set([state.tracks[index].id]);
@@ -1628,7 +1722,25 @@ function bindEvents() {
     if (index >= 0) state.cursor = index;
     updateRowStates();
     openMenu(event.clientX, event.clientY, index, false);
+  };
+  body.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest("tr");
+    trackMenu(event, row ? Number(row.dataset.index) : -1);
   });
+  const canvas = $("timeline");
+  canvas.addEventListener("mousedown", timelineDown);
+  // 押したまま帯の外へ出ても、範囲を選び続けられるように
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button === 0 && timelineIndex(event) >= 0) canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", timelineMove);
+  canvas.addEventListener("contextmenu", (event) => {
+    const index = timelineIndex(event);
+    if (index >= 0) trackMenu(event, index);
+  });
+  new ResizeObserver(layoutTimeline).observe(canvas);
+  // 明るさのテーマが変わったら、色を取り直して描く
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintTimeline);
   body.addEventListener("keydown", trackListKey);
   $("table-wrap").addEventListener("mousedown", clickEmptyArea);
   $("session-list").addEventListener("keydown", sessionListKey);
@@ -1658,6 +1770,8 @@ function bindEvents() {
     const path = event.composedPath();
     const inMenubar = path.includes($("menubar")) || path.includes($("menubar-panel"));
     if (!inMenubar) closeMenubar();
+    exportMenuWasOpen =
+      $("export-button").contains(event.target) && $("export-button").getAttribute("aria-expanded") === "true";
     if (!$("menu").contains(event.target)) closeMenu();
     const insidePicker = $("month-picker").contains(event.target) || $("month-label").contains(event.target);
     if (!insidePicker) closeMonthPicker();
@@ -1675,6 +1789,8 @@ function bindEvents() {
   window.addEventListener("resize", () => {
     closeMenubar();
     closeMenu();
+    // 拡大率だけが変わったとき（別のモニターへ移したなど）も描き直す
+    paintTimeline();
   });
   document.addEventListener("keydown", (event) => {
     // ダイアログを開いている間は、後ろの一覧を動かさない（Esc はダイアログを閉じるだけ）
@@ -1701,6 +1817,7 @@ function bindEvents() {
   $("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
   $("source-select").addEventListener("change", changeSource);
   $("apply-update").addEventListener("click", applyUpdate);
+  $("export-button").addEventListener("click", openExportMenu);
   $("about-dialog").addEventListener("click", openLink);
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());

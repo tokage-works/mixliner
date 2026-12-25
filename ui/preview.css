@@ -18,7 +18,6 @@ body.preview {
   display: grid;
   gap: 8px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
 
@@ -62,36 +61,113 @@ body.capturing .toast {
 /* 編集と画像のタブ。選んでいる方を塗る */
 .pv-tabs {
   display: flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--track);
 }
 
 .pv-tabs button {
-  border-radius: 0;
+  padding: 3px 16px;
+  border-color: transparent;
+  background: transparent;
 }
 
-.pv-tabs button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.pv-tabs button:last-child {
-  margin-left: -1px;
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.pv-tabs button[aria-selected="true"] {
-  border-color: var(--accent);
-  background: var(--select);
+.pv-tabs button[aria-selected="true"],
+.pv-tabs button[aria-selected="true"]:hover {
+  border-color: var(--stroke);
+  background: var(--surface);
   font-weight: 600;
 }
 
-/* テキストの形式の書き出しメニュー（ボタンの下に出す） */
-.pv-export {
+/* 書き出しのボタンは右端に寄せる */
+.pv-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* 画像のタブだけに出す設定 */
+.pv-image-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pv-icon {
+  width: 32px;
+  height: 31px;
+  padding: 0;
+}
+
+.pv-icon::before {
+  font: 14px/1 var(--font-icon);
+}
+
+.pv-icon.is-folder::before {
+  content: "\e838";
+}
+
+/* ボタンの下に開く面（ほかの形式のメニューと、画像の設定） */
+.pv-drop {
   position: relative;
 }
 
-.pv-export-menu {
+.pv-drop-panel {
   position: absolute;
+  z-index: 10;
   top: calc(100% + 4px);
   left: 0;
+}
+
+.pv-settings {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: max-content;
+  max-height: calc(100vh - 100px);
+  padding: 12px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.pv-settings:focus {
+  outline: none;
+}
+
+.pv-settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pv-settings legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pv-settings label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pv-column-list {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 20px;
+}
+
+.pv-scale label {
+  display: inline-flex;
+  margin-right: 16px;
+}
+
+body.capturing .pv-drop-panel {
+  visibility: hidden;
 }
 
 /* ---- 編集表 ---- */
@@ -107,7 +183,7 @@ body.capturing .toast {
 
 .pv-editor-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 8px;
@@ -127,33 +203,24 @@ body.capturing .toast {
   overflow: auto;
   /* 矢印キーや Tab で移った欄が、貼り付いた見出し（30px）の下に隠れないようにする */
   scroll-padding-top: 30px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.pv-edit-table {
-  width: 100%;
-  border-collapse: collapse;
+  border-radius: var(--radius-large);
+  background: var(--pane);
 }
 
 .pv-edit-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--muted);
-  font-weight: 400;
-  text-align: left;
-  white-space: nowrap;
+  padding: 5px 8px 4px;
 }
 
 .pv-edit-table td {
-  padding: 2px 4px;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+  padding: 1px 4px;
+}
+
+/* 入力欄の無いマスは、文字の位置を入力欄の中の文字と見出しにそろえる */
+.pv-edit-table td:not(:has(input)) {
+  padding: 1px 8px;
 }
 
 .pv-edit-table td.num,
@@ -161,8 +228,13 @@ body.capturing .toast {
   text-align: right;
 }
 
+/* 直せる欄はどれも通常の色にし、番号と開始（直せない）だけを補足の色にする */
+.pv-edit-table td:has(input) {
+  color: var(--fg);
+}
+
 .pv-edit-table td.time {
-  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 入力欄は枠を見せず、行に溶け込ませる。触ったときだけ枠を出す */
@@ -175,7 +247,7 @@ body.capturing .toast {
 }
 
 .pv-edit-table input:hover {
-  border-color: var(--line);
+  border-color: var(--stroke);
 }
 
 .pv-edit-table input:focus {
@@ -196,7 +268,11 @@ body.capturing .toast {
 .pv-edit-table .time input {
   width: 6em;
   min-width: 0;
-  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-edit-table .field-bpm input {
+  text-align: right;
 }
 
 .pv-edit-table .field-key input {
@@ -212,44 +288,14 @@ body.capturing .toast {
   font-weight: 600;
 }
 
+/* 0:00 の曲。メインの表と同じ色 */
 .pv-edit-table tr.base td:nth-child(2) {
-  color: var(--accent);
+  color: var(--cue);
 }
 
 /* 0:00 の曲より前の曲は書き出しに入らない */
 .pv-edit-table tr.before-base td {
   opacity: 0.5;
-}
-
-.pv-columns,
-.pv-scale {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.pv-columns legend,
-.pv-scale legend {
-  float: left;
-  padding: 0;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.pv-column-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.pv-columns label,
-.pv-scale label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .pv-info {

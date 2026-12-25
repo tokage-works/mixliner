@@ -177,6 +177,11 @@ fn menubar_js_parses() {
 }
 
 #[test]
+fn timeline_js_parses() {
+    node_check("timeline.js");
+}
+
+#[test]
 fn preview_js_parses() {
     node_check("preview.js");
 }
