@@ -6,6 +6,7 @@ pub mod html;
 pub mod mixcloud;
 pub mod ranking;
 pub mod tabular;
+pub mod tracklist;
 pub mod youtube;
 
 pub use common::{
@@ -17,9 +18,10 @@ pub use html::{
 };
 pub use mixcloud::render_mixcloud_cue;
 pub use tabular::{render_csv, render_json};
+pub use tracklist::render_tracklist;
 pub use youtube::render_youtube;
 
-/// 出力形式の一覧（メニューの順）
+/// 出力形式の一覧
 pub const FORMATS: &[FormatSpec] = &[
     FormatSpec {
         id: "youtube",
@@ -46,6 +48,11 @@ pub const FORMATS: &[FormatSpec] = &[
         label: "HTML セトリ",
         extension: "html",
     },
+    FormatSpec {
+        id: "tracklist",
+        label: "曲名・アーティスト・アルバム",
+        extension: "txt",
+    },
 ];
 
 pub fn format_spec(id: &str) -> Option<&'static FormatSpec> {
@@ -67,6 +74,7 @@ pub fn render(
         "csv" => render_csv(request),
         "json" => render_json(request),
         "html" => render_html(request, template_text),
+        "tracklist" => render_tracklist(request),
         _ => Err(ExportError(format!("未対応の形式です: {format_id}"))),
     }
 }
@@ -701,8 +709,19 @@ mod tests {
         assert_eq!(name("csv"), "setlist-20261101-1202.csv");
         assert_eq!(name("json"), "setlist-20261101-1202.json");
         assert_eq!(name("html"), "setlist-20261101-1202.html");
+        assert_eq!(name("tracklist"), "setlist-20261101-1202-tracks.txt");
         let ids: Vec<&str> = FORMATS.iter().map(|f| f.id).collect();
-        assert_eq!(ids, ["youtube", "mixcloud_cue", "csv", "json", "html"]);
+        assert_eq!(
+            ids,
+            [
+                "youtube",
+                "mixcloud_cue",
+                "csv",
+                "json",
+                "html",
+                "tracklist"
+            ]
+        );
         let labels: Vec<&str> = FORMATS.iter().map(|f| f.label).collect();
         assert_eq!(
             labels,
@@ -711,7 +730,8 @@ mod tests {
                 "Mixcloud CUE",
                 "CSV",
                 "JSON",
-                "HTML セトリ"
+                "HTML セトリ",
+                "曲名・アーティスト・アルバム"
             ]
         );
         assert_eq!(format_spec("csv").map(|f| f.extension), Some("csv"));

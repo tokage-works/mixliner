@@ -204,12 +204,19 @@ function isRealMove(event) {
   return event.movementX !== 0 || event.movementY !== 0;
 }
 
-// メニューの項目。光らせるのはフォーカスのある 1 つだけで、マウスを動かすとそこへ移る。close はクリックで onClick の前に呼ぶ（メニューを閉じる関数）
-function menuButton(label, disabled, onClick, close) {
+// メニューの項目。光らせるのはフォーカスのある 1 つだけで、マウスを動かすとそこへ移る。close はクリックで onClick の前に呼ぶ（メニューを閉じる関数）。
+// shortcut は右端に出すキーの名前（省略できる）
+function menuButton(label, disabled, onClick, close, shortcut) {
   const button = document.createElement("button");
   button.type = "button";
   button.setAttribute("role", "menuitem");
   button.textContent = label;
+  if (shortcut) {
+    const key = document.createElement("span");
+    key.className = "menu-shortcut";
+    key.textContent = shortcut;
+    button.append(key);
+  }
   button.disabled = disabled;
   button.addEventListener("click", () => {
     close();

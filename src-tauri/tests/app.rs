@@ -686,6 +686,32 @@ fn copy_youtube_uses_first_selected_as_zero() {
 }
 
 #[test]
+fn copy_tracklist_is_tab_separated_in_played_order() {
+    let env = Env::new();
+    let tracks = first_session_tracks(&env.app);
+    let mut ids = ids_of(&tracks[..3]);
+    ids.reverse();
+    // 0:00 の曲より前の曲も除かない
+    let result = env.app.copy_export(
+        &json!("tracklist"),
+        &ids_json(&ids),
+        &json!({"baseId": ids[0]}),
+    );
+    assert_eq!(result, json!({"ok": true, "warnings": [], "count": 3}));
+    let text = env.host.last_copied();
+    let rows: Vec<Vec<&str>> = text
+        .split('\n')
+        .map(|line| line.split('\t').collect())
+        .collect();
+    assert_eq!(rows.len(), 3, "{text:?}");
+    for (row, track) in rows.iter().zip(&tracks) {
+        assert_eq!(row.len(), 3, "{text:?}");
+        assert_eq!(row[0], track["title"].as_str().unwrap());
+        assert_eq!(row[1], track["artist"].as_str().unwrap_or_default());
+    }
+}
+
+#[test]
 fn copy_with_base_id() {
     let env = Env::new();
     let tracks = first_session_tracks(&env.app);

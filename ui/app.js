@@ -62,6 +62,7 @@ const MENU = [
   {
     label: "コピー",
     items: [
+      { action: "copy", format: "tracklist", label: "曲名・アーティスト・アルバム", shortcut: "Ctrl+C" },
       { action: "copy", format: "youtube", label: "YouTube タイムスタンプ" },
       { action: "copy", format: "mixcloud_cue", label: "Mixcloud CUE" },
       { action: "copy", format: "csv", label: "CSV" },
@@ -997,7 +998,8 @@ function appendExportItems(menu) {
     sep.className = "menu-sep";
     menu.append(sep, menuLabel(group.label));
     for (const item of group.items) {
-      menu.append(menuButton(item.label, count === 0, () => runExport(item.action, item.format), closeMenu));
+      const run = () => runExport(item.action, item.format);
+      menu.append(menuButton(item.label, count === 0, run, closeMenu, item.shortcut));
     }
   }
 }
@@ -1168,6 +1170,18 @@ async function runExport(action, format) {
   } finally {
     state.busy = false;
   }
+}
+
+// 選んだ曲の曲名・アーティスト・アルバムをコピーする（Ctrl+C）
+function copyTracks() {
+  return runExport("copy", "tracklist");
+}
+
+// Ctrl+C を、曲のコピーではなく文字のコピー（WebView の動き）に任せるか。入力欄と、トーストの文字を選んでいるとき。
+// 曲の一覧にフォーカスがあれば、トーストの選択が残っていても曲をコピーする
+function copiesText(target) {
+  if (isTyping(target)) return true;
+  return document.activeElement !== $("track-body") && String(window.getSelection() ?? "") !== "";
 }
 
 // ---- 設定 ----
@@ -1424,7 +1438,12 @@ function menuModel() {
   for (const group of MENU) {
     exportItems.push({ separator: true }, { heading: true, label: group.label });
     for (const item of group.items) {
-      exportItems.push({ label: item.label, disabled: count === 0, run: () => runExport(item.action, item.format) });
+      exportItems.push({
+        label: item.label,
+        shortcut: item.shortcut,
+        disabled: count === 0,
+        run: () => runExport(item.action, item.format),
+      });
     }
   }
   const sources = [
@@ -1455,6 +1474,8 @@ function menuModel() {
       label: "編集",
       key: "E",
       items: [
+        { label: "曲をコピー", shortcut: "Ctrl+C", disabled: count === 0, run: copyTracks },
+        { separator: true },
         { label: "すべて選択", shortcut: "Ctrl+A", disabled: !state.tracks.length, run: selectAll },
         { label: "選択を解除", shortcut: "Esc", disabled: count === 0, run: clearSelection },
         { separator: true },
@@ -1805,6 +1826,10 @@ function bindEvents() {
     } else if (event.key.toLowerCase() === "a" && event.ctrlKey && !isTyping(event.target)) {
       event.preventDefault();
       selectAll();
+    } else if (event.key.toLowerCase() === "c" && event.ctrlKey && !event.shiftKey && !event.altKey) {
+      if (copiesText(event.target)) return;
+      event.preventDefault();
+      if (!event.repeat) copyTracks();
     } else if (event.key === "Escape" && state.pickerYear !== null) {
       closeMonthPicker();
     } else if (event.key === "Escape" && !isTyping(event.target)) {
