@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1000">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ドラムンベース / ジャングル">
+<title>{{title}}</title>
+<style>
+/* 1990 年代英国のレイヴの録音を売った、大きなプラスチックの箱（テープパック）に寄せる。
+   左の縦の帯が箱の背、右が箱の表。下の窓にカセットの背が積まれ、1 曲が片面（SIDE）、2 曲で 1 本 */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #1b1b1d; }
+body { display: flex; width: 1000px; margin: 0; padding: 14px 14px 14px 0; background: #1b1b1d; color: #17130f;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+/* 背：黒いプラスチックに差した紙。右の溝は蓋の蝶番 */
+.spine { flex: none; position: relative; width: 116px; margin-left: 14px; background: #ffe100; border-radius: 3px 0 0 3px; overflow: hidden; }
+.spine svg { position: absolute; left: 0; top: 0; }
+/* リール。背の高さに入る数だけを等間隔に置く（途中で切れない） */
+.reels { position: absolute; left: 0; right: 0; top: 446px; bottom: 6px;
+  background: radial-gradient(circle, #ffe100 9px, transparent 9.5px 16px, #17130f 16.5px 19.5px, #ffe100 20px 34px, #17130f 34.5px 41.5px, #ffe100 42px) 0 0 / 116px 116px repeat-y,
+    repeating-conic-gradient(#17130f 0 11deg, #ffe100 12deg 48deg, #17130f 49deg 60deg) 0 0 / 116px 116px repeat-y; background-repeat: no-repeat space;
+  -webkit-mask: radial-gradient(circle, #000 50px, transparent 51px) 0 0 / 116px 116px no-repeat space; mask: radial-gradient(circle, #000 50px, transparent 51px) 0 0 / 116px 116px no-repeat space; }
+.hinge { flex: none; width: 20px; background: linear-gradient(90deg, #050505 0 3px, #3c3c40 3px 5px, #1b1b1d 5px 9px, #050505 9px 11px, #3c3c40 11px 13px, #1b1b1d 13px 17px, #050505 17px); }
+.front { flex: 1; min-width: 0; min-height: 440px; background: #17130f; border-radius: 0 3px 3px 0; overflow: hidden; }
+.cover { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 204px; padding: 0 352px 14px 28px; overflow: hidden; background: #ff4b1f; }
+.cover > svg { position: absolute; right: 0; top: 0; }
+.cap { position: relative; display: inline-block; padding: 5px 12px 3px; background: #17130f; color: #ffe100; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 15px; font-weight: 700; letter-spacing: .12em; }
+/* 題名は、黒い太いふちと、ずらした黒い影を付けた斜めの文字（影は filter で、ふちごと 1 回だけ落とす） */
+h1 { position: relative; margin: auto 0 auto 2px; padding: 9px 0 11px; font-family: Impact, "Yu Gothic UI", "Meiryo", sans-serif; font-synthesis: none; font-size: 46px; font-weight: 700; line-height: 1.12; letter-spacing: .02em; color: #ffffff;
+  -webkit-text-stroke: 10px #17130f; paint-order: stroke fill; transform: skewX(-6deg); transform-origin: left bottom; filter: drop-shadow(5px 5px 0 #17130f); overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { position: relative; display: inline-block; margin: 0; padding: 5px 12px 4px; background: #ffe100; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-stretch: 75%; font-size: 21px; font-weight: 700; letter-spacing: .03em; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  +  "; white-space: pre; }
+/* 窓：カセットを立てて積んだ内側のトレー */
+.tray { margin: 0; padding: 10px 14px 14px; background: #17130f; border-top: 5px solid #ffe100; }
+.row { display: flex; align-items: center; height: 34px; padding-right: 14px; background: #f8f5ea; white-space: nowrap; }
+/* 2 曲で 1 本：1 本目との間は黒いすき間、同じ 1 本の中は折り目の点線 */
+.row:nth-child(odd) { box-shadow: inset 0 4px 0 #17130f, inset 0 5px 0 #ffffff; padding-top: 4px; }
+.row:nth-child(even) { box-shadow: inset 0 -2px 0 #cfc9b6; background: linear-gradient(90deg, #a39c88 50%, transparent 0) 0 0 / 6px 1px repeat-x #f8f5ea; }
+.side { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: space-between; width: 92px; margin-right: 10px; padding: 0 11px 0 12px; background: #ffe100; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 13px; font-weight: 700; letter-spacing: .1em; }
+.side b { font-size: 21px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.row:nth-child(8n+3) .side, .row:nth-child(8n+4) .side { background: #ff7a4f; }
+.row:nth-child(8n+5) .side, .row:nth-child(8n+6) .side { background: #7fd36b; }
+.row:nth-child(8n+7) .side, .row:nth-child(8n) .side { background: #ffffff; }
+/* 経過：カセットの背に書く、テープの頭からの時間。右でそろえ、1:02:33 まで同じ幅に収める */
+.off { flex: none; width: 70px; margin-right: 16px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 24px; font-weight: 700; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; }
+.start { flex: none; width: 50px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 17px; font-weight: 600; color: #5b5446; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; }
+.artist { flex: 0 1 auto; font-size: 14px; color: #4b453a; }
+.more { flex: 1 1 0; display: flex; gap: 12px; font-size: 12px; color: #5b5446; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.num { flex: none; margin-left: 12px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 17px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.bpm { width: 30px; }
+.key { width: 34px; text-align: left; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.imp { font-family: Impact, "Yu Gothic UI", sans-serif; }
+</style>
+</head>
+<body>
+<aside class="spine" aria-hidden="true">
+<svg width="116" height="4000" viewBox="0 0 116 4000">
+<rect y="0" width="116" height="12" fill="#17130f"/>
+<g transform="translate(86 404) rotate(-90)"><text class="imp" font-size="84" textLength="374" lengthAdjust="spacingAndGlyphs" fill="#17130f">TAPE PACK</text></g>
+<rect y="424" width="116" height="6" fill="#ff4b1f"/><rect y="434" width="116" height="4" fill="#17130f"/>
+</svg>
+<div class="reels"></div>
+</aside>
+<div class="hinge"></div>
+<main class="front">
+<header class="cover">
+<svg width="850" height="640" viewBox="0 0 850 640" aria-hidden="true">
+<!-- 箱の後ろの放射 -->
+<g fill="#d42a0a" transform="translate(680 106)"><path id="r" d="M0 0-900-70-900 70z"/><use href="#r" transform="rotate(30)"/><use href="#r" transform="rotate(60)"/><use href="#r" transform="rotate(90)"/><use href="#r" transform="rotate(-30)"/><use href="#r" transform="rotate(-60)"/><use href="#r" transform="rotate(-90)"/><use href="#r" transform="rotate(120)"/><use href="#r" transform="rotate(150)"/><use href="#r" transform="rotate(180)"/><use href="#r" transform="rotate(210)"/><use href="#r" transform="rotate(240)"/></g>
+</svg>
+<svg width="322" height="204" viewBox="0 0 322 204" aria-hidden="true">
+<defs>
+<g id="tape"><path d="M0 0H122V25H0z" fill="#f8f5ea"/><path d="M0 0H26V25H0z"/><path d="M34 8h58M34 13h44" stroke="#17130f" stroke-width="2.500"/><path d="M122 0l10-6v25l-10 6z" fill="#8b8574"/><path d="M0 0l10-6h122l-10 6z" fill="#fffdf4"/><path d="M34 19h72" stroke="#a39c88"/><circle cx="110" cy="12" r="4" fill="none" stroke="#17130f" stroke-width="2"/></g>
+</defs>
+<!-- 開いた蓋と箱 -->
+<g transform="translate(12 6) scale(.85) rotate(4 170 106)">
+<path d="M6 30 32 8H322L340 30V186L318 204H6z" fill="#17130f"/><path d="M6 30H318V204H6z" fill="#2c2c30"/><path d="M318 30l22-14V186l-22 18z" fill="#0b0b0c"/><path d="M6 30 32 12H338L318 30z" fill="#55555b"/>
+<path d="M16 40H156V194H16zM168 40H308V194H168z" fill="#0b0b0c"/>
+<path d="M10 34H314M10 34V200" stroke="#8a8a92" stroke-width="1.500" fill="none"/>
+<g fill="#ffe100"><use href="#tape" x="20" y="54"/><use href="#tape" x="172" y="54"/></g>
+<g fill="#ff7a4f"><use href="#tape" x="20" y="86"/><use href="#tape" x="172" y="86"/></g>
+<g fill="#7fd36b"><use href="#tape" x="20" y="118"/><use href="#tape" x="172" y="118"/></g>
+<g fill="#ffffff"><use href="#tape" x="20" y="150"/><use href="#tape" x="172" y="150"/></g>
+<path d="M138 198h48v10h-48z" fill="#0b0b0c"/>
+</g>
+<!-- 丸いシール -->
+<g transform="translate(268 150) rotate(-12) scale(.92)"><path d="M0-50 11-41 25-43 31-30 44-24 42-10 50 1 42 12 43 26 30 31 23 44 10 42 0 50-11 42-25 43-31 30-44 24-42 10-50-1-42-12-43-26-30-31-23-44-10-42z" fill="#ffe100" stroke="#17130f" stroke-width="3"/><g fill="#17130f" text-anchor="middle" class="imp"><text y="-9" font-size="17">RECORDED</text><text y="18" font-size="30">LIVE</text></g></g>
+</svg>
+<div class="cap">THE FULL SESSION ON TAPE</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} SIDES</span></p>
+</header>
+<div class="tray">
+<!--tracks-->
+<div class="row"><div class="side">SIDE <b>{{index}}</b></div><div class="off" data-col="offset">{{offset}}</div><div class="start" data-col="start">{{start}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="num bpm" data-col="bpm">{{bpm}}</div><div class="num key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</div></div>
+<!--/tracks-->
+</div>
+</main>
+</body>
+</html>

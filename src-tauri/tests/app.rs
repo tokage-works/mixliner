@@ -14,7 +14,7 @@ use common::{
 use mixliner_lib::app::{
     parse_elapsed, parse_local_input, parse_month, parse_session_key, parse_shift, sanitize,
     session_key, AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS,
-    PREVIEW_COMMANDS, RANKING_COMMANDS,
+    PREVIEW_COMMANDS, RANKING_COMMANDS, TEMPLATES_COMMANDS,
 };
 use mixliner_lib::capture::{CaptureError, Clip, Scale};
 use mixliner_lib::jscompat::now_ms;
@@ -63,6 +63,12 @@ struct HostState {
     open_ranking_fails: bool,
     ranking_open: bool,
     ranking_serials: Vec<u64>,
+    open_templates_fails: bool,
+    templates_open: bool,
+    /// open_templates に渡された、開いた元のウィンドウ
+    templates_from: Vec<WindowKind>,
+    /// ask_open_file が返すファイル
+    open_choice: Option<String>,
     fail_capture: bool,
     copied_images: Vec<Vec<u8>>,
     opened_folders: Vec<String>,
@@ -146,6 +152,31 @@ impl Host for FakeHost {
             });
             s.save_choice.clone()
         })
+    }
+
+    fn ask_open_file(
+        &self,
+        _window: WindowKind,
+        _directory: &str,
+        _title: &str,
+        _type_label: &str,
+        _extensions: &[&str],
+    ) -> Option<String> {
+        self.run_hook();
+        self.with(|s| s.open_choice.clone())
+    }
+
+    fn open_templates(&self, from: WindowKind) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.templates_from.push(from);
+            s.templates_open = !s.open_templates_fails;
+            s.templates_open
+        })
+    }
+
+    fn templates_is_open(&self) -> bool {
+        self.with(|s| s.templates_open)
     }
 
     fn ask_folder(&self, _window: WindowKind, directory: &str, _title: &str) -> Option<String> {
@@ -453,9 +484,10 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 #[test]
 fn dispatch_matches_command_lists() {
     let env = Env::new();
-    assert_eq!(MAIN_COMMANDS.len(), 19);
-    assert_eq!(PREVIEW_COMMANDS.len(), 11);
+    assert_eq!(MAIN_COMMANDS.len(), 20);
+    assert_eq!(PREVIEW_COMMANDS.len(), 12);
     assert_eq!(RANKING_COMMANDS.len(), 6);
+    assert_eq!(TEMPLATES_COMMANDS.len(), 13);
     for name in MAIN_COMMANDS {
         assert!(
             env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
@@ -498,11 +530,30 @@ fn dispatch_matches_command_lists() {
             );
         }
     }
+    for name in TEMPLATES_COMMANDS {
+        assert!(
+            env.app.dispatch(WindowKind::Templates, name, &[]).is_some(),
+            "{name}"
+        );
+        for kind in [WindowKind::Main, WindowKind::Preview, WindowKind::Ranking] {
+            assert!(env.app.dispatch(kind, name, &[]).is_none(), "{name}");
+        }
+    }
+    for name in MAIN_COMMANDS
+        .iter()
+        .chain(PREVIEW_COMMANDS)
+        .chain(RANKING_COMMANDS)
+    {
+        assert!(
+            env.app.dispatch(WindowKind::Templates, name, &[]).is_none(),
+            "{name}"
+        );
+    }
     let shared: Vec<&&str> = MAIN_COMMANDS
         .iter()
         .filter(|name| PREVIEW_COMMANDS.contains(name))
         .collect();
-    // 両方の窓で呼べる関数は無い（テンプレートのフォルダはセトリ編集・画像化の画面だけで開く）
+    // 両方の窓で呼べる関数は無い（テンプレートのフォルダは管理の画面だけで開く）
     assert!(shared.is_empty(), "{shared:?}");
     for name in ["", "nope", "handlers", "_source", "GET_STATUS"] {
         assert!(env.app.dispatch(WindowKind::Main, name, &[]).is_none());
@@ -1643,7 +1694,7 @@ fn get_preview_switches_template_title_and_columns() {
     assert_eq!(rb["title"], "VRCRD");
     assert_eq!(rb["width"], 1280);
     let hidden = hidden_ids(&rb);
-    // 最初に見えるのは セットの開始時刻（日付の横）、アート、アーティスト、アルバム、BPM、キー、時刻、経過
+    // 最初に見えるのは セットの開始時刻（日付の横）、アート、アーティスト、アルバム、BPM、キー、経過
     let all: HashSet<String> = rb["columns"]
         .as_array()
         .unwrap()
@@ -1660,7 +1711,6 @@ fn get_preview_switches_template_title_and_columns() {
             "album",
             "bpm",
             "key",
-            "start",
             "offset"
         ])
     );
@@ -1792,6 +1842,46 @@ fn added_templates_open_and_only_tables_are_resizable() {
         ("kawaii-magical", true, 1080),
         ("kawaii-sticker", false, 760),
         ("kawaii-profile", false, 720),
+        ("anison-endroll", false, 1080),
+        ("anison-karaoke", true, 1080),
+        ("anison-oshinagaki", false, 760),
+        ("anison-penlight", false, 960),
+        ("anison-voiceroll", false, 1000),
+        ("citypop-16color", false, 960),
+        ("citypop-carstereo", false, 1080),
+        ("citypop-fmguide", false, 860),
+        ("citypop-highway", true, 1080),
+        ("citypop-obi", false, 1080),
+        ("citypop-poolside", false, 760),
+        ("dnb-camo", false, 760),
+        ("dnb-liquid", false, 1080),
+        ("dnb-pirate", true, 1080),
+        ("dnb-sampler", false, 900),
+        ("dnb-soundsystem", true, 1080),
+        ("dnb-tapepack", false, 1000),
+        ("hard-hazard", false, 1080),
+        ("hard-result", true, 1080),
+        ("hard-stringart", false, 720),
+        ("hard-tracker", true, 1080),
+        ("hard-tracksuit", false, 1080),
+        ("hard-y2k", false, 760),
+        ("hiphop-bodega", false, 900),
+        ("hiphop-cdr", false, 760),
+        ("hiphop-nametag", false, 760),
+        ("hiphop-rhymebook", false, 1080),
+        ("hiphop-scoreboard", true, 1080),
+        ("hiphop-subway", true, 1080),
+        ("house-crate", false, 760),
+        ("house-mirrorball", true, 1080),
+        ("house-piano", false, 1080),
+        ("house-soulstripe", false, 1080),
+        ("house-whitelabel", true, 760),
+        ("techno-blueprint", true, 1080),
+        ("techno-concrete", false, 760),
+        ("techno-departures", true, 1080),
+        ("techno-grid", false, 1080),
+        ("techno-scope", false, 860),
+        ("techno-steps", false, 1080),
     ] {
         let data = p.app().get_preview(&json!({"template": name}));
         assert_eq!(data["ok"], true, "{data}");
@@ -2243,12 +2333,339 @@ fn open_templates_folder_creates_it() {
         blocked.app.open_templates_folder(),
         json!({"ok": false, "reason": "open_failed"})
     );
-    // どちらの窓からも呼べる
+    // 呼べるのはテンプレートの管理の窓だけ
     let env = Env::new();
+    for (window, expected) in [
+        (WindowKind::Templates, Some(json!({"ok": true}))),
+        (WindowKind::Preview, None),
+        (WindowKind::Main, None),
+    ] {
+        assert_eq!(
+            env.app.dispatch(window, "open_templates_folder", &[]),
+            expected
+        );
+    }
+}
+
+// ---- テンプレートの管理 ----
+
+/// AI の答えの見立て（説明の文とコードブロックつき）
+fn answer(mark: &str) -> String {
+    format!(
+        "直しました。\n\n```html\n<!DOCTYPE html>\n<html><head>\
+         <meta name=\"mixliner:width\" content=\"720\"></head>\n\
+         <body>{mark}<!--tracks--><p>{{{{title}}}}</p><!--/tracks--></body></html>\n```\nどうぞ。"
+    )
+}
+
+fn group_names(value: &Value, label: &str) -> Vec<String> {
+    value["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|group| group["label"] == label)
+        .map(|group| {
+            group["names"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|name| name.as_str().unwrap().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn template_answer_is_checked_saved_renamed_and_deleted() {
+    let env = Env::new();
+    let app = &env.app;
+    let folder = env.ud.join("templates");
+    let checked = app.check_template(&json!({"text": answer("A"), "base": "emo-dark"}));
+    assert_eq!(checked["problem"], Value::Null, "{checked}");
+    assert_eq!(checked["warnings"], json!([]));
+    assert_eq!(checked["name"], "emo-dark-2");
+    assert_eq!(checked["width"], 720);
+    assert!(str_of(&checked, "html").contains("Opening Lights"));
+    // 確かめるだけでは書かない
+    assert!(!folder.exists());
+
+    let saved = app.save_template(&json!({"text": answer("A"), "name": " emo-dark-2 "}));
+    assert_eq!(saved, json!({"ok": true, "name": "emo-dark-2"}));
+    let file = folder.join("emo-dark-2.html");
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.starts_with("<!DOCTYPE html>") && text.ends_with("</html>\n"));
+    let listed = app.get_templates();
+    assert_eq!(listed["groups"][0]["label"], "自分のテンプレート");
+    assert_eq!(group_names(&listed, "自分のテンプレート"), ["emo-dark-2"]);
+    assert!(group_names(&listed, "エモ").contains(&"emo-dark".to_string()));
+    let shown = app.show_template(&json!("emo-dark-2"));
+    assert_eq!(shown["own"], true);
+    assert_eq!(shown["replacesBundled"], false);
+
+    // 同じ名前（大文字小文字は区別しない）は、上書きを頼まれたときだけ書く
+    let again = json!({"text": answer("B"), "name": "Emo-Dark-2"});
+    assert_eq!(app.save_template(&again)["reason"], "exists");
+    assert!(!fs::read_to_string(&file).unwrap().contains("<body>B"));
+    let again = json!({"text": answer("B"), "name": "Emo-Dark-2", "overwrite": true});
     assert_eq!(
-        env.app
-            .dispatch(WindowKind::Preview, "open_templates_folder", &[]),
-        Some(json!({"ok": true}))
+        app.save_template(&again),
+        json!({"ok": true, "name": "emo-dark-2"})
+    );
+    assert!(fs::read_to_string(&file).unwrap().contains("<body>B"));
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    let checked = app.check_template(&json!({"text": answer("A"), "base": "emo-dark-2"}));
+    assert_eq!(checked["name"], "emo-dark-3");
+
+    let renamed = app.rename_template(&json!({"name": "emo-dark-2", "to": "夏の夜"}));
+    assert_eq!(renamed, json!({"ok": true, "name": "夏の夜"}));
+    assert!(!file.exists() && folder.join("夏の夜.html").exists());
+    assert_eq!(app.delete_template(&json!("夏の夜")), json!({"ok": true}));
+    assert!(!folder.join("夏の夜.html").exists());
+    assert_eq!(
+        app.delete_template(&json!("夏の夜"))["reason"],
+        "template_missing"
+    );
+}
+
+#[test]
+fn template_names_and_answers_that_cannot_be_used_are_refused() {
+    let env = Env::new();
+    let app = &env.app;
+    let save = |name: &str| app.save_template(&json!({"text": answer("A"), "name": name}));
+    for name in ["", "..", "../x", r"..\x", "a/b", "C:x", "CON", "nul.x"] {
+        assert_eq!(save(name)["reason"], "bad_name", "{name}");
+    }
+    for name in ["default", "Emo-Dark"] {
+        assert_eq!(save(name)["reason"], "bundled_name", "{name}");
+    }
+    for text in ["", "わかりました", "<html></html>"] {
+        let value = app.save_template(&json!({"text": text, "name": "x"}));
+        assert_eq!(value["reason"], "bad_template", "{text}");
+        let checked = app.check_template(&json!({"text": text, "base": "default"}));
+        assert!(checked["problem"].is_string(), "{checked}");
+        assert_eq!(checked["html"], "");
+    }
+    assert_eq!(
+        app.save_template(&json!({"name": "x"}))["reason"],
+        "bad_request"
+    );
+    assert!(!env.ud.join("templates").exists());
+
+    // 同梱のものは、名前を変えたり消したりできない
+    assert_eq!(
+        app.rename_template(&json!({"name": "default", "to": "x"}))["reason"],
+        "template_missing"
+    );
+    assert_eq!(
+        app.delete_template(&json!("default"))["reason"],
+        "template_missing"
+    );
+    assert_eq!(
+        app.delete_template(&json!("../settings"))["reason"],
+        "template_missing"
+    );
+    // 名前の変更でも、使えない名前と重なる名前は断る
+    assert_eq!(save("a")["ok"], true);
+    assert_eq!(save("b")["ok"], true);
+    for (to, reason) in [
+        ("B", "exists"),
+        ("CON", "bad_name"),
+        ("default", "bundled_name"),
+    ] {
+        let value = app.rename_template(&json!({"name": "a", "to": to}));
+        assert_eq!(value["reason"], reason, "{to}");
+    }
+    // 大文字小文字だけの変更はできる
+    assert_eq!(
+        app.rename_template(&json!({"name": "a", "to": "A"}))["name"],
+        "A"
+    );
+    assert_eq!(
+        group_names(&app.get_templates(), "自分のテンプレート"),
+        ["A", "b"]
+    );
+}
+
+#[test]
+fn renaming_and_deleting_templates_updates_the_settings() {
+    let p = PreviewEnv::new();
+    let app = p.app();
+    let ids = p.ids();
+    assert_eq!(app.open_preview(&ids, &json!({}))["ok"], true);
+    app.save_template(&json!({"text": bundled_default(), "name": "mine"}));
+    // 保存したら、そのまま使えるように選ばれている
+    assert_eq!(app.get_preview(&json!({}))["template"], "mine");
+    let shown = app.get_preview(&json!({"template": "mine", "hiddenColumns": ["bpm"]}));
+    assert_eq!(shown["template"], "mine");
+    assert_eq!(app.templates_changed()["changed"], false);
+
+    app.rename_template(&json!({"name": "mine", "to": "yours"}));
+    assert_eq!(app.templates_changed()["changed"], true);
+    let shown = app.get_preview(&json!({}));
+    assert_eq!(shown["template"], "yours");
+    assert_eq!(shown["warnings"], json!([]));
+    assert_eq!(hidden_ids(&shown), HashSet::from(["bpm".to_string()]));
+    assert_eq!(app.templates_changed()["changed"], false);
+    // 保存したファイルにも入っている
+    let saved = fs::read_to_string(p.env.ud.join("settings.json")).unwrap();
+    assert!(
+        saved.contains("yours") && !saved.contains("mine"),
+        "{saved}"
+    );
+
+    // 上書きしたら、前の中身に合わせた列の選択は使わない
+    app.save_template(&json!({"text": bundled_default(), "name": "yours", "overwrite": true}));
+    let shown = app.get_preview(&json!({}));
+    assert_ne!(hidden_ids(&shown), HashSet::from(["bpm".to_string()]));
+    // フォルダから手で消した後に、同じ名前で取り込んだときも同じ
+    app.get_preview(&json!({"template": "yours", "hiddenColumns": ["bpm"]}));
+    fs::remove_file(p.env.ud.join("templates").join("yours.html")).unwrap();
+    app.save_template(&json!({"text": bundled_default(), "name": "yours"}));
+    let shown = app.get_preview(&json!({"template": "yours"}));
+    assert_ne!(hidden_ids(&shown), HashSet::from(["bpm".to_string()]));
+
+    app.delete_template(&json!("yours"));
+    let shown = app.get_preview(&json!({}));
+    assert_eq!(shown["template"], "default");
+    assert_eq!(shown["warnings"], json!([]));
+
+    // 同梱と同じ名前で置いたものを消したら、同梱のものに戻る
+    fs::write(
+        p.env.ud.join("templates").join("emo-dark.html"),
+        bundled_default(),
+    )
+    .unwrap();
+    app.get_preview(&json!({"template": "emo-dark"}));
+    assert_eq!(
+        app.show_template(&json!("emo-dark"))["replacesBundled"],
+        true
+    );
+    app.delete_template(&json!("emo-dark"));
+    assert_eq!(app.show_template(&json!("emo-dark"))["own"], false);
+    assert_eq!(app.get_preview(&json!({}))["template"], "emo-dark");
+
+    // 大文字小文字の違う名前なら両方が並ぶ。同梱のものを隠す名前には変えられない
+    fs::write(
+        p.env.ud.join("templates").join("Emo-Dark.html"),
+        bundled_default(),
+    )
+    .unwrap();
+    assert_eq!(
+        app.show_template(&json!("Emo-Dark"))["replacesBundled"],
+        false
+    );
+    assert_eq!(
+        app.rename_template(&json!({"name": "Emo-Dark", "to": "emo-dark"}))["reason"],
+        "bundled_name"
+    );
+}
+
+#[test]
+fn template_prompt_and_html_are_copied_and_saved() {
+    let env = Env::new();
+    let app = &env.app;
+    let options = json!({"name": "default", "request": "青くして"});
+    assert_eq!(app.copy_template_prompt(&options), json!({"ok": true}));
+    let prompt = env.host.last_copied();
+    assert!(prompt.contains("青くして") && prompt.contains("<!--tracks-->"));
+    // 答えの代わりに依頼文を貼ったら、元のテンプレートを答えと取り違えずに知らせる
+    let checked = app.check_template(&json!({"text": prompt, "base": "default"}));
+    assert!(checked["problem"].as_str().unwrap().contains("依頼文です"));
+    assert_eq!(checked["fixable"], false);
+    assert_eq!(checked["html"], "");
+    // 会話の全体を貼ったときは、後ろの答えを読む
+    let talk = format!("{prompt}\n{}", answer("A"));
+    let checked = app.check_template(&json!({"text": talk, "base": "default"}));
+    assert_eq!(checked["problem"], Value::Null);
+    assert_eq!(checked["fixable"], false);
+
+    assert_eq!(app.copy_template_html(&json!("default"))["ok"], true);
+    assert_eq!(
+        env.host.last_copied(),
+        bundled_default().replace("\r\n", "\n")
+    );
+
+    // ウィンドウが閉じていれば、保存先を尋ねない
+    env.host.set_save_choice(Some(&env.root.join("prompt")));
+    assert_eq!(app.save_template_prompt(&options)["reason"], "cancelled");
+    assert_eq!(app.open_template_manager()["ok"], true);
+    let saved = app.save_template_prompt(&options);
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert_eq!(
+        fs::read_to_string(env.root.join("prompt.txt")).unwrap(),
+        prompt
+    );
+    let call = env
+        .host
+        .with(|s| s.save_calls.last().map(|c| c.file_name.clone()));
+    assert_eq!(call.as_deref(), Some("default_依頼文.txt"));
+    env.host.set_save_choice(Some(&env.root.join("t.html")));
+    assert_eq!(app.save_template_html(&json!("default"))["ok"], true);
+    assert!(env.root.join("t.html").exists());
+
+    for value in [
+        app.copy_template_prompt(&json!({"name": "ない"})),
+        app.copy_template_html(&json!("ない")),
+        app.show_template(&json!("ない")),
+    ] {
+        assert_eq!(value["reason"], "template_missing");
+    }
+
+    let broken = answer("A").replace("</html>", "");
+    assert_eq!(app.copy_fix_prompt(&json!(broken))["ok"], true);
+    assert!(env.host.last_copied().contains("全体がそろっていません"));
+    assert_eq!(app.copy_fix_prompt(&json!(answer("A")))["ok"], false);
+}
+
+#[test]
+fn template_file_is_picked_and_every_sample_renders() {
+    let env = Env::new();
+    let app = &env.app;
+    assert_eq!(app.pick_template_file()["reason"], "cancelled");
+    let file = env.root.join("パーティー.html");
+    fs::write(&file, answer("A")).unwrap();
+    env.host.with(|st| st.open_choice = Some(s(&file)));
+    let picked = app.pick_template_file();
+    assert_eq!(picked["name"], "パーティー");
+    assert_eq!(picked["text"], answer("A"));
+    fs::write(&file, [0x82, 0xa0]).unwrap();
+    assert_eq!(app.pick_template_file()["reason"], "not_utf8");
+    fs::write(&file, " ".repeat(1024 * 1024 + 1)).unwrap();
+    assert_eq!(app.pick_template_file()["reason"], "too_large");
+    fs::remove_file(&file).unwrap();
+    assert_eq!(app.pick_template_file()["reason"], "read_failed");
+
+    let listed = app.get_templates();
+    let names: Vec<Value> = listed["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|group| group["names"].as_array().unwrap().clone())
+        .collect();
+    assert!(names.len() >= 19);
+    for name in names {
+        let shown = app.show_template(&name);
+        assert_eq!(shown["ok"], true, "{name}");
+        assert_eq!(shown["own"], false, "{name}");
+    }
+}
+
+#[test]
+fn template_manager_opens_on_the_template_asked_for() {
+    let env = Env::new();
+    let app = &env.app;
+    assert_eq!(app.manage_template(&json!("emo-dark"))["ok"], true);
+    assert_eq!(app.get_templates()["focus"], "emo-dark");
+    // 選ぶのは 1 回だけ
+    assert_eq!(app.get_templates()["focus"], Value::Null);
+    app.manage_template(&json!("ない"));
+    assert_eq!(app.get_templates()["focus"], Value::Null);
+    env.host.with(|s| s.open_templates_fails = true);
+    assert_eq!(app.open_template_manager()["reason"], "open_failed");
+    // 閉じたときに戻す先として、どのウィンドウから開いたかを渡す
+    assert_eq!(
+        env.host.with(|s| s.templates_from.clone()),
+        [WindowKind::Preview, WindowKind::Preview, WindowKind::Main]
     );
 }
 
@@ -2493,6 +2910,11 @@ fn host_calls_do_not_hold_application_locks() {
     assert_eq!(p.app().copy_preview_image(&clip_args())["ok"], true);
     assert_eq!(p.app().save_preview_html(&json!({}))["ok"], true);
     assert_eq!(p.app().open_templates_folder()["ok"], true);
+    assert_eq!(p.app().manage_template(&json!("default"))["ok"], true);
+    let prompt = json!({"name": "default"});
+    assert_eq!(p.app().copy_template_prompt(&prompt)["ok"], true);
+    assert_eq!(p.app().save_template_prompt(&prompt)["ok"], true);
+    assert_eq!(p.app().pick_template_file()["reason"], "cancelled");
     p.env
         .host
         .with(|s| s.update_version = Some("0.4.0".to_string()));
@@ -3872,18 +4294,25 @@ fn preview_templates_are_grouped_by_the_meta() {
             (group["label"].as_str().unwrap().to_string(), names)
         })
         .collect();
-    // 決めた順、知らない見出し、見出しを書いていないものの順
+    // 自分のもの、自分で書いた独自の見出し、同梱のもの（決めた順）の順
     let labels: Vec<&str> = groups.iter().map(|(label, _)| label.as_str()).collect();
     assert_eq!(
         labels,
         [
+            "自分のテンプレート",
+            "Party",
             "基本",
             "印刷物",
             "エモ",
             "Electro Swing",
             "Kawaii Future",
-            "Party",
-            "自分で置いたもの"
+            "ハウス / ディスコ",
+            "テクノ",
+            "ドラムンベース / ジャングル",
+            "ヒップホップ / R&B",
+            "シティポップ / フューチャーファンク",
+            "ハードコア / トランス",
+            "アニソン / ボカロ"
         ]
     );
     let names_of = |label: &str| -> Vec<&str> {
@@ -3902,7 +4331,6 @@ fn preview_templates_are_grouped_by_the_meta() {
             "swing-dancecard",
             "swing-deco",
             "swing-marquee",
-            "swing-mine",
             "swing-playbill",
             "swing-shellac",
             "swing-speakeasy"
@@ -3913,7 +4341,11 @@ fn preview_templates_are_grouped_by_the_meta() {
         ["kawaii-magical", "kawaii-profile", "kawaii-sticker"]
     );
     assert_eq!(names_of("Party"), ["party"]);
-    assert_eq!(names_of("自分で置いたもの"), ["flyer", "mine"]);
+    // 同梱と同じ見出しを書いたもの（swing-mine）も、自分のものにまとめる
+    assert_eq!(
+        names_of("自分のテンプレート"),
+        ["flyer", "mine", "swing-mine"]
+    );
     // どの名前も、ちょうど 1 つの見出しに入る
     let mut all: Vec<&str> = groups
         .iter()

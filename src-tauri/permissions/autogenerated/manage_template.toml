@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-manage-template"
+description = "Enables the manage_template command without any pre-configured scope."
+commands.allow = ["manage_template"]
+
+[[permission]]
+identifier = "deny-manage-template"
+description = "Denies the manage_template command without any pre-configured scope."
+commands.deny = ["manage_template"]

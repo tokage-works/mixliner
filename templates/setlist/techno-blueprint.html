@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="テクノ">
+<title>{{title}}</title>
+<style>
+/* 自動車工場で焼いた青図（青い地に白い線の図面）に寄せる。区画の番号のある図枠、側面図と寸法線、右上の表題欄。
+   曲目は部品表で、左の寸法線が全曲の長さを測る。車輪の寸法 304.8 は 12 インチ盤の直径 */
+:root { color-scheme: dark; --l: #eaf2fb; }
+* { box-sizing: border-box; }
+html { background: #17468a; }
+/* 折って保管した紙の折り目を、地の上に薄く入れる */
+body { position: relative; width: max-content; min-width: 1080px; margin: 0; padding: 14px; color: var(--l); background-color: #17468a;
+  background-image: linear-gradient(90deg, transparent 0 359px, rgba(255,255,255,.13) 359px 360px, rgba(0,0,0,.1) 360px 362px, transparent 362px 719px, rgba(255,255,255,.13) 719px 720px, rgba(0,0,0,.1) 720px 722px, transparent 722px);
+  font-family: "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+/* 焼きむら */
+.tone { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.sheet { position: relative; padding: 22px; border: 1px solid var(--l); }
+.frame { padding: 0 0 20px; border: 3px solid var(--l); }
+.z { position: absolute; display: flex; font-size: 13px; line-height: 20px; text-align: center; }
+.z span { flex: 1; display: flex; align-items: center; justify-content: center; }
+.z.t, .z.b { left: 22px; right: 22px; height: 22px; }
+.z.t { top: 0; } .z.b { bottom: 0; }
+.z.l, .z.r { top: 22px; bottom: 22px; width: 22px; flex-direction: column; }
+.z.l { left: 0; } .z.r { right: 0; }
+.z.t span + span, .z.b span + span { box-shadow: -1px 0 0 var(--l); }
+.z.l span + span, .z.r span + span { box-shadow: 0 -1px 0 var(--l); }
+header { display: flex; width: 0; min-width: 100%; }
+.draw { flex: none; display: block; margin: 8px 14px 6px 18px; }
+.d { font: 19px "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", sans-serif; text-anchor: middle; fill: var(--l); }
+/* 表題欄。枠の線は図枠につながる */
+.block { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: 1fr auto auto; border: solid var(--l); border-width: 0 0 3px 3px; }
+.block > div { min-width: 0; grid-column: span 2; padding: 6px 12px 7px; border-top: 1px solid var(--l); }
+.block > .ttl { grid-column: 1 / -1; border-top: 0; }
+.block > .rt { border-left: 1px solid var(--l); }
+.block > .half { grid-column: span 3; }
+/* DJ 名が無ければ、日付が横いっぱいに広がる */
+.block > .dj:has(b:empty) { display: none; }
+.block > .dj:has(b:empty) + .half { grid-column: 1 / -1; border-left: 0; }
+.k { display: block; font-size: 12px; letter-spacing: .1em; color: #c4d8f0; }
+.block b { display: block; margin-top: 2px; font-size: 20px; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+h1 { margin: 7px 0 2px; font-size: 34px; letter-spacing: -.01em; font-weight: 600; line-height: 1.16; overflow-wrap: anywhere; word-break: auto-phrase; }
+.parts { position: relative; margin: 12px 20px 0 62px; }
+/* 部品表の高さを測る寸法線（何曲でも同じ形） */
+.dim { position: absolute; left: -34px; top: 27px; bottom: 0; width: 34px; border: solid var(--l); border-width: 1px 0; }
+.dim::before { content: ""; position: absolute; left: 10px; top: 0; bottom: 0; width: 1px; background: var(--l); }
+.dim i { position: absolute; left: 7px; width: 7px; height: 13px; background: var(--l); }
+.dim i:first-child { top: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.dim i:nth-child(2) { bottom: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.dim span { position: absolute; left: -18px; top: 50%; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); font-size: 15px; line-height: 22px; white-space: nowrap; }
+table { width: 1px; min-width: 100%; table-layout: fixed; border-collapse: collapse; border: 2px solid var(--l); }
+th { height: 26px; padding: 4px 9px 0; vertical-align: baseline; line-height: 17px; border: 1px solid var(--l); border-bottom-width: 2px; font-size: 13px; font-weight: 400; letter-spacing: .06em; text-align: left; white-space: nowrap; overflow: hidden; }
+td { height: 31px; padding: 5px 9px 0; vertical-align: baseline; line-height: 20px; border: solid rgba(234,242,251,.5); border-width: 0 1px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+th[data-col="index"] { width: 46px; } th[data-col="offset"] { width: 92px; } th[data-col="start"] { width: 66px; }
+th[data-col="title"] { width: 454px; } th[data-col="artist"] { width: 214px; }
+th[data-col="album"] { width: 190px; } th[data-col="genre"] { width: 140px; } th[data-col="bpm"] { width: 56px; } th[data-col="key"] { width: 54px; }
+th[data-col="label"] { width: 150px; } th[data-col="comment"] { width: 180px; }
+/* 経過が主役。1:02:33 まで入る幅で、桁を右でそろえる。開始時刻は出したときだけ隣に小さく並ぶ */
+td[data-col="index"], td[data-col="bpm"], [data-col="offset"], [data-col="start"] { text-align: right; }
+td[data-col="offset"] { font-size: 20px; font-weight: 600; }
+td[data-col="title"] { font-size: 17px; font-weight: 600; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="tone" aria-hidden="true"><filter id="mt" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".006 .011" numOctaves="5" seed="4"/><feColorMatrix values="0 0 0 0 .03  0 0 0 0 .12  0 0 0 0 .32  2.2 0 0 0 -.85"/></filter><rect width="100%" height="100%" filter="url(#mt)" opacity=".6"/></svg>
+<div class="sheet">
+<div class="z t"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="z b"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="z l"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span></div><div class="z r"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span><span>F</span></div>
+<div class="frame">
+<header>
+<svg class="draw" width="410" height="192" viewBox="0 10 600 281"><defs><marker id="ar" viewBox="0 0 12 6" refX="11.5" refY="3" markerWidth="16" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 .4 12 3 0 5.6Z" fill="#eaf2fb"/></marker><pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" stroke="#eaf2fb" stroke-width="1"/></pattern></defs>
+<g fill="none" stroke="#eaf2fb" stroke-width="1.6">
+<path stroke-width="3.2" stroke-linejoin="round" d="M44 200V172L50 146 66 141 186 128 244 76Q250 71 260 71L398 69Q408 69 415 75L462 121 540 126Q550 127 552 137L556 172V196L550 204H496A46 46 0 0 0 404 204H192A46 46 0 0 0 100 204H50Z"/>
+<path d="M206 126 251 84H316V126ZM325 126V84H392Q398 84 403 88L440 126ZM320 72V200M196 128 198 158Q200 190 208 204M446 124 440 150Q412 158 404 176M44 172H98M502 172H556M193 172H404M186 128H462M66 141 58 172M540 126 534 172"/>
+<path d="M330 142h22v5h-22ZM206 142h22v5h-22ZM50 150h16l-3 14H47ZM537 140h14l3 18h-16Z"/><path d="M38 176h22v12H38ZM540 176h22v12h-22Z" fill="url(#hat)"/><path d="M190 122l-14-8h16l8 8Z"/>
+<circle cx="146" cy="196" r="40" stroke-width="2.2"/><circle cx="146" cy="196" r="26"/><circle cx="146" cy="196" r="23"/><circle cx="146" cy="196" r="15" stroke-dasharray="4 5.42"/><circle cx="146" cy="196" r="6"/><path d="M96 196H196M146 146V252" stroke-width=".9" stroke-dasharray="14 3 3 3"/><circle cx="450" cy="196" r="40" stroke-width="2.2"/><circle cx="450" cy="196" r="26"/><circle cx="450" cy="196" r="23"/><circle cx="450" cy="196" r="15" stroke-dasharray="4 5.42"/><circle cx="450" cy="196" r="6"/><path d="M400 196H500M450 146V252" stroke-width=".9" stroke-dasharray="14 3 3 3"/>
+<path stroke-width="2.2" d="M14 236H586"/>
+<g stroke-width="1.3"><path d="M38 194V288M562 194V288M146 252V270M450 252V270M260 66V28M398 64V28M402 69H594M566 236H594"/><path d="M146 264L450 264" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M38 284L562 284" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M260 34L398 34" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M588 69L588 236" marker-start="url(#ar)" marker-end="url(#ar)"/><path d="M118 168 84 92H12" marker-start="url(#ar)"/></g></g>
+<g class="d"><text x="298" y="260">2 560</text><text x="298" y="281">4 410</text><text x="329" y="30">1 165</text><text x="48" y="86">⌀ 304.8</text><text transform="translate(584 152) rotate(-90)">1 400</text></g></svg>
+<div class="block">
+<div class="ttl"><span class="k">名称 TITLE</span><h1>{{title}}</h1></div>
+<div class="half dj"><span class="k">製図 DRAWN BY</span><b>{{dj}}</b></div>
+<div class="half rt"><span class="k">日付 DATE</span><b>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></b></div>
+<div><span class="k">員数 TRACKS</span><b>{{track_count}}</b></div>
+<div class="rt"><span class="k">尺度 SCALE</span><b>1 : 20</b></div>
+<div class="rt"><span class="k">単位 UNIT</span><b>mm</b></div>
+</div>
+</header>
+<div class="parts">
+<div class="dim"><i></i><i></i><span>全 {{track_count}} 曲</span></div>
+<table>
+<thead>
+<tr><th data-col="index">番号</th><th data-col="offset">経過</th><th data-col="start">時刻</th><th data-col="title">曲名</th><th data-col="artist">製作</th><th data-col="album">アルバム</th><th data-col="genre">種別</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">製造元</th><th data-col="comment">記事</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index">{{index}}</td><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td><td data-col="title">{{title}}</td><td data-col="artist">{{artist}}</td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</body>
+</html>

@@ -113,7 +113,7 @@
           <label class="choice">
             <input type="radio" name="played-mode" value="manual" />
             手動で指定
-            <input type="number" id="played-manual" min="0" max="9999" step="1" />
+            <input type="text" id="played-manual" inputmode="numeric" maxlength="4" />
             秒
           </label>
           <p class="note">
@@ -122,16 +122,17 @@
         </fieldset>
         <label class="field">
           表示の時刻帯
-          <input type="text" id="time-zone" list="zones" spellcheck="false" />
-          <datalist id="zones">
-            <option value="Asia/Tokyo"></option>
-            <option value="UTC"></option>
-            <option value="Asia/Seoul"></option>
-            <option value="Europe/London"></option>
-            <option value="Europe/Berlin"></option>
-            <option value="America/New_York"></option>
-            <option value="America/Los_Angeles"></option>
-          </datalist>
+          <select id="time-zone">
+            <optgroup id="zones" label="よく使う">
+              <option>Asia/Tokyo</option>
+              <option>UTC</option>
+              <option>Asia/Seoul</option>
+              <option>Europe/London</option>
+              <option>Europe/Berlin</option>
+              <option>America/New_York</option>
+              <option>America/Los_Angeles</option>
+            </optgroup>
+          </select>
         </label>
         <label class="field">
           DJ 名（Mixcloud CUE の PERFORMER、セトリの見出し）
@@ -153,14 +154,14 @@
           master.db の場所（空なら自動）
           <input type="text" id="db-path" spellcheck="false" />
         </label>
-        <label class="field">
-          鍵の取得元 URL（1 行に 1 つ、https のみ）
-          <textarea id="key-sources" rows="3" spellcheck="false"></textarea>
-          <span class="note">
+        <div class="field">
+          <label for="key-sources">鍵の取得元 URL（1 行に 1 つ、https のみ）</label>
+          <textarea id="key-sources" rows="3" spellcheck="false" aria-describedby="key-sources-note"></textarea>
+          <span id="key-sources-note" class="note">
             保存済みの鍵と rekordbox の設定で開けないときだけアクセスします。取得した値は、実際に
             master.db を開けた場合にだけ使います。
           </span>
-        </label>
+        </div>
         <fieldset>
           <legend>データベースの鍵</legend>
           <dl class="facts">
@@ -192,11 +193,11 @@
     <dialog id="dj-dialog" class="dialog">
       <form id="dj-form" method="dialog">
         <h2>DJ 名</h2>
-        <label class="field">
-          この書き出しの DJ 名
-          <input type="text" id="dj-dialog-name" maxlength="200" spellcheck="false" />
-          <span class="note">JSON の meta.dj_name に入ります。空なら null。</span>
-        </label>
+        <div class="field">
+          <label for="dj-dialog-name">この書き出しの DJ 名</label>
+          <input type="text" id="dj-dialog-name" maxlength="200" spellcheck="false" aria-describedby="dj-dialog-note" />
+          <span id="dj-dialog-note" class="note">JSON の meta.dj_name に入ります。空なら null。</span>
+        </div>
         <div class="dialog-actions">
           <button type="button" id="dj-cancel">キャンセル</button>
           <button type="submit" id="dj-export" class="primary" value="export">書き出す</button>
@@ -218,15 +219,29 @@
 
     <dialog id="about-dialog" class="dialog">
       <form method="dialog">
-        <h2>Mixliner</h2>
-        <p id="about-build" class="about-build"></p>
-        <p class="about-author">制作：<button type="button" class="link" data-link="site">tokage works</button></p>
-        <p class="about-links">
-          <button type="button" class="link" data-link="github">GitHub</button>
-          <button type="button" class="link" data-link="x">X</button>
-          <button type="button" class="link" data-link="booth">BOOTH</button>
-        </p>
-        <p class="about-note">使い方、更新履歴、不具合の報告は GitHub のページにあります。</p>
+        <div class="about-plate">
+          <svg viewBox="0 0 480 84" aria-hidden="true">
+            <path class="about-wave" d="M3 38v12M8 35v18M13 30v28M18 31v26M23 27v34M28 27v34M33 28v32M38 25v38M43 35v18M48 34v20M53 30v28M58 31v26M63 32v24M68 33v22M73 37v14M78 37v14M83 36v16M101.5 33v22M106.5 29v30M111.5 27v34M116.5 20v48M121.5 24v40M126.5 16v56M131.5 20v48M136.5 20v48M141.5 31v26M146.5 31v26M151.5 17v54M156.5 24v40M161.5 23v42M166.5 26v36M171.5 31v26M176.5 33v22M181.5 34v20M186.5 34v20M204.5 37v14M209.5 30v28M214.5 27v34M219.5 26v36M224.5 22v44M229.5 32v24M234.5 33v22M239.5 24v40M244.5 28v32M249.5 34v20M254.5 35v18M259.5 35v18M278 33v22M283 28v32M288 27v34M293 20v48M298 24v40M303 20v48M308 15v58M313 19v50M318 16v56M323 20v48M328 28v32M333 28v32M338 18v52M343 17v54M348 24v40M353 24v40M358 28v32M363 32v24M368 32v24M373 31v26M378 30v28M397 36v16M402 31v26M407 30v28M412 24v40M417 22v44M422 18v52M427 19v50M432 22v44M437 32v24M442 31v26M447 27v34M452 26v36M457 30v28M462 33v22M467 36v16M472 33v22M477 35v18" />
+            <path class="about-cue" d="M87 4h10l-5 6zM90.5 8h3v72h-3zM191 4h10l-5 6zM194.5 8h3v72h-3zM263 4h10l-5 6zM266.5 8h3v72h-3zM383 4h10l-5 6zM386.5 8h3v72h-3z" />
+          </svg>
+          <h2>Mixliner</h2>
+          <p class="about-lead">rekordbox の再生履歴から、開始時刻つきのセトリを作る</p>
+          <p id="about-build" class="about-build"></p>
+        </div>
+        <div class="about-links">
+          <button type="button" class="about-link" data-link="github">
+            <span class="about-link-name">GitHub</span><span>使い方、更新履歴、不具合の報告</span>
+          </button>
+          <button type="button" class="about-link" data-link="site">
+            <span class="about-link-name">tokage works</span><span>制作</span>
+          </button>
+          <button type="button" class="about-link" data-link="x">
+            <span class="about-link-name">X</span><span>@vrctokage</span>
+          </button>
+          <button type="button" class="about-link" data-link="booth">
+            <span class="about-link-name">BOOTH</span><span>tokageworks.booth.pm</span>
+          </button>
+        </div>
         <div class="dialog-actions">
           <button type="submit" id="about-close" class="primary">閉じる</button>
         </div>

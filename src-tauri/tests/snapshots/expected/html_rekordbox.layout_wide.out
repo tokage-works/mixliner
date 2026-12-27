@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="mixliner:played-time" content="15">
 <meta name="mixliner:width" content="1280">
-<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=曲ごとの開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
-<meta name="mixliner:hidden" content="genre rating length label remixer composer original_artist year play_count my_tag comment">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;offset=経過;start=曲ごとの開始時刻;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="mixliner:hidden" content="genre rating length start label remixer composer original_artist year play_count my_tag comment">
 <meta name="mixliner:group" content="基本">
 <title>Setlist 2026-11-01</title>
 <style>
@@ -35,7 +35,7 @@ img[src=""] { visibility: hidden; }
 .kn:empty { display: none; }
 th[data-col="index"] { width: 44px; }
 th[data-col="artwork"] { width: 48px; }
-th[data-col="title"] { width: 344px; }
+th[data-col="title"] { width: 408px; }
 th[data-col="artist"] { width: 240px; }
 th[data-col="album"] { width: 220px; }
 th[data-col="genre"] { width: 120px; }
@@ -54,7 +54,7 @@ th[data-col="play_count"] { width: 64px; }
 th[data-col="my_tag"] { width: 220px; }
 th[data-col="comment"] { width: 240px; }
 </style>
-<style data-mixliner-hidden>[data-col="comment"],[data-col="composer"],[data-col="genre"],[data-col="label"],[data-col="length"],[data-col="my_tag"],[data-col="original_artist"],[data-col="play_count"],[data-col="rating"],[data-col="remixer"],[data-col="year"]{display:none!important}</style><style data-mixliner-layout>th[data-col="title"]{width:300px!important;min-width:300px!important;max-width:300px!important}th[data-col="artist"]{width:220px!important;min-width:220px!important;max-width:220px!important}th[data-col="key"]{width:90px!important;min-width:90px!important;max-width:90px!important}th[data-col="bpm"]{width:16px!important;min-width:16px!important;max-width:16px!important}table{width:1400px!important}body{width:1500px!important}</style></head>
+<style data-mixliner-hidden>[data-col="comment"],[data-col="composer"],[data-col="genre"],[data-col="label"],[data-col="length"],[data-col="my_tag"],[data-col="original_artist"],[data-col="play_count"],[data-col="rating"],[data-col="remixer"],[data-col="start"],[data-col="year"]{display:none!important}</style><style data-mixliner-layout>th[data-col="title"]{width:300px!important;min-width:300px!important;max-width:300px!important}th[data-col="artist"]{width:220px!important;min-width:220px!important;max-width:220px!important}th[data-col="key"]{width:90px!important;min-width:90px!important;max-width:90px!important}th[data-col="bpm"]{width:16px!important;min-width:16px!important;max-width:16px!important}table{width:1400px!important}body{width:1500px!important}</style></head>
 <body>
 <div class="band"><b>Setlist 2026-11-01</b><span class="sub"><span>2026-11-01<span class="st" data-col="set_start"> 12:00</span></span><span></span><span>8 曲</span></span></div>
 <table>

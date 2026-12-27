@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start bpm key album genre label comment">
+<meta name="mixliner:group" content="テクノ">
+<title>{{title}}</title>
+<style>
+/* 発電所跡のクラブの、コンクリート打ち放しの壁に寄せる。上は合板の型枠（目地とセパレーターの穴）、
+   下は杉板の型枠の跡で、板 1 枚が 1 曲。題名は型紙で吹き付けた文字（横のつなぎで切れる）、黄は塗った帯だけ */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #a9aaa5; }
+body { position: relative; width: 760px; margin: 0; padding: 0 0 26px; overflow-x: hidden; background: #a9aaa5; color: #1d1e1b;
+  font-family: "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+.tex { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+header { position: relative; padding: 31px 40px 28px; }
+.form { position: absolute; left: 0; width: 760px; height: 34px; display: block; }
+.form.a { top: 0; } .form.z { bottom: 0; }
+/* 金網つきの作業灯と、上から下りてくる電線管。壁を照らす明かりはこの 1 灯だけ */
+/* slop-ok: 作業灯が壁を照らす明かり */
+.lit { position: absolute; inset: 0; background: radial-gradient(circle at 660px 98px, rgba(255,247,214,.85), rgba(255,247,214,.42) 92px, rgba(255,247,214,0) 280px), linear-gradient(90deg, rgba(40,41,37,.22), transparent 300px); }
+.lamp { position: absolute; left: 610px; top: 0; }
+.joint { position: absolute; top: 0; bottom: 0; width: 3px; background: linear-gradient(90deg, #6f706b 0 2px, #c9cac5 2px); }
+h1 { position: relative; max-width: 550px; min-height: 124px; margin: 0; font-family: "Impact", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 58px; font-weight: 700; line-height: 62px; letter-spacing: .035em; color: #1d1e1b; overflow-wrap: anywhere; word-break: auto-phrase; filter: url(#spray);
+  -webkit-mask: linear-gradient(#000 0 37px, transparent 37px 40px, #000 40px) 0 0 / 100% 62px; mask: linear-gradient(#000 0 37px, transparent 37px 40px, #000 40px) 0 0 / 100% 62px; }
+/* 塗った黄色の帯 */
+.band { position: relative; padding: 9px 40px 8px; font-size: 20px; font-weight: 700; letter-spacing: .04em; }
+.band::before { content: ""; position: absolute; inset: 0; background: #f0bd1c; filter: url(#spray); }
+.band p { position: relative; margin: 0; }
+.band p > span:empty { display: none; }
+.band p > span:not(:empty) ~ span:not(:empty)::before { content: ""; display: inline-block; width: 14px; height: 14px; margin: 0 12px -1px; background: #1d1e1b; clip-path: polygon(35% 0, 100% 0, 65% 100%, 0 100%); }
+.list { position: relative; margin-top: 0; }
+/* 杉板 1 枚が 1 曲。板ごとに色の濃さと継ぎ目の場所が違う */
+.row { position: relative; display: flex; align-items: center; height: 35px; padding: 0 40px; white-space: nowrap; background: rgba(255,255,255,.26); border-top: 1px solid rgba(255,255,255,.42); border-bottom: 1.5px solid rgba(40,41,37,.6); }
+.row:nth-child(3n+1) { background: rgba(255,255,255,.4); }
+.row:nth-child(5n+3) { background: rgba(255,255,255,.12); }
+.row:nth-child(7n+5) { background: rgba(255,255,255,.48); }
+.row::before { content: ""; position: absolute; top: 0; bottom: 0; left: 18px; width: 1.5px; background: rgba(40,41,37,.5); }
+.row:nth-child(2n)::before { left: 740px; }
+.row:nth-child(3n)::before { left: 26px; }
+.row > * { position: relative; }
+.no { flex: none; width: 26px; font-size: 15px; font-weight: 700; }
+/* 経過が主役。1:02:33 まで入る幅で右にそろえる。開始時刻は出したときだけ隣に小さく並ぶ */
+.offset { flex: none; width: 88px; margin-right: 16px; text-align: right; font-family: "Impact", "BIZ UDPGothic", "Yu Gothic UI", sans-serif; font-size: 23px; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lead { flex: 0 1 auto; display: flex; align-items: baseline; gap: inherit; }
+.title { flex: 0 1 auto; font-size: 18px; font-weight: 700; }
+.artist { flex: 0 .4 auto; font-size: 15px; color: #1d1e1b; }
+/* 足した列は、曲名とアーティストの残りの幅に続けて書く */
+.more { flex: 1 1 0; font-size: 13px; }
+.more span:not(:empty) { margin-right: 10px; }
+.main span:empty { display: none; }
+.bpm, .key, .start { flex: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.bpm { width: 44px; } .key { width: 48px; } .start { width: 42px; margin-right: 16px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="tex" aria-hidden="true"><defs>
+<filter id="con" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".009 .014" numOctaves="6" seed="11"/><feColorMatrix values="0 0 0 0 .2  0 0 0 0 .2  0 0 0 0 .18  1.5 0 0 0 -.56"/></filter>
+<filter id="pit" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 .16  0 0 0 0 .16  0 0 0 0 .14  9 0 0 0 -6.5"/></filter>
+<filter id="wood" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".005 .22" numOctaves="4" seed="8"/><feColorMatrix values="0 0 0 0 .18  0 0 0 0 .18  0 0 0 0 .16  2 0 0 0 -.86"/></filter>
+<filter id="spray" x="-2%" y="-4%" width="104%" height="108%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="3" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".35" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -7 0 0 0 5.7"/><feComposite in="d" operator="in"/></filter>
+<radialGradient id="pg" cx=".5" cy=".75" r=".75"><stop offset="0" stop-color="#6d6e69"/><stop offset="1" stop-color="#31322e"/></radialGradient>
+<linearGradient id="ru" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b3f22" stop-opacity=".6"/><stop offset="1" stop-color="#6b3f22" stop-opacity="0"/></linearGradient><g id="p"><path d="M-4 6L-2.500 32L0 26L2 44L4 6Z" fill="url(#ru)"/><circle r="10.5" cy="1.5" fill="#d2d3ce"/><circle r="10.5" fill="#585954"/><circle r="9" fill="url(#pg)"/><circle r="2.6" cy="1" fill="#1c1d1a"/></g>
+</defs><rect width="100%" height="100%" filter="url(#con)"/><rect width="100%" height="100%" filter="url(#pit)" opacity=".6"/></svg>
+<header>
+<div class="joint" style="left:127px"></div><div class="joint" style="left:463px"></div><div class="lit"></div>
+<svg class="form a" viewBox="0 0 760 34"><use href="#p" transform="translate(44 15) scale(.8)"/><use href="#p" transform="translate(212 15) scale(.8)"/><use href="#p" transform="translate(380 15) scale(.8)"/><use href="#p" transform="translate(548 15) scale(.8)"/><use href="#p" transform="translate(716 15) scale(.8)"/></svg><svg class="form z" viewBox="0 0 760 34"><use href="#p" transform="translate(44 17) scale(.8)"/><use href="#p" transform="translate(212 17) scale(.8)"/><use href="#p" transform="translate(380 17) scale(.8)"/><use href="#p" transform="translate(548 17) scale(.8)"/><use href="#p" transform="translate(716 17) scale(.8)"/></svg>
+<svg class="lamp" width="101" height="169" viewBox="0 8 140 234" aria-hidden="true">
+<path d="M76 0V60" stroke="#2b2c28" stroke-opacity=".35" stroke-width="12"/><path d="M70 0V60" stroke="#3a3c38" stroke-width="12"/><path d="M67 0V60" stroke="#8b8d87" stroke-width="3"/>
+<path d="M56 18h28v9H56z" fill="#24251f"/><g fill="#8b8d87"><circle cx="60" cy="22.500" r="2"/><circle cx="80" cy="22.500" r="2"/></g>
+<path d="M54 46h32v18H54z" fill="#24251f"/>
+<ellipse cx="77" cy="152" rx="52" ry="88" fill="#2b2c28" opacity=".35"/>
+<ellipse cx="70" cy="144" rx="52" ry="88" fill="#24251f"/><ellipse cx="70" cy="144" rx="47" ry="83" fill="#4b4e48"/><ellipse cx="70" cy="144" rx="38" ry="72" fill="#e9c65a"/><ellipse cx="70" cy="144" rx="33" ry="66" fill="#fff3c4"/><ellipse cx="70" cy="140" rx="15" ry="36" fill="#ffffff"/>
+<g fill="none" stroke="#24251f" stroke-width="5"><path d="M46 78Q38 144 46 210M70 64V224M94 78Q102 144 94 210M28 112H112M24 144H116M28 176H112"/></g>
+<g fill="none" stroke="#8b8d87" stroke-width="1.200"><path d="M44 80Q36 144 44 208M68.500 66V222M92 80Q100 144 92 208M30 110.500H110M26 142.500H114M30 174.500H110"/></g>
+<g fill="#8b8d87" stroke="#24251f" stroke-width="1.500"><circle cx="31" cy="92" r="4.500"/><circle cx="109" cy="92" r="4.500"/><circle cx="31" cy="196" r="4.500"/><circle cx="109" cy="196" r="4.500"/></g></svg>
+<h1>{{title}}</h1>
+</header>
+<div class="band"><p><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{dj}}</span><span>{{track_count}} TRACKS</span></p></div>
+<div class="list">
+<svg class="tex" aria-hidden="true"><rect width="100%" height="100%" filter="url(#wood)" opacity=".6"/></svg>
+<div class="rows">
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><span class="offset" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><div class="main"><span class="lead"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span></span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</div>
+</div>
+</body>
+</html>

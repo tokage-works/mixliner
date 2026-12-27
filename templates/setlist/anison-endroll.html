@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="アニソン / ボカロ">
+<title>{{title}}</title>
+<style>
+/* テレビアニメのエンディングの画面に寄せる。黒い地の左に止め絵、右に「役割（小さく右寄せ）＋名前（大きく左寄せ）」の組。
+   役割の位置にアーティスト、名前の位置に曲名を置く。色は止め絵だけに任せる */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #000; }
+body { width: 1080px; margin: 0; padding: 44px 44px 40px; background: #000; color: #fff; display: grid; grid-template-columns: 352px 1fr; column-gap: 38px;
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 16px; line-height: 1.25; }
+/* 止め絵は、右の長さに入る枚数だけを出す（入らない絵は次の列に折り返して隠れる） */
+.stills { position: relative; min-height: 198px; }
+.reel { position: absolute; inset: 0; display: flex; flex-flow: column wrap; row-gap: 18px; justify-content: space-between; align-content: flex-start; overflow: hidden; }
+.reel svg { flex: none; display: block; width: 352px; height: 198px; }
+main { min-width: 0; }
+h1 { margin: 0; font-size: 36px; font-weight: 700; line-height: 1.25; letter-spacing: .02em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 12px 0 26px; font-size: 15px; color: #c9c9c9; letter-spacing: .04em; }
+.meta span:empty { display: none; }
+.meta > span + span { margin-left: 1.6em; }
+.row { display: flex; align-items: baseline; height: 34px; padding-top: 6px; white-space: nowrap; }
+.no { flex: none; width: 30px; font-size: 12px; color: #8c8c8c; font-variant-numeric: tabular-nums; }
+/* 経過は右寄せ。本文の書体は 1 だけ細いので、数字の幅がそろう書体を使う */
+.offset { flex: none; width: 58px; text-align: right; font-family: "Segoe UI", "Yu Gothic UI", sans-serif; font-size: 17px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
+.start { flex: none; width: 52px; text-align: right; font-size: 12px; color: #8c8c8c; font-variant-numeric: tabular-nums; }
+.artist { flex: none; width: 152px; margin: 0 22px 0 12px; text-align: right; font-size: 14px; color: #d6d6d6; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; min-width: 0; font-size: 17px; font-weight: 700; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; }
+.more { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #b4b4b4; }
+.more > span { margin-left: 12px; }
+.side { flex: none; display: flex; justify-content: flex-end; font-size: 13px; color: #b4b4b4; font-variant-numeric: tabular-nums; }
+.side > span { min-width: 30px; margin-left: 12px; text-align: right; }
+.more > span:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+/* 最後の 1 枚：構成の名前と「つづく」 */
+.last { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 30px; }
+.by { display: flex; align-items: baseline; }
+.by i { width: 152px; margin: 0 22px 0 12px; text-align: right; font-style: normal; font-size: 14px; color: #d6d6d6; }
+.by b { font-size: 21px; letter-spacing: .06em; }
+.by:has(b:empty) { visibility: hidden; }
+.next { font-family: "Yu Mincho", "BIZ UDPMincho", serif; font-weight: 600; font-size: 30px; line-height: 1; letter-spacing: .16em; }
+</style>
+</head>
+<body>
+<div class="stills"><div class="reel" aria-hidden="true">
+<svg id="a" viewBox="0 0 384 216"><path fill="#a9434f" d="M0 0h384v216H0z"/><path fill="#d8604c" d="M0 34q90-14 190-2t194-6v190H0z"/><path fill="#f08a4b" d="M0 70q120-16 220-4t164-8v158H0z"/><path fill="#fbb95f" d="M0 104q150-10 384-6v118H0z"/><circle cx="256" cy="112" r="31" fill="#fff1bd"/><path fill="#f7a668" d="M20 48q26-16 48-4 16-14 38-2 24-2 34 8H20zM280 40q18-14 40-4 20-8 44 6z"/><path fill="#8c3c56" d="M0 134v-10h14v-8h12v10h18v-16h10v14h22v-7h16v9h24v-13h8v11h30v-6h22v8h30v-11h12v11h34v-8h20v6h30v-15h9v13h26v-7h22v11h25v8z"/><path fill="#e98a55" d="M0 134h384v34H0z"/><path fill="#ffe7a6" d="M232 138h50v3h-50zM240 145h36v3h-36zM226 152h44v3h-44zM246 159h26v3h-26zM60 142h40v2H60zM130 150h34v2h-34zM320 146h40v2h-40z"/><path fill="none" stroke="#4a2140" stroke-width="3" d="M0 124h384M4 124l18-24 18 24 18-24 18 24 18-24 18 24 18-24 18 24 18-24 18 24M22 100h144"/><path fill="#4a2140" d="M36 124h7v40h-7zM112 124h7v40h-7zM196 124h7v40h-7zM290 124h7v40h-7zM180 108h132q6 0 6 6v8H180z"/><path fill="#ffd98a" d="M186 111h11v6h-11zM201 111h11v6h-11zM216 111h11v6h-11zM234 111h11v6h-11zM249 111h11v6h-11zM264 111h11v6h-11zM282 111h11v6h-11zM297 111h11v6h-11z"/><path fill="#5b2a45" d="M0 158q120-6 214 14t170 14v30H0z"/><path fill="#2c1530" d="M0 176q130-4 226 14t158 12v14H0z"/><path fill="#2c1530" d="M340 14h6v190h-6zM322 26h42v4h-42zM326 40h34v4h-34zM328 20h4v7h-4zM354 20h4v7h-4z"/><path fill="none" stroke="#2c1530" stroke-width="1.5" d="M0 8q190 44 326 18M0 24q190 40 326 18M360 28l24-4M360 42l24-3"/><path fill="#2c1530" d="M118 134a7 7 0 1 1 9 6l4 4 2 12 7 3-1 3-10-2-2-7v9l5 9 1 15h-4l-3-13-5-7-3 9-9 12-4-3 8-11 2-10v-14q0-6 5-8zM103 150l12-3 3 11-12 3z"/></svg>
+<svg id="b" viewBox="0 0 384 216"><path fill="#3a2d4d" d="M0 0h384v216H0z"/><path fill="#f3a05d" d="M44 18h296v116H44z"/><path fill="#fbc678" d="M44 76q150-12 296 0v58H44z"/><path fill="#ffe9b4" d="M44 104q150-8 296 2v28H44z"/><path fill="#fff3d2" d="M210 40q20-16 40-4 20-10 38 6 16-2 22 8H200q0-8 10-10z"/><path fill="#a9566a" d="M44 134v-14h30v-9h22v12h42v-16h12v14h50v-8h26v10h40v-13h20v10h54v14z"/><path fill="#241b33" d="M38 12h308v7H38zM38 132h308v8H38zM38 12h7v128h-7zM339 12h7v128h-7zM138 12h6v128h-6zM240 12h6v128h-6zM38 50h308v4H38z"/><path fill="#fde2c8" d="M20 8h62q-4 40 10 70t-4 78q-22 10-40-2-18 8-30-2 8-70 2-144z"/><path fill="#e3b0a3" d="M38 8h8q-2 60 2 146l-8 2Q34 90 38 8zM62 8h7q0 40 11 72t-3 74l-7 3q10-46 1-74T62 8z"/><path fill="#fde2c8" d="M326 8h42q-6 74 2 146-20 10-36-2 6-70-8-144z"/><path fill="#e3b0a3" d="M346 8h7q-4 70 2 148l-8 1q-4-80-1-149z"/><path fill="#5d4259" d="M0 176h384v40H0z"/><path fill="#d98a5e" d="M96 176h84l-30 40H48zM196 176h84l-22 40H160z"/><path fill="#1d1529" d="M146 150h92v8h-92zM152 158h5v52h-5zM227 158h5v52h-5zM156 158h72v12h-72zM270 158h84v8h-84zM276 166h5v46h-5zM343 166h5v46h-5zM280 166h64v11h-64zM60 164h74v7H60zM64 171h5v40h-5zM125 171h5v40h-5z"/><path fill="#c8564d" d="M172 140h30v10h-30z"/><path fill="#f6e7c9" d="M170 146h34v4h-34zM206 144q0-16 3-22l4 1-3 27h-4z"/></svg>
+<svg id="c" viewBox="0 0 384 216"><path fill="#232a5c" d="M0 0h384v216H0z"/><path fill="#36407c" d="M0 78q180-20 384 0v138H0z"/><path fill="#5b5c9c" d="M0 116q180-14 384 2v98H0z"/><path fill="#e3879a" d="M0 146q180-10 384 2v68H0z"/><circle cx="74" cy="46" r="17" fill="#fff4cf"/><circle cx="82" cy="41" r="15" fill="#232a5c"/><path fill="none" stroke="#fff4cf" stroke-width="2" stroke-linecap="round" d="M140 26h0M176 58h0M226 22h0M262 52h0M340 30h0M22 84h0M118 74h0M356 74h0"/><path fill="#1b1f45" d="M0 170v-28l24-16 24 16v-8h40v18h26v-30h30v30h58v-14l26-16 28 16v10h40v-24h36v22h52v24z"/><path fill="#ffd57a" d="M12 146h8v8h-8zM58 144h7v7h-7zM122 132h6v6h-6zM132 144h6v6h-6zM222 142h9v8h-9zM304 134h7v7h-7zM318 146h7v7h-7z"/><path fill="#12142f" d="M0 168h384v48H0z"/><path fill="#7c81b5" d="M0 182h384v3H0zM0 200h384v4H0z"/><path fill="#12142f" d="M252 26h9v180h-9z"/><path stroke="#ffc93d" stroke-width="10" d="m226 26 62 36M288 26l-62 36"/><path stroke="#12142f" stroke-width="10" stroke-dasharray="9 9" d="m226 26 62 36M288 26l-62 36"/><path fill="#12142f" d="M218 82h78v24h-78z"/><circle cx="234" cy="94" r="10" fill="#ff4a4a"/><circle cx="280" cy="94" r="10" fill="#5e2030"/><path fill="#12142f" d="M240 146h34v62h-34z"/><path stroke="#ffc93d" stroke-width="8" d="M0 158h244"/><path stroke="#12142f" stroke-width="8" stroke-dasharray="22 22" d="M0 158h244"/></svg>
+<svg id="d" viewBox="0 0 384 216"><path fill="#0f1b3d" d="M0 0h384v216H0z"/><path fill="#1b2d5c" d="M0 96q190-30 384 0v120H0z"/><path fill="#2f4a80" d="M0 142q190-20 384 0v74H0z"/><path fill="none" stroke="#f6f0d0" stroke-width="2.4" stroke-linecap="round" d="M30 30h0M66 62h0M98 20h0M134 50h0M170 26h0M196 74h0M222 34h0M250 14h0M52 100h0M150 92h0M232 96h0M360 22h0M374 70h0M16 66h0"/><path fill="#f6f0d0" d="m118 78 62-34 3 3z"/><path fill="#16224a" d="M0 176v-24h30v-18h22v26h34v-38h26v32h30v-16h28v20h36v-30h22v24h34v-14h20v18h42v-28h28v26h62v22z"/><path fill="#ffd57a" d="M36 142h4v4h-4zM94 130h4v5h-4zM102 142h4v5h-4zM150 146h4v4h-4zM214 138h4v4h-4zM264 146h4v4h-4zM324 140h4v4h-4zM334 150h4v4h-4z"/><path fill="#080d20" d="M0 190h384v26H0zM292 84h60v52h-60zM288 78h68v8h-68zM298 136h5v56h-5zM341 136h5v56h-5zM298 160h48v4h-48z"/><path fill="none" stroke="#080d20" stroke-width="2.5" d="M0 158h270M0 172h270M20 156v36M50 156v36M80 156v36M110 156v36M140 156v36M170 156v36M200 156v36M230 156v36M262 156v36M358 86v106M366 86v106M358 100h8M358 116h8M358 132h8M358 148h8M358 164h8"/></svg>
+<svg viewBox="0 0 384 216"><use href="#a"/></svg><svg viewBox="0 0 384 216"><use href="#b"/></svg><svg viewBox="0 0 384 216"><use href="#c"/></svg><svg viewBox="0 0 384 216"><use href="#d"/></svg>
+</div></div>
+<main>
+<header>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>全{{track_count}}曲</span></p>
+</header>
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><span class="offset" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="title">{{title}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span><span class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span><span class="kl">{{key_letter}}</span></span></span></div>
+<!--/tracks-->
+<div class="last"><div class="by"><span class="no"></span><span class="offset" data-col="offset"></span><span class="start" data-col="start"></span><i data-col="artist">構成・選曲</i><b>{{dj}}</b></div><div class="next">つづく</div></div>
+</main>
+</body>
+</html>

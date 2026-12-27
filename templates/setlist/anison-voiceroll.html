@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1000">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="アニソン / ボカロ">
+<title>{{title}}</title>
+<style>
+/* 歌声合成ソフトの編集画面に寄せる。左に鍵盤、方眼の上に歌詞の入った音符の棒、下に強弱の欄。
+   1 曲が半音 1 つ分の行で、曲名は音符の歌詞、アーティストは棒の右の補足、経過時間は鍵盤の上に置く */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #eef2f3; }
+body { width: 1000px; margin: 0; background: #eef2f3; color: #20313a; font-family: "Meiryo", "Yu Gothic UI", sans-serif; font-size: 14px; line-height: 1.25; overflow-x: hidden; }
+/* 道具の並ぶ段 */
+.bar { display: flex; align-items: center; gap: 14px; height: 58px; padding: 0 18px; background: #34454f; color: #f1f6f7; }
+.bar svg { flex: none; width: 216px; height: 36px; }
+.box { display: flex; align-items: center; height: 34px; padding: 0 12px; background: #1d2a31; border: 1px solid #5b707c; font-size: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.box i { margin-right: 10px; font-style: normal; font-size: 12px; font-weight: 400; color: #b7c7cf; }
+.who { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.who b { overflow: hidden; text-overflow: ellipsis; }
+.box:has(b:empty) { display: none; }
+.st { white-space: pre; }
+.ruler { display: block; width: 1000px; height: 24px; }
+/* 方眼。40px ごとに細い線、160px ごとに小節の線 */
+.grid { position: relative; background-color: #fbfdfd; background-image: linear-gradient(90deg, #a9bac2 1px, transparent 1px), linear-gradient(90deg, #dfe7ea 1px, transparent 1px); background-size: 160px 100%, 40px 100%; background-position: 104px 0; }
+.head { position: relative; padding: 26px 40px 58px 144px; border-bottom: 1px solid #8fa3ad; }
+.head > .oct { position: absolute; left: 0; top: 0; width: 104px; height: 100%; }
+.head > .pit { position: absolute; left: 104px; bottom: 6px; width: 896px; height: 74px; }
+/* 題名は大きな音符 1 つ */
+h1 { position: relative; width: fit-content; max-width: 100%; margin: 0; padding: 13px 26px 12px 18px; background: #ff9d86; border: 2px solid #b4452c; border-left-width: 9px; font-size: 42px; font-weight: 700; line-height: 1.22; color: #35120a; overflow-wrap: anywhere; word-break: auto-phrase; }
+.row { position: relative; display: flex; align-items: center; height: 33px; padding: 0 16px 0 104px; white-space: nowrap; }
+.row:nth-child(12n+2), .row:nth-child(12n+4), .row:nth-child(12n+6), .row:nth-child(12n+9), .row:nth-child(12n+11) { background: rgba(120, 150, 164, .17); }
+/* 鍵盤（上からシ、ラ♯、ラ…と下がる）。黒鍵は短く、白鍵の境目は黒鍵の真ん中を通る */
+.kb { position: absolute; left: 0; top: 0; width: 104px; height: 100%; background: #fff; border-right: 2px solid #3f525c; }
+.row:nth-child(12n+7) .kb, .row:nth-child(12n) .kb { border-bottom: 1px solid #6b7f89; }
+.offset { position: absolute; z-index: 1; left: 0; top: 0; width: 70px; text-align: right; font-size: 15px; font-weight: 700; line-height: 33px; font-variant-numeric: tabular-nums; }
+.row:nth-child(12n+2) .kb::after, .row:nth-child(12n+4) .kb::after, .row:nth-child(12n+6) .kb::after, .row:nth-child(12n+9) .kb::after, .row:nth-child(12n+11) .kb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#1f2a30, #1f2a30) 0 50% / 76px 29px no-repeat, linear-gradient(#6b7f89, #6b7f89) 0 50% / 100% 1px no-repeat; }
+.row:nth-child(12n+2) .offset, .row:nth-child(12n+4) .offset, .row:nth-child(12n+6) .offset, .row:nth-child(12n+9) .offset, .row:nth-child(12n+11) .offset { color: #fff; }
+/* 鍵盤の手前の端に曲の番号 */
+.no { position: absolute; z-index: 1; left: 78px; top: 7px; width: 23px; height: 19px; background: #fff; font-size: 12px; line-height: 19px; text-align: center; color: #4b606b; }
+/* 音符の棒。時間の順に 40px ずつ右へずらし、6 曲で頭に戻る。色はひと続きの階段ごとに替える */
+.note { flex: 0 1 auto; min-width: 90px; margin-left: 1px; padding: 0 14px 0 9px; height: 27px; background: #8edccb; border: 1px solid #1c7f6e; border-left-width: 6px; font-size: 16px; font-weight: 700; line-height: 25px; color: #0d2f29; overflow: hidden; text-overflow: ellipsis; }
+.row:nth-child(6n+2) .note { margin-left: 41px; } .row:nth-child(6n+3) .note { margin-left: 81px; } .row:nth-child(6n+4) .note { margin-left: 121px; } .row:nth-child(6n+5) .note { margin-left: 161px; } .row:nth-child(6n) .note { margin-left: 201px; }
+.row:nth-child(18n+7) .note, .row:nth-child(18n+8) .note, .row:nth-child(18n+9) .note, .row:nth-child(18n+10) .note, .row:nth-child(18n+11) .note, .row:nth-child(18n+12) .note { background: #ffd873; border-color: #a87400; color: #372700; }
+.row:nth-child(18n+13) .note, .row:nth-child(18n+14) .note, .row:nth-child(18n+15) .note, .row:nth-child(18n+16) .note, .row:nth-child(18n+17) .note, .row:nth-child(18n) .note { background: #a9cdf5; border-color: #2f69ac; color: #0e2947; }
+.artist { flex: 0 2 auto; min-width: 0; margin-left: 10px; font-size: 13px; color: #3d525d; overflow: hidden; text-overflow: ellipsis; }
+.more { flex: 1 1 0; min-width: 0; display: flex; overflow: hidden; font-size: 12px; color: #4b606b; }
+.more > span { min-width: 0; margin-left: 10px; overflow: hidden; text-overflow: ellipsis; }
+.side { flex: none; display: flex; margin-left: auto; padding-left: 14px; font-size: 13px; color: #3d525d; font-variant-numeric: tabular-nums; }
+.side > span { min-width: 38px; text-align: right; }
+.side > span[data-col="start"] { min-width: 54px; }
+.artist:empty, .more > span:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.dyn { display: block; width: 1000px; height: 92px; }
+</style>
+</head>
+<body>
+<header>
+<div class="bar"><svg viewBox="0 0 216 36" aria-hidden="true"><g fill="#4b606b"><rect width="40" height="36"/><rect x="44" width="40" height="36"/><rect x="88" width="40" height="36"/><rect x="138" width="36" height="36"/><rect x="178" width="36" height="36"/></g><path fill="#f1f6f7" d="M11 10h3v16h-3zM29 10v16l-13-8zM57 11h14v14H57z"/><path fill="#8edccb" d="m101 9 17 9-17 9z"/><path fill="#f1f6f7" d="m148 25 2-6 11-11 4 4-11 11zM187 13l11-6 7 7-10 11h-5l-6-6z"/></svg>
+<div class="box"><i>日付</i><b>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></b></div><div class="box"><i>音符</i><b>{{track_count}}</b></div><div class="box who"><i>歌手</i><b>{{dj}}</b></div></div>
+<svg class="ruler" viewBox="0 0 1000 24" aria-hidden="true"><path fill="#dbe4e7" d="M0 0h1000v24H0z"/><path stroke="#8fa3ad" d="M0 23.500h1000M104.5 0v24M264.5 0v24M424.5 0v24M584.5 0v24M744.5 0v24M904.5 0v24"/><path stroke="#a9bac2" d="M104.5 16v8M144.5 16v8M184.5 16v8M224.5 16v8M264.5 16v8M304.5 16v8M344.5 16v8M384.5 16v8M424.5 16v8M464.5 16v8M504.5 16v8M544.5 16v8M584.5 16v8M624.5 16v8M664.5 16v8M704.5 16v8M744.5 16v8M784.5 16v8M824.5 16v8M864.5 16v8M904.5 16v8M944.5 16v8M984.5 16v8"/><g font-family="Meiryo" font-size="13" fill="#33454f"><text x="110" y="16">1</text><text x="270" y="16">2</text><text x="430" y="16">3</text><text x="590" y="16">4</text><text x="750" y="16">5</text><text x="910" y="16">6</text></g><path fill="#d2452a" d="M297 2h14v10l-7 8-7-8z"/></svg>
+<div class="grid head"><svg class="oct" viewBox="0 0 104 660" preserveAspectRatio="xMinYMax slice" aria-hidden="true"><path fill="#fff" d="M0 0h104v660H0z"/><path stroke="#6b7f89" d="M0 610.5h104M0 544.5h104M0 495.5h104M0 445.5h104M0 379.5h104M0 313.5h104M0 264.5h104M0 214.5h104M0 148.5h104M0 99.5h104M0 49.5h104"/><path fill="#1f2a30" d="M0 596h76v29H0zM0 530h76v29H0zM0 431h76v29H0zM0 365h76v29H0zM0 299h76v29H0zM0 200h76v29H0zM0 134h76v29H0zM0 35h76v29H0z"/><path fill="#3f525c" d="M102 0h2v660h-2z"/><text x="80" y="649" font-family="Meiryo" font-size="13" fill="#33454f">ド</text></svg><h1>{{title}}</h1><svg class="pit" viewBox="0 0 896 74" aria-hidden="true"><path fill="none" stroke="#fff" stroke-width="7" d="M40 50C70 50 74 30 100 30S170 34 200 32 240 58 280 56 340 60 370 54 392 20 430 20 500 24 520 22 552 44 590 44q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0"/><path fill="none" stroke="#1668b8" stroke-width="3" d="M40 50C70 50 74 30 100 30S170 34 200 32 240 58 280 56 340 60 370 54 392 20 430 20 500 24 520 22 552 44 590 44q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0q6 14 12 0q6 -14 12 0"/></svg></div>
+</header>
+<div class="grid list">
+<!--tracks-->
+<div class="row"><span class="kb"></span><span class="no">{{index}}</span><span class="offset" data-col="offset">{{offset}}</span><span class="note">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span><span class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="start">{{start}}</span></span></div>
+<!--/tracks-->
+</div>
+<svg class="dyn" viewBox="0 0 1000 92" aria-hidden="true"><path fill="#fbfdfd" d="M0 0h1000v92H0z"/><path fill="#dbe4e7" d="M0 0h104v92H0z"/><path stroke="#dfe7ea" d="M104 24.500h896M104 46.500h896M104 68.500h896"/><path stroke="#6b7f89" stroke-width="2" d="M0 1h1000M103 0v92"/><text x="14" y="38" font-family="Meiryo" font-size="14" font-weight="700" fill="#20313a">強弱</text><text x="14" y="62" font-family="Meiryo" font-size="12" fill="#3d525d">ダイナミクス</text><path fill="#bfe8df" d="M104 92L104 46L118 57L132 65L146 69L160 68L174 64L188 59L202 55L216 54L230 57L244 62L258 67L272 70L286 68L300 62L314 52L328 41L342 31L356 25L370 24L384 26L398 31L412 36L426 38L440 37L454 32L468 27L482 23L496 22L510 26L524 34L538 45L552 55L566 64L580 67L594 67L608 63L622 58L636 54L650 54L664 57L678 63L692 68L706 71L720 70L734 64L748 54L762 43L776 33L790 27L804 25L818 28L832 32L846 37L860 38L874 37L888 32L902 26L916 21L930 20L944 24L958 32L972 43L986 54L1000 62V92z"/><path fill="none" stroke="#1c7f6e" stroke-width="2.500" d="M104 46L118 57L132 65L146 69L160 68L174 64L188 59L202 55L216 54L230 57L244 62L258 67L272 70L286 68L300 62L314 52L328 41L342 31L356 25L370 24L384 26L398 31L412 36L426 38L440 37L454 32L468 27L482 23L496 22L510 26L524 34L538 45L552 55L566 64L580 67L594 67L608 63L622 58L636 54L650 54L664 57L678 63L692 68L706 71L720 70L734 64L748 54L762 43L776 33L790 27L804 25L818 28L832 32L846 37L860 38L874 37L888 32L902 26L916 21L930 20L944 24L958 32L972 43L986 54L1000 62"/></svg>
+</body>
+</html>

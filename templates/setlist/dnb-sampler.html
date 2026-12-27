@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="900">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ドラムンベース / ジャングル">
+<title>{{title}}</title>
+<style>
+/* 1990 年代のラック型サンプラーの前面に寄せる。中身はすべて液晶の画面の中に、1 色のドットで描く。
+   外側は灰色の筐体：ラックの耳、ソフトキーの列、フロッピーの口、回して値を変える円盤 */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #c4c3bb; }
+body { position: relative; width: 900px; margin: 0; padding: 0 64px; background: #c4c3bb; color: #1c2a12;
+  box-shadow: inset 0 3px 0 #e6e5de, inset 0 -4px 0 #8d8c85;
+  font-family: "MS Gothic", "BIZ UDGothic", monospace; font-size: 16px; line-height: 1.2; }
+/* ラックの耳とねじ穴 */
+.ear { position: absolute; top: 0; bottom: 0; width: 44px; background: #b3b2aa; box-shadow: inset 0 3px 0 #dddcd5, inset 0 -4px 0 #85847d; }
+.ear.l { left: 0; border-right: 2px solid #87867f; } .ear.r { right: 0; border-left: 2px solid #87867f; }
+.ear svg { position: absolute; left: 0; width: 42px; height: 34px; }
+.ear svg:first-child { top: 26px; } .ear svg:last-child { bottom: 26px; }
+.top { display: block; }
+.pn { font-family: Arial, "Yu Gothic UI", sans-serif; fill: #33332f; font-weight: 700; }
+/* 液晶 */
+.bezel { padding: 16px 18px 18px; background: #2c2d2b; border-radius: 6px; box-shadow: inset 0 2px 0 #111, 0 2px 0 #e9e8e1; }
+.lcd { position: relative; padding: 10px 12px 0; background: #b9cb4f; box-shadow: inset 4px 5px 0 #8fa038; overflow: hidden; }
+.bar { display: flex; justify-content: space-between; height: 22px; padding: 0 8px; background: #1c2a12; color: #c9da62; line-height: 23px; }
+.head { display: flex; gap: 16px; padding: 12px 0 12px; }
+.name { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+/* 題名：3px ごとのドットに置きかえる */
+h1 { margin: 0; font-size: 39px; font-weight: 700; line-height: 42px; filter: url(#dot); overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0; font-size: 16px; font-weight: 700; }
+.meta span:empty { display: none; }
+.meta > span { display: inline-block; margin-right: 18px; }
+.wave { flex: none; align-self: flex-start; }
+.wave text { font-family: "MS Gothic", "BIZ UDGothic", monospace; font-size: 13px; fill: #1c2a12; }
+.wave .on { color: #c9da62; }
+.wave .inv { fill: #c9da62; }
+/* 曲の一覧：点線の罫と、桁のそろった文字 */
+.row { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; white-space: nowrap; background: repeating-linear-gradient(90deg, #1c2a12 0 2px, #0000 2px 6px) left bottom / 100% 2px no-repeat; }
+.row:first-child { background: repeating-linear-gradient(90deg, #1c2a12 0 2px, #0000 2px 6px) left bottom / 100% 2px no-repeat, linear-gradient(#1c2a12, #1c2a12) left top / 100% 2px no-repeat; }
+.no { flex: none; width: 30px; height: 20px; line-height: 21px; text-align: center; background: #1c2a12; color: #c9da62; }
+/* 経過：位置の表示。等幅の 7 桁を右でそろえる */
+.off { flex: none; width: 70px; font-size: 18px; font-weight: 700; text-align: right; }
+.start { flex: none; width: 42px; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; }
+.artist { flex: 0 1 auto; font-size: 15px; }
+.more { flex: 1 1 0; display: flex; gap: 12px; font-size: 13px; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.num { flex: none; text-align: right; }
+.bpm { width: 28px; } .key { width: 32px; text-align: left; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+/* 画面の下端のソフトキーの表示と、その真下の F1〜F8 */
+.soft { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 14px 0 0; }
+.soft span { height: 24px; border: 2px solid #1c2a12; border-bottom: 0; text-align: center; line-height: 23px; font-size: 15px; }
+.soft span:first-child { background: #1c2a12; color: #c9da62; }
+.panel { display: block; margin-top: 10px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- 3px の升目ごとに 1 点を拾い、2 値にしてから升目いっぱいに太らせる -->
+<filter id="dot" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feFlood x="1" y="1" width="1" height="1"/><feComposite in2="SourceGraphic" operator="over" x="0" y="0" width="3" height="3"/><feTile result="t"/><feComposite in="SourceGraphic" in2="t" operator="in"/><feComponentTransfer><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer><feMorphology operator="dilate" radius="1"/></filter>
+<g id="slot"><rect x="7" y="7" width="28" height="18" rx="9" fill="#e4e3dc"/><rect x="7" y="5" width="28" height="18" rx="9" fill="#1e1e1c"/><circle cx="21" cy="14" r="8" fill="#9a9b98"/><path d="M15 14h12M21 8v12" stroke="#3a3a38" stroke-width="2.500"/></g>
+</defs></svg>
+<div class="ear l" aria-hidden="true"><svg><use href="#slot"/></svg><svg><use href="#slot"/></svg></div>
+<div class="ear r" aria-hidden="true"><svg><use href="#slot"/></svg><svg><use href="#slot"/></svg></div>
+<svg class="top" width="772" height="54" viewBox="0 0 772 54" aria-hidden="true"><g class="pn"><text x="2" y="36" font-size="21" letter-spacing="1">DIGITAL SAMPLER</text><text x="222" y="35" font-size="12" letter-spacing="1.500">16 BIT STEREO / 32 VOICE</text><text x="650" y="35" font-size="12" letter-spacing="1">MIDI</text><text x="712" y="35" font-size="12" letter-spacing="1">DISK</text></g><rect x="690" y="24" width="12" height="12" rx="2" fill="#5a1b12"/><rect x="752" y="24" width="12" height="12" rx="2" fill="#e0402a"/></svg>
+<div class="bezel">
+<div class="lcd">
+<div class="bar"><span>PLAY SONG</span><span>MEM:{{track_count}} SONGS</span></div>
+<div class="head">
+<div class="name">
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></p>
+</div>
+<svg class="wave" width="300" height="118" viewBox="0 0 300 118" shape-rendering="crispEdges" aria-hidden="true">
+<!-- slop-ok: サンプラーの波形の編集画面。切り分けた位置に印を立てる -->
+<path d="M0 0H300V118H0zM2 18V100H298V18z" fill="#1c2a12" fill-rule="evenodd"/>
+<text x="6" y="14" class="inv">BREAK_01</text><text x="238" y="14" class="inv">SLICE:8</text><text x="6" y="113" class="inv">ST:000000</text><text x="224" y="113" class="inv">END:41216</text>
+<path d="M74 18h38v82H74z" fill="#1c2a12"/>
+<path id="wv" d="M1 14v52M3 12v56M5 16v48M7 16v48M9 18v44M11 24v32M13 24v32M15 22v36M17 26v28M19 28v24M21 24v32M23 28v24M25 28v24M27 30v20M29 30v20M31 32v16M33 32v16M35 32v16M37 34v12M39 34v12M41 34v12M43 36v8M45 34v12M47 36v8M49 36v8M51 36v8M53 36v8M55 28v24M57 28v24M59 28v24M61 30v20M63 30v20M65 32v16M67 32v16M69 34v12M71 32v16M73 34v12M75 36v8M77 36v8M79 36v8M81 36v8M83 36v8M85 36v8M87 36v8M89 36v8M91 38v4M93 38v4M95 38v4M97 38v4M99 38v4M101 38v4M103 38v4M105 38v4M107 10v60M109 14v52M111 20v40M113 16v48M115 18v44M117 20v40M119 24v32M121 24v32M123 28v24M125 26v28M127 28v24M129 30v20M131 32v16M133 30v20M135 30v20M137 34v12M139 32v16M141 34v12M143 34v12M145 34v12M147 34v12M149 34v12M151 36v8M153 36v8M155 36v8M157 36v8M159 30v20M161 28v24M163 28v24M165 30v20M167 30v20M169 32v16M171 34v12M173 34v12M175 34v12M177 36v8M179 36v8M181 36v8M183 36v8M185 26v28M187 24v32M189 28v24M191 26v28M193 26v28M195 30v20M197 30v20M199 30v20M201 32v16M203 32v16M205 32v16M207 34v12M209 34v12M211 28v24M213 30v20M215 30v20M217 32v16M219 32v16M221 30v20M223 32v16M225 34v12M227 34v12M229 34v12M231 34v12M233 36v8M235 36v8M237 36v8M239 36v8M241 36v8M243 36v8M245 36v8M247 38v4M249 38v4M251 38v4M253 38v4M255 38v4M257 38v4M259 38v4M261 38v4M263 38v4M265 14v52M267 18v44M269 20v40M271 22v36M273 22v36M275 22v36M277 26v28M279 26v28M281 26v28M283 30v20M285 28v24M287 30v20M289 32v16M291 24v32M293 24v32M295 28v24M297 28v24M299 28v24M301 28v24M303 32v16M305 32v16M307 32v16M309 32v16M311 32v16M313 32v16M315 34v12M317 14v52M319 12v56M321 14v52M323 18v44M325 22v36M327 24v32M329 22v36M331 26v28M333 24v32M335 24v32M337 28v24M339 30v20M341 28v24M343 30v20M345 30v20M347 32v16M349 34v12M351 34v12M353 32v16M355 34v12M357 34v12M359 36v8M361 36v8M363 36v8M365 36v8M367 36v8M369 28v24M371 24v32M373 26v28M375 26v28M377 30v20M379 30v20M381 30v20M383 32v16M385 32v16M387 32v16M389 34v12M391 34v12M393 34v12M395 20v40M397 22v36M399 26v28M401 24v32M403 26v28M405 26v28M407 30v20M409 26v28M411 28v24M413 28v24M415 30v20M417 30v20M419 32v16" transform="translate(4 19) scale(.695 1)" stroke="currentColor" stroke-width="3"/>
+<g clip-path="url(#sel)"><use href="#wv" class="on"/></g>
+<clipPath id="sel"><path d="M74 18h38v82H74z"/></clipPath>
+<path d="M38 18v82M112 18v82M149 18v82M186 18v82M223 18v82M260 18v82" stroke="#1c2a12" stroke-width="2" stroke-dasharray="2 4"/>
+<path d="M33 18h10l-5 7zM107 18h10l-5 7zM144 18h10l-5 7zM181 18h10l-5 7zM218 18h10l-5 7zM255 18h10l-5 7z" fill="#1c2a12"/>
+</svg>
+</div>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="off" data-col="offset">{{offset}}</div><div class="start" data-col="start">{{start}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="num bpm" data-col="bpm">{{bpm}}</div><div class="num key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</div></div>
+<!--/tracks-->
+</div>
+<div class="soft" aria-hidden="true"><span>SONG</span><span>SMPL</span><span>TRIM</span><span>SLICE</span><span>LOOP</span><span>MAP</span><span>TUNE</span><span>LEVEL</span></div>
+</div>
+</div>
+<svg class="panel" width="772" height="196" viewBox="0 0 772 196" aria-hidden="true">
+<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="#efeee8"/><stop offset="1" stop-color="#d2d1c9"/></linearGradient>
+<g id="key"><rect width="62" height="24" y="3" rx="3" fill="#6f6e68"/><rect width="62" height="24" rx="3" fill="url(#k)" stroke="#8d8c85"/></g>
+<g id="btn"><rect width="34" height="22" y="3" rx="3" fill="#55544f"/><rect width="34" height="22" rx="3" fill="#b7b6ae" stroke="#7b7a73"/></g></defs>
+<use href="#key" x="37" y="0"/><use href="#key" x="128" y="0"/><use href="#key" x="219" y="0"/><use href="#key" x="310" y="0"/><use href="#key" x="401" y="0"/><use href="#key" x="493" y="0"/><use href="#key" x="584" y="0"/><use href="#key" x="675" y="0"/>
+<g class="pn" font-size="12" text-anchor="middle"><text x="68" y="46">F1</text><text x="159" y="46">F2</text><text x="250" y="46">F3</text><text x="341" y="46">F4</text><text x="432" y="46">F5</text><text x="524" y="46">F6</text><text x="615" y="46">F7</text><text x="706" y="46">F8</text></g>
+<!-- フロッピーの口 -->
+<rect x="0" y="66" width="288" height="114" rx="4" fill="#b3b2aa" stroke="#8d8c85"/><rect x="14" y="98" width="260" height="13" rx="2" fill="#151514"/><rect x="84" y="90" width="120" height="29" rx="5" fill="#a3a29a"/><rect x="84" y="98" width="120" height="13" fill="#151514"/><rect x="226" y="140" width="40" height="17" rx="2" fill="#6f6e68"/><rect x="226" y="137" width="40" height="17" rx="2" fill="url(#k)" stroke="#8d8c85"/><rect x="24" y="142" width="16" height="8" rx="1" fill="#5fbf3a"/><text x="50" y="151" class="pn" font-size="12">3.5 INCH 2HD</text>
+<!-- 数字の鍵 -->
+<g transform="translate(318 68)"><use href="#btn" x="0" y="0"/><use href="#btn" x="42" y="0"/><use href="#btn" x="84" y="0"/><use href="#btn" x="126" y="0"/><use href="#btn" x="0" y="29"/><use href="#btn" x="42" y="29"/><use href="#btn" x="84" y="29"/><use href="#btn" x="126" y="29"/><use href="#btn" x="0" y="58"/><use href="#btn" x="42" y="58"/><use href="#btn" x="84" y="58"/><use href="#btn" x="126" y="58"/><use href="#btn" x="0" y="87"/><use href="#btn" x="42" y="87"/><use href="#btn" x="84" y="87"/><use href="#btn" x="126" y="87"/><g class="pn" font-size="13" text-anchor="middle"><text x="17" y="16">7</text><text x="59" y="16">8</text><text x="101" y="16">9</text><text x="17" y="45">4</text><text x="59" y="45">5</text><text x="101" y="45">6</text><text x="17" y="74">1</text><text x="59" y="74">2</text><text x="101" y="74">3</text><text x="17" y="103">0</text><text x="143" y="103">ENT</text></g></g>
+<!-- 値を回す円盤 -->
+<circle cx="556" cy="124" r="57" fill="#8d8c85"/><circle cx="556" cy="121" r="55" fill="#dddcd4"/><circle cx="556" cy="121" r="55" fill="none" stroke="#a5a49c" stroke-width="2"/><circle cx="556" cy="121" r="43" fill="#cfcec6" stroke="#b5b4ac"/><circle cx="572" cy="97" r="12" fill="#a9a8a0"/><circle cx="572" cy="98" r="10.500" fill="#bcbbb3"/>
+<!-- 音量と電源 -->
+<g class="pn" font-size="12" text-anchor="middle"><text x="664" y="80">REC</text><text x="736" y="80">MAIN</text><text x="664" y="178">PHONES</text><text x="736" y="178">POWER</text></g>
+<g><circle cx="664" cy="106" r="19" fill="#4a4a46"/><circle cx="664" cy="104" r="17" fill="#33332f"/><path d="M664 104 655 90" stroke="#f1f0ea" stroke-width="3"/><circle cx="736" cy="106" r="19" fill="#4a4a46"/><circle cx="736" cy="104" r="17" fill="#33332f"/><path d="M736 104 748 93" stroke="#f1f0ea" stroke-width="3"/><circle cx="664" cy="149" r="12" fill="#8d8c85"/><circle cx="664" cy="149" r="6" fill="#111"/><rect x="718" y="137" width="36" height="24" rx="2" fill="#1e1e1c"/><rect x="720" y="139" width="16" height="20" fill="#494945"/><path d="M728 144v10" stroke="#f1f0ea" stroke-width="2"/></g>
+</svg>
+</body>
+</html>

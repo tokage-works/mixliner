@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="ドラムンベース / ジャングル">
+<title>{{title}}</title>
+<style>
+/* 迷彩の野戦服に寄せる。曲は胸に縫い付けた布の名札、題名は型紙で吹いた文字、日付と DJ 名は認識票の打ち出し。
+   迷彩は縁と見出しだけに見せ、文字の下は必ず無地の布にする */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #56613a; }
+body { position: relative; width: 760px; margin: 0; padding: 26px 40px 34px; background: #56613a; color: #1d1c14;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+.camo { position: absolute; inset: 0; width: 100%; height: 100%; }
+header { position: relative; display: flex; align-items: stretch; gap: 20px; min-height: 160px; margin-bottom: 18px; }
+/* 題名の布：生成りの帆布を、二重の縫い目で留める */
+.patch { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 17px 18px 16px 22px; background: #cdbd8d; border-radius: 3px; box-shadow: 0 3px 0 #1d1c1466, 0 0 0 1px #8f8057;
+  outline: 2px dashed #6b5d38; outline-offset: -9px; }
+.patch::after, .row::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  /* 綾織りの布目 */
+  background: repeating-linear-gradient(63deg, #0000 0 2px, #1d1c1412 2px 3px), repeating-linear-gradient(-27deg, #0000 0 3px, #ffffff12 3px 4px); }
+.unit { display: flex; margin-bottom: 8px; }
+.unit svg { flex: none; }
+/* 型紙の文字：Impact に、型紙のつなぎの切れ目を 1 行に 1 本入れる */
+h1 { margin: 0; font-family: Impact, "Yu Gothic UI", "Meiryo", sans-serif; font-synthesis: none; font-size: 42px; font-weight: 700; line-height: 47px; letter-spacing: .035em; color: #2b2d1c; overflow-wrap: anywhere; word-break: auto-phrase;
+  mask-image: repeating-linear-gradient(#000 0 27px, #0000 27px 29px, #000 29px 47px); }
+.imp { font-family: Impact, "Yu Gothic UI", sans-serif; }
+.tags { position: relative; flex: none; width: 214px; }
+.tags > svg { position: absolute; left: 0; top: -26px; }
+.tag { position: absolute; left: 14px; width: 186px; text-align: center; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-weight: 600; letter-spacing: .06em; line-height: 1.25; color: #26272a; text-shadow: 0 1px 0 #f7f7f2; font-variant-numeric: tabular-nums; }
+.t1 { top: 27px; font-size: 18px; transform: rotate(-5deg); }
+.t2 { top: 99px; font-size: 16px; transform: rotate(4deg); }
+.t2 span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+.t2 span:empty { display: none; }
+.list { position: relative; display: flex; flex-direction: column; gap: 4px; }
+/* 名札：布の色は 3 反を順に使う（色に意味は持たせない） */
+.row { position: relative; display: flex; align-items: center; gap: 14px; height: 32px; padding: 0 16px 0 14px; background: #cdbd8d; border-radius: 2px; white-space: nowrap; box-shadow: 0 2px 0 #1d1c1480; outline: 1px dashed #6b5d38; outline-offset: -4px; }
+.row:nth-child(3n+2) { background: #bdb587; }
+.row:nth-child(3n) { background: #d6c9a0; }
+.no { flex: none; width: 24px; font-family: Impact, "Yu Gothic UI", sans-serif; font-size: 15px; text-align: right; color: #3f3921; }
+/* 経過：名札の型紙の数字。右でそろえ、1:02:33 まで同じ幅に収める */
+.off { flex: none; width: 76px; font-family: Impact, "Yu Gothic UI", sans-serif; font-size: 21px; line-height: 1; letter-spacing: .04em; text-align: right; font-variant-numeric: tabular-nums; color: #2b2d1c; }
+.start { flex: none; width: 38px; padding-top: 3px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: #3d3722; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; }
+.artist { flex: 0 1 auto; font-size: 14px; font-weight: 600; color: #3a341e; }
+.more { flex: 1 1 0; display: flex; gap: 10px; font-size: 12px; color: #3a341e; }
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.side { flex: none; display: flex; gap: 10px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 16px; font-weight: 600; color: #3d3722; font-variant-numeric: tabular-nums; }
+.side:not(:has(> span:not(:empty))) { display: none; }
+.key { width: 34px; }
+.bpm { width: 28px; text-align: right; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="camo" aria-hidden="true">
+<defs>
+<!-- 迷彩：むらを 4 色に切り分け、横に流れた黒い枝を重ねる -->
+<filter id="c" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".007 .012" numOctaves="3" seed="11" result="n"/>
+<feColorMatrix in="n" values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1"/>
+<feComponentTransfer result="a"><feFuncR type="discrete" tableValues=".69 .69 .69 .69 .69 .69 .69 .69 .35 .35 .35 .35 .37 .37 .37 .37 .37 .37 .37 .37"/><feFuncG type="discrete" tableValues=".6 .6 .6 .6 .6 .6 .6 .6 .42 .42 .42 .42 .25 .25 .25 .25 .25 .25 .25 .25"/><feFuncB type="discrete" tableValues=".4 .4 .4 .4 .4 .4 .4 .4 .23 .23 .23 .23 .15 .15 .15 .15 .15 .15 .15 .15"/></feComponentTransfer>
+<feTurbulence type="fractalNoise" baseFrequency=".008 .02" numOctaves="3" seed="29"/>
+<feColorMatrix values="0 0 0 0 .11 0 0 0 0 .115 0 0 0 0 .08 0 1 0 0 0"/>
+<feComponentTransfer result="b"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1"/></feComponentTransfer>
+<feMerge><feMergeNode in="a"/><feMergeNode in="b"/></feMerge>
+<feGaussianBlur stdDeviation=".6"/>
+</filter>
+<pattern id="tw" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4 4 0" stroke="#00000030"/></pattern>
+</defs>
+<rect width="100%" height="100%" filter="url(#c)"/><rect width="100%" height="100%" fill="url(#tw)"/>
+</svg>
+<header>
+<div class="patch">
+<div class="unit" aria-hidden="true">
+<svg width="400" height="24" viewBox="0 0 400 24" fill="#2b2d1c">
+<!-- 型紙の文字と、低音の部隊章（矢印の代わりに波形の山を 3 本） -->
+<g transform="scale(.6)"><path d="M0 0H40V40H0z"/><path d="M6 27 20 14 34 27v7L20 21 6 34zM6 17 20 4 34 17v5L20 9 6 22z" fill="#cdbd8d"/></g>
+<text x="34" y="18" class="imp" font-size="16" letter-spacing="2">LOW FREQUENCY DIVISION</text><text x="318" y="18" class="imp" font-size="16" letter-spacing="2">ROLL CALL</text>
+<path d="M250 7h58v3H250zM250 14h58v3H250z"/>
+</svg>
+</div>
+<h1>{{title}}</h1>
+</div>
+<div class="tags">
+<svg width="214" height="200" viewBox="0 0 214 200" aria-hidden="true">
+<defs><linearGradient id="m" x2="1" y2="1"><stop stop-color="#e9e9e4"/><stop offset=".45" stop-color="#bfc0bd"/><stop offset=".6" stop-color="#d9d9d4"/><stop offset="1" stop-color="#a3a4a2"/></linearGradient></defs>
+<g fill="none" stroke="#1d1c1455" stroke-width="5" transform="translate(2 4)"><path d="M54 0C66 20 88 30 104 38M170 0C156 18 126 28 108 38"/></g>
+<g fill="none" stroke="#d6d6d0" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 6.500"><path d="M54 0C66 20 88 30 104 38M170 0C156 18 126 28 108 38"/></g>
+<g transform="translate(0 -39) rotate(-5 107 107)"><rect x="9" y="70" width="200" height="82" rx="38" fill="#1d1c1477"/><rect x="7" y="66" width="200" height="82" rx="38" fill="url(#m)" stroke="#77787a" stroke-width="1.500"/><rect x="13" y="72" width="188" height="70" rx="33" fill="none" stroke="#8b8c8c" stroke-width="2"/><rect x="14" y="73" width="188" height="70" rx="33" fill="none" stroke="#fbfbf6" stroke-width="1"/><circle cx="107" cy="80" r="5" fill="#2b2d1c"/></g>
+<g transform="translate(0 -59) rotate(4 107 199)"><rect x="9" y="162" width="200" height="82" rx="38" fill="#1d1c1477"/><rect x="7" y="158" width="200" height="82" rx="38" fill="url(#m)" stroke="#77787a" stroke-width="1.500"/><rect x="13" y="164" width="188" height="70" rx="33" fill="none" stroke="#8b8c8c" stroke-width="2"/><rect x="14" y="165" width="188" height="70" rx="33" fill="none" stroke="#fbfbf6" stroke-width="1"/><circle cx="107" cy="172" r="5" fill="#2b2d1c"/></g>
+</svg>
+<div class="tag t1">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></div>
+<div class="tag t2"><span>{{dj}}</span><span>{{track_count}} TRACKS</span></div>
+</div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no">{{index}}</div><div class="off" data-col="offset">{{offset}}</div><div class="start" data-col="start">{{start}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

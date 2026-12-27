@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="mixliner:played-time" content="{{played_time_sec}}">
 <meta name="mixliner:width" content="720">
-<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;label=レーベル;comment=コメント">
-<meta name="mixliner:hidden" content="album genre bpm key label comment">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre bpm key start label comment">
 <meta name="mixliner:group" content="Electro Swing">
 <title>{{title}}</title>
 <style>
 /* ヴォードヴィルの劇場のプレイビル（木活字のポスター）に寄せる。生成りの紙に黒と赤の 2 色刷り。
-   行ごとに書体を変え、太い線と細い線で区切る。赤は題名と開始時刻に使う */
+   行ごとに書体を変え、太い線と細い線で区切る。赤は題名と経過に使う */
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
 html { background: #efe3c8; }
@@ -29,7 +29,7 @@ h1 { margin: 14px 0 8px; font-family: Impact, "Bahnschrift", "Yu Gothic UI", "Me
 .info span:not(:empty) ~ span:not(:empty)::before { content: "  ★  "; white-space: pre; font-size: 10px; vertical-align: 2px; }
 /* 1 曲の高さは 34px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
 .row { display: flex; align-items: center; gap: 12px; height: 34px; border-bottom: 1px solid #1b1612; white-space: nowrap; }
-.start { flex: none; width: 58px; font-family: Impact, "Bahnschrift", sans-serif; font-size: 22px; line-height: 1; color: #b3261a; font-variant-numeric: tabular-nums; }
+.off { flex: none; width: 72px; text-align: right; font-family: Impact, "Bahnschrift", sans-serif; font-size: 22px; line-height: 1; color: #b3261a; font-variant-numeric: tabular-nums; }
 .no { flex: none; width: 22px; text-align: right; font-size: 13px; font-style: italic; color: #5c5142; }
 .main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
 .main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -40,7 +40,7 @@ h1 { margin: 14px 0 8px; font-family: Impact, "Bahnschrift", "Yu Gothic UI", "Me
 .main span:empty { display: none; }
 .side { flex: none; display: flex; align-items: baseline; gap: 10px; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 14px; color: #5c5142; font-variant-numeric: tabular-nums; }
 .side span:empty { display: none; }
-.off { min-width: 58px; text-align: right; }
+.start { min-width: 40px; text-align: right; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
 .foot { height: 8px; margin-top: 10px; border-top: 3px solid #1b1612; border-bottom: 1px solid #1b1612; }
@@ -57,7 +57,7 @@ h1 { margin: 14px 0 8px; font-family: Impact, "Bahnschrift", "Yu Gothic UI", "Me
 </header>
 <div class="list">
 <!--tracks-->
-<div class="row"><div class="start" data-col="start">{{start}}</div><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span class="off" data-col="offset">{{offset}}</span></div></div>
+<div class="row"><div class="off" data-col="offset">{{offset}}</div><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span class="start" data-col="start">{{start}}</span></div></div>
 <!--/tracks-->
 </div>
 <div class="foot"></div>

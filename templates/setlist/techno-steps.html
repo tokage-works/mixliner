@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="テクノ">
+<title>{{title}}</title>
+<style>
+/* 1980 年代のリズムマシンの操作面に寄せる。生成りの筐体に黒の印字、4 つずつ色の変わる押しボタン。
+   曲の番号がボタンになり、経過は赤い LED の表示窓に出る。灯っている LED は 1・5・9・13（四つ打ち） */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #dcd8cb; }
+body { position: relative; width: 1080px; margin: 0; padding: 20px 36px 20px; background: #dcd8cb; color: #22211d;
+  border: solid #b7b2a2; border-width: 0 10px 12px; box-shadow: inset 0 3px 0 #f1eee4;
+  font-family: "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+.screw { position: absolute; width: 16px; height: 16px; }
+header { display: flex; align-items: flex-end; gap: 28px; padding-bottom: 14px; }
+.id { flex: 1; min-width: 0; }
+.cap { display: inline-block; padding: 3px 9px 2px; background: #22211d; color: #f4f1e6; font-size: 13px; font-weight: 600; letter-spacing: .16em; }
+h1 { margin: 9px 0 7px; font-size: 38px; font-weight: 700; line-height: 1.08; letter-spacing: -.005em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .03em; }
+.meta > span:empty { display: none; }
+.meta > span:not(:empty) ~ span:not(:empty)::before { content: "|"; margin: 0 10px; color: #8a8575; font-weight: 400; }
+.knobs { flex: none; display: block; }
+.knobs text, .pads text { font: 600 12px "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", sans-serif; letter-spacing: .06em; text-anchor: middle; fill: #22211d; }
+.pads text { font-size: 14px; }
+/* 曲の並び。4 曲ごとに筐体の印字の線で区切る */
+.list { padding: 8px 0; border: solid #22211d; border-width: 3px 0; }
+.row { position: relative; display: flex; align-items: center; height: 34px; white-space: nowrap; }
+.row:nth-child(4n):not(:last-child)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; background: #22211d; }
+.led { flex: none; width: 9px; height: 9px; margin: 0 9px 0 2px; border: 1px solid #2a2925; border-radius: 50%; background: #5b1a14; }
+.row:nth-child(4n+1) .led { background: #f0321c; }
+.pad { flex: none; width: 50px; height: 28px; margin-right: 14px; border: 2px solid #23221f; border-radius: 5px; box-shadow: inset 0 -4px 0 var(--d), inset 0 1.5px 0 rgba(255,255,255,.45); background: var(--c); color: var(--t, #1b1a17); font-size: 16px; font-weight: 700; line-height: 21px; text-align: center; }
+.row { --c: #e9b62c; --d: #b28512; }
+.row:nth-child(16n+1), .row:nth-child(16n+2), .row:nth-child(16n+3), .row:nth-child(16n+4) { --c: #cf3a26; --d: #a02a1b; --t: #ffffff; }
+.row:nth-child(16n+5), .row:nth-child(16n+6), .row:nth-child(16n+7), .row:nth-child(16n+8) { --c: #f4f1e6; --d: #bdb9ab; }
+.row:nth-child(16n+9), .row:nth-child(16n+10), .row:nth-child(16n+11), .row:nth-child(16n+12) { --c: #2f6285; --d: #1f4661; --t: #ffffff; }
+/* 経過は、縦に 1 本つながった表示窓の中の赤い数字。1:02:33 まで入る幅で右にそろえ、
+   使わない桁は消えた LED として薄く残す。開始時刻は出したときだけ同じ窓に小さく並ぶ */
+.win { flex: none; align-self: stretch; display: flex; margin-right: 18px; background: #1a1210; font-family: "Consolas", "BIZ UDGothic", monospace; line-height: 34px; }
+.row:first-child .win { border-radius: 5px 5px 0 0; }
+.row:last-child .win { border-radius: 0 0 5px 5px; }
+.row:only-child .win { border-radius: 5px; }
+.offset { position: relative; width: 104px; padding-right: 9px; text-align: right; font-size: 22px; font-weight: 700; color: #ff6446; }
+.offset::before { content: "8:88:88"; position: absolute; right: 9px; top: 0; color: #35191a; }
+.offset b { position: relative; }
+.start { width: 58px; padding-right: 10px; text-align: right; font-size: 16px; color: #e2917f; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
+.main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.lead { flex: 0 1 auto; display: flex; align-items: baseline; gap: inherit; }
+.title { flex: 0 1 auto; font-size: 18px; font-weight: 700; }
+.artist { flex: 0 .4 auto; font-size: 15px; color: #4a473d; }
+/* 足した列は、曲名とアーティストの残りの幅に続けて書く */
+.more { flex: 1 1 0; font-size: 13px; color: #57533f; }
+.more span:not(:empty) { margin-right: 12px; }
+.bpm, .key { flex: none; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bpm { width: 52px; text-align: right; }
+.key { width: 60px; padding-left: 18px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+.pads { display: block; margin-top: 14px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<g id="kn"><circle r="24" fill="#23221f"/><circle r="24" fill="none" stroke="#0f0e0d" stroke-width="3" stroke-dasharray="3 3.28"/><circle r="17" fill="#3a3833"/><circle r="17" fill="none" stroke="#5c594f" stroke-width="1"/><path d="M0-23V-6" stroke="#f4f1e6" stroke-width="3.4"/></g>
+<g id="sc"><circle cx="8" cy="8" r="7.5" fill="#8f8b7d"/><circle cx="8" cy="8" r="6" fill="#c9c5b7"/><path d="M4 8h8M8 4v8" stroke="#4d4a41" stroke-width="2"/></g>
+<g id="br"><rect width="51" height="52" rx="4" fill="#23221f"/><rect x="2" y="2" width="47" height="46" rx="3" fill="#a02a1b"/><rect x="2" y="2" width="47" height="41" rx="3" fill="#d8402c"/><path d="M6 5h39" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/></g><g id="bo"><rect width="51" height="52" rx="4" fill="#23221f"/><rect x="2" y="2" width="47" height="46" rx="3" fill="#bdb9ab"/><rect x="2" y="2" width="47" height="41" rx="3" fill="#f4f1e6"/><path d="M6 5h39" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/></g><g id="by"><rect width="51" height="52" rx="4" fill="#23221f"/><rect x="2" y="2" width="47" height="46" rx="3" fill="#1f4661"/><rect x="2" y="2" width="47" height="41" rx="3" fill="#2f6285"/><path d="M6 5h39" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/></g><g id="bw"><rect width="51" height="52" rx="4" fill="#23221f"/><rect x="2" y="2" width="47" height="46" rx="3" fill="#b28512"/><rect x="2" y="2" width="47" height="41" rx="3" fill="#e9b62c"/><path d="M6 5h39" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/></g>
+</defs></svg>
+<svg class="screw" style="left:8px;top:10px"><use href="#sc"/></svg><svg class="screw" style="right:8px;top:10px"><use href="#sc"/></svg><svg class="screw" style="left:8px;bottom:8px"><use href="#sc"/></svg><svg class="screw" style="right:8px;bottom:8px"><use href="#sc"/></svg>
+<header>
+<div class="id"><div class="cap">16 STEP SEQUENCER</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{dj}}</span><span>{{track_count}} TRACKS</span></p></div>
+<svg class="knobs" width="490" height="118" viewBox="0 0 490 118"><g stroke="#2a2925" stroke-width="1.4"><path d="M37.5 88.0L34.5 93.2"/><path d="M24.0 74.5L20.5 76.5"/><path d="M19.0 56.0L13.0 56.0"/><path d="M24.0 37.5L20.5 35.5"/><path d="M37.5 24.0L34.5 18.8"/><path d="M56.0 19.0L56.0 15.0"/><path d="M74.5 24.0L77.5 18.8"/><path d="M88.0 37.5L91.5 35.5"/><path d="M93.0 56.0L99.0 56.0"/><path d="M88.0 74.5L91.5 76.5"/><path d="M74.5 88.0L77.5 93.2"/></g><use href="#kn" transform="translate(56 56) scale(1.333) rotate(-40)"/><text x="56" y="115">TEMPO</text><g stroke="#2a2925" stroke-width="1.4"><path d="M135.5 85.7L132.5 90.8"/><path d="M126.3 76.5L122.9 78.5"/><path d="M123.0 64.0L117.0 64.0"/><path d="M126.3 51.5L122.9 49.5"/><path d="M135.5 42.3L132.5 37.2"/><path d="M148.0 39.0L148.0 35.0"/><path d="M160.5 42.3L163.5 37.2"/><path d="M169.7 51.5L173.1 49.5"/><path d="M173.0 64.0L179.0 64.0"/><path d="M169.7 76.5L173.1 78.5"/><path d="M160.5 85.7L163.5 90.8"/></g><use href="#kn" transform="translate(148 64) scale(0.833) rotate(30)"/><text x="148" y="111">TUNE</text><g stroke="#2a2925" stroke-width="1.4"><path d="M209.5 85.7L206.5 90.8"/><path d="M200.3 76.5L196.9 78.5"/><path d="M197.0 64.0L191.0 64.0"/><path d="M200.3 51.5L196.9 49.5"/><path d="M209.5 42.3L206.5 37.2"/><path d="M222.0 39.0L222.0 35.0"/><path d="M234.5 42.3L237.5 37.2"/><path d="M243.7 51.5L247.1 49.5"/><path d="M247.0 64.0L253.0 64.0"/><path d="M243.7 76.5L247.1 78.5"/><path d="M234.5 85.7L237.5 90.8"/></g><use href="#kn" transform="translate(222 64) scale(0.833) rotate(75)"/><text x="222" y="111">DECAY</text><g stroke="#2a2925" stroke-width="1.4"><path d="M283.5 85.7L280.5 90.8"/><path d="M274.3 76.5L270.9 78.5"/><path d="M271.0 64.0L265.0 64.0"/><path d="M274.3 51.5L270.9 49.5"/><path d="M283.5 42.3L280.5 37.2"/><path d="M296.0 39.0L296.0 35.0"/><path d="M308.5 42.3L311.5 37.2"/><path d="M317.7 51.5L321.1 49.5"/><path d="M321.0 64.0L327.0 64.0"/><path d="M317.7 76.5L321.1 78.5"/><path d="M308.5 85.7L311.5 90.8"/></g><use href="#kn" transform="translate(296 64) scale(0.833) rotate(-80)"/><text x="296" y="111">SNAP</text><g stroke="#2a2925" stroke-width="1.4"><path d="M357.5 85.7L354.5 90.8"/><path d="M348.3 76.5L344.9 78.5"/><path d="M345.0 64.0L339.0 64.0"/><path d="M348.3 51.5L344.9 49.5"/><path d="M357.5 42.3L354.5 37.2"/><path d="M370.0 39.0L370.0 35.0"/><path d="M382.5 42.3L385.5 37.2"/><path d="M391.7 51.5L395.1 49.5"/><path d="M395.0 64.0L401.0 64.0"/><path d="M391.7 76.5L395.1 78.5"/><path d="M382.5 85.7L385.5 90.8"/></g><use href="#kn" transform="translate(370 64) scale(0.833) rotate(10)"/><text x="370" y="111">ACCENT</text><g stroke="#2a2925" stroke-width="1.4"><path d="M431.5 85.7L428.5 90.8"/><path d="M422.3 76.5L418.9 78.5"/><path d="M419.0 64.0L413.0 64.0"/><path d="M422.3 51.5L418.9 49.5"/><path d="M431.5 42.3L428.5 37.2"/><path d="M444.0 39.0L444.0 35.0"/><path d="M456.5 42.3L459.5 37.2"/><path d="M465.7 51.5L469.1 49.5"/><path d="M469.0 64.0L475.0 64.0"/><path d="M465.7 76.5L469.1 78.5"/><path d="M456.5 85.7L459.5 90.8"/></g><use href="#kn" transform="translate(444 64) scale(0.833) rotate(120)"/><text x="444" y="111">LEVEL</text></svg>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><i class="led"></i><div class="pad">{{index}}</div><div class="win"><span class="offset" data-col="offset"><b>{{offset}}</b></span><span class="start" data-col="start">{{start}}</span></div><div class="main"><span class="lead"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span></span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</div>
+<svg class="pads" width="988" height="96" viewBox="0 0 1008 98"><use href="#br" x="6" y="22"/><circle cx="31.5" cy="10" r="4.5" fill="#f0321c" stroke="#2a2925"/><text x="31.5" y="92">1</text><use href="#br" x="69" y="22"/><circle cx="94.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="94.5" y="92">2</text><use href="#br" x="132" y="22"/><circle cx="157.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="157.5" y="92">3</text><use href="#br" x="195" y="22"/><circle cx="220.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="220.5" y="92">4</text><use href="#bo" x="258" y="22"/><circle cx="283.5" cy="10" r="4.5" fill="#f0321c" stroke="#2a2925"/><text x="283.5" y="92">5</text><use href="#bo" x="321" y="22"/><circle cx="346.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="346.5" y="92">6</text><use href="#bo" x="384" y="22"/><circle cx="409.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="409.5" y="92">7</text><use href="#bo" x="447" y="22"/><circle cx="472.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="472.5" y="92">8</text><use href="#by" x="510" y="22"/><circle cx="535.5" cy="10" r="4.5" fill="#f0321c" stroke="#2a2925"/><text x="535.5" y="92">9</text><use href="#by" x="573" y="22"/><circle cx="598.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="598.5" y="92">10</text><use href="#by" x="636" y="22"/><circle cx="661.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="661.5" y="92">11</text><use href="#by" x="699" y="22"/><circle cx="724.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="724.5" y="92">12</text><use href="#bw" x="762" y="22"/><circle cx="787.5" cy="10" r="4.5" fill="#f0321c" stroke="#2a2925"/><text x="787.5" y="92">13</text><use href="#bw" x="825" y="22"/><circle cx="850.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="850.5" y="92">14</text><use href="#bw" x="888" y="22"/><circle cx="913.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="913.5" y="92">15</text><use href="#bw" x="951" y="22"/><circle cx="976.5" cy="10" r="4.5" fill="#5b1a14" stroke="#2a2925"/><text x="976.5" y="92">16</text></svg>
+</body>
+</html>

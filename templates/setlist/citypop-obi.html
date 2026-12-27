@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="シティポップ / フューチャーファンク">
+<title>{{title}}</title>
+<style>
+/* 日本盤 LP の帯に寄せる。左に黄の帯（背の折り返し、STEREO の印、縦書きの題名、定価の位置に曲数）、
+   右に海の絵のジャケット。盤は右の口から少し出ている */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f28d78; }
+body { position: relative; width: 1080px; min-height: 760px; margin: 0; padding: 24px 62px 26px 24px; background: #f28d78; color: #16233f;
+  font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; overflow: hidden; }
+.disc { position: absolute; right: 12px; top: 34px; width: 640px; height: 640px; }
+.jacket { position: relative; display: flex; min-height: 710px; background: #fbfcfa; box-shadow: 5px 5px 0 #b9543f; }
+/* 帯：ジャケットに巻いた紙。背の側に折り目がある */
+.obi { position: relative; flex: none; width: 258px; background: #ffd21f; box-shadow: 4px 0 0 #b5c0c6; }
+.spine { position: absolute; left: 0; top: 0; bottom: 0; width: 32px; background: #f2bf00; border-right: 1px solid #a98500; writing-mode: vertical-rl; display: flex; align-items: center; justify-content: space-between; padding: 14px 0; font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; font-size: 14px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.spine b { min-height: 0; flex: 0 1 auto; overflow: hidden; }
+.spine i { font-style: normal; flex: none; padding-top: 14px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; }
+.top { position: absolute; left: 32px; right: 0; top: 0; height: 92px; background: #1746a2; color: #ffffff; }
+.top svg { position: absolute; left: 16px; top: 14px; }
+.cat { position: absolute; left: 17px; right: 10px; top: 59px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 16px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+.copy { position: absolute; right: 12px; top: 108px; bottom: 164px; writing-mode: vertical-rl; margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2; color: #1746a2; letter-spacing: .1em; }
+h1 { position: absolute; left: 44px; right: 44px; top: 108px; bottom: 164px; margin: 0; writing-mode: vertical-rl; display: flex; flex-direction: column; justify-content: center;
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; font-size: 46px; font-weight: 700; line-height: 1.06; letter-spacing: 0; overflow-wrap: anywhere; text-wrap: balance; word-break: auto-phrase; }
+h1:has(+ .dj:not(:empty)) { left: 84px; }
+.dj { position: absolute; left: 44px; top: 108px; bottom: 164px; margin: 0; writing-mode: vertical-rl; text-align: right; font-size: 21px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.dj:empty { display: none; }
+.foot { position: absolute; left: 32px; right: 0; bottom: 0; height: 148px; padding: 0 16px; background: #d5311f; color: #ffffff; }
+.price { display: flex; align-items: baseline; gap: 6px; height: 96px; margin-top: 4px; font-family: "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", sans-serif; font-weight: 700; line-height: 1; white-space: nowrap; }
+.price small { align-self: center; padding: 6px 3px; border: 2px solid #ffffff; writing-mode: vertical-rl; font-family: "BIZ UDPGothic", sans-serif; font-size: 15px; }
+.price b { font-size: 88px; font-stretch: 75%; letter-spacing: -.02em; }
+.price span { font-family: "BIZ UDPGothic", sans-serif; font-size: 30px; }
+.foot p { margin: 0; padding-top: 8px; border-top: 2px solid #ffffff; font-size: 14px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+/* ジャケット：海と桟橋の絵の下に曲目 */
+.face { flex: 1; min-width: 0; padding: 20px 24px 20px 30px; }
+.pic { display: block; width: 100%; height: 160px; margin-bottom: 8px; }
+.row { display: flex; align-items: center; gap: 12px; height: 34px; border-bottom: 1px solid #c4d3da; white-space: nowrap; }
+.no { flex: none; width: 24px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 15px; color: #536274; }
+.off { flex: none; width: 62px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 20px; font-weight: 600; color: #1746a2; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 16px; font-weight: 700; }
+.artist { flex: 0 1 auto; max-width: 48%; font-size: 14px; color: #44536a; }
+.more { flex: 1 1 0; white-space: nowrap; font-size: 12px; color: #536274; }
+.more span:not(:empty) { margin-right: 10px; }
+.main span:empty { display: none; }
+.num { flex: none; width: 32px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 15px; color: #44536a; font-variant-numeric: tabular-nums; }
+.start { width: 42px; }
+.key { width: 36px; text-align: left; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="disc" viewBox="0 0 640 640" aria-hidden="true"><circle cx="320" cy="320" r="320" fill="#17181c"/><g fill="none" stroke="#3a3d45"><circle cx="320" cy="320" r="314"/><circle cx="320" cy="320" r="309"/><circle cx="320" cy="320" r="302"/><circle cx="320" cy="320" r="296" stroke-width="2"/><circle cx="320" cy="320" r="290"/><circle cx="320" cy="320" r="284"/></g></svg>
+<div class="jacket">
+<aside class="obi">
+<div class="spine"><b>{{title}}</b><i>{{date}}</i></div>
+<div class="top"><svg width="196" height="36" viewBox="0 0 196 36" aria-hidden="true"><path d="M1 18 15 5v26ZM195 18 181 5v26Z" fill="#ffd21f"/><rect x="21" y="3" width="154" height="30" fill="none" stroke="#fff" stroke-width="2.5"/><text x="98" y="26" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="22" textLength="138" lengthAdjust="spacingAndGlyphs" fill="#fff">STEREO</text></svg>
+<div class="cat">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></div></div>
+<p class="copy">全曲を演奏順に収録</p>
+<h1><span>{{title}}</span></h1><p class="dj">{{dj}}</p>
+<div class="foot"><div class="price"><small>曲数</small><b>{{track_count}}</b><span>曲</span></div><p>ノンストップ・ミックス</p></div>
+</aside>
+<main class="face">
+<svg class="pic" viewBox="0 -32 706 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="#2f9cc9" d="M0-32h706v160H0z"/><path fill="#4bb4d6" d="M0 0h706v128H0z"/><path fill="#8fd3e6" d="M0 44h706v84H0z"/><path fill="#d3eff2" d="M0 66h706v62H0z"/><g fill="#fff"><path d="M24 80q4-16 24-14-2-24 22-24 8-34 44-32 36 2 36 34 22-6 28 14 20-2 22 22Z"/><path d="M412 80q4-14 22-12 6-22 30-18 16-16 32 0 20 0 18 16 18-2 20 14Z"/></g><path fill="#1f7fb0" d="M0 80h706v48H0z"/><path fill="#1746a2" d="M0 98h706v30H0z"/><path stroke="#9fdcea" stroke-width="2" d="M20 90h50M96 87h26M190 92h70M300 88h36M560 90h60M650 86h40M40 106h36M120 114h64M250 108h40M330 118h70M470 110h30M610 116h66"/><g><path fill="#fff" d="M586 14v72h-46q36-26 46-72Z"/><path fill="#f28d78" d="M590 24q30 30 34 62h-34Z"/><path fill="#16233f" d="M586 10h3v84h-3zM534 91h100l-14 14h-74Z"/></g><path fill="#fff" d="M392 56v24h-14q12-10 14-24ZM394 60q8 10 9 20h-9ZM374 82h32l-4 5h-24Z"/><g fill="#fff"><path d="M262 30q9-8 15 1 6-9 15-1-10-3-15 5-5-8-15-5ZM306 44q6-5 10 1 4-6 10-1-7-2-10 3-3-5-10-3Z"/></g></svg>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="off" data-col="offset">{{offset}}</span><span class="num start" data-col="start">{{start}}</span><span class="no">{{index}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="num" data-col="bpm">{{bpm}}</span><span class="num key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</div>
+</main>
+</div>
+</body>
+</html>

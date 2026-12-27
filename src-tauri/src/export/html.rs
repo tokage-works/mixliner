@@ -33,6 +33,52 @@ pub(crate) const MARKER: &str = "\u{0}tracks\u{0}";
 /// テンプレートのファイルの上限。これを超えるものは一覧に出さない
 pub const MAX_TEMPLATE_BYTES: u64 = 1024 * 1024;
 
+/// テンプレートのどこでも使える名前と、その意味。AI への依頼文（template_ai.rs）に載せる。
+/// `render_html` が差し込む名前と同じにする（下の試験が確かめる）
+#[rustfmt::skip]
+pub const COMMON_FIELDS: &[(&str, &str)] = &[
+    ("title", "セットのタイトル"),
+    ("date", "日付（例：2026-11-21）"),
+    ("set_start", "セットの開始時刻（例：22:00）。日付の横に、data-col=\"set_start\" を付けて出す"),
+    ("dj", "DJ 名（空のことがある）"),
+    ("track_count", "曲数"),
+    ("time_zone", "時刻帯（例：Asia/Tokyo）"),
+    ("played_time_sec", "開始時刻を求めるときに使った秒数（記録用）"),
+    ("played_time_source", "その秒数の出どころ（記録用）"),
+    ("exported_at", "書き出した日時（記録用）"),
+    ("tool_version", "アプリの版（記録用）"),
+];
+
+/// 曲の繰り返し（`<!--tracks-->` の中）だけで使える名前と、その意味。扱いは COMMON_FIELDS と同じ
+#[rustfmt::skip]
+pub const ROW_FIELDS: &[(&str, &str)] = &[
+    ("index", "曲の番号（1 から）"),
+    ("title", "曲名"),
+    ("artist", "アーティスト"),
+    ("line", "「アーティスト - 曲名」の 1 行"),
+    ("offset", "セットの始まりからの経過（例：4:22、1 時間を超えると 1:02:33）"),
+    ("start", "曲の開始時刻（例：22:04）"),
+    ("clock", "秒まで入った開始時刻（例：22:04:22）"),
+    ("album", "アルバム"),
+    ("genre", "ジャンル"),
+    ("label", "レーベル"),
+    ("bpm", "BPM（整数）"),
+    ("bpm_exact", "BPM（小数まで）"),
+    ("key", "キー（例：8A）"),
+    ("key_num", "キーの数字の部分（例：8）"),
+    ("key_letter", "キーの文字の部分（例：A）"),
+    ("length", "曲の長さ（例：5:07）"),
+    ("rating", "評価（例：★★★☆☆）"),
+    ("artwork", "アートワークの画像。<img src=\"{{artwork}}\" alt=\"\"> の形で使う（無ければ空）"),
+    ("remixer", "リミキサー"),
+    ("composer", "作曲者"),
+    ("original_artist", "オリジナルアーティスト"),
+    ("year", "リリース年"),
+    ("play_count", "再生回数"),
+    ("my_tag", "マイタグ（「 / 」区切り）"),
+    ("comment", "コメント"),
+];
+
 fn compile(pattern: &str) -> Regex {
     // 固定の部品から作る正規表現なので、コンパイルは失敗しない
     Regex::new(pattern).expect("固定の正規表現")
@@ -503,6 +549,24 @@ pub fn render_html(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn field_lists_match_what_render_html_inserts() {
+        let source = include_str!("html.rs");
+        let source = &source[..source.find("#[cfg(test)]").unwrap()];
+        let inserted = |receiver: &str| -> BTreeSet<String> {
+            Regex::new(&format!(r#"\b{receiver}\.insert\(\s*"([a-z_]+)""#))
+                .unwrap()
+                .captures_iter(source)
+                .map(|caps| caps[1].to_string())
+                .collect()
+        };
+        let listed = |fields: &[(&str, &str)]| -> BTreeSet<String> {
+            fields.iter().map(|(name, _)| name.to_string()).collect()
+        };
+        assert_eq!(inserted("common"), listed(COMMON_FIELDS));
+        assert_eq!(inserted("values"), listed(ROW_FIELDS));
+    }
 
     #[test]
     fn html_escape_matches_python() {

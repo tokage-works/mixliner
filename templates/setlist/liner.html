@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="mixliner:played-time" content="{{played_time_sec}}">
 <meta name="mixliner:width" content="1080">
-<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;start=曲ごとの開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
-<meta name="mixliner:hidden" content="album genre bpm key label comment">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre bpm key start label comment">
 <meta name="mixliner:group" content="印刷物">
 <title>{{title}}</title>
 <style>
@@ -30,7 +30,7 @@ td { height: 32px; padding: 0 8px; border-bottom: 1px solid #cfc8b6; white-space
 tbody tr:last-child td { border-bottom-color: #22201c; }
 th[data-col="index"] { width: 48px; text-align: right; }
 /* 曲名の幅は、最初から出す列の合計が本文の幅になるように決める。列を足すと表がはみ出し、プレビューがその分だけ画像を広げる */
-th[data-col="title"] { width: 800px; }
+th[data-col="title"] { width: 868px; }
 th[data-col="album"] { width: 200px; }
 th[data-col="genre"] { width: 120px; }
 th[data-col="bpm"] { width: 56px; text-align: right; }
@@ -44,8 +44,8 @@ td[data-col="index"], td[data-col="start"], td[data-col="offset"], td[data-col="
   font-family: Cambria, Georgia, "Yu Mincho", serif; font-variant-numeric: lining-nums tabular-nums; }
 td[data-col="index"] { text-align: right; font-size: 17px; color: #a5321f; }
 td[data-col="index"]::after { content: "."; }
-td[data-col="start"] { text-align: right; font-size: 16px; }
-td[data-col="offset"] { text-align: right; color: #6a655b; }
+td[data-col="offset"] { text-align: right; font-size: 16px; }
+td[data-col="start"] { text-align: right; color: #6a655b; }
 td[data-col="bpm"] { text-align: right; }
 td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #4d483f; }
 /* 曲名とアーティストを 1 行に並べ、はみ出したら末尾を省く */
@@ -63,11 +63,11 @@ td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="c
 </header>
 <table>
 <thead>
-<tr><th data-col="index">No.</th><th data-col="title">トラックタイトル</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="offset">経過</th><th data-col="start">時刻</th></tr>
+<tr><th data-col="index">No.</th><th data-col="title">トラックタイトル</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="start">時刻</th><th data-col="offset">経過</th></tr>
 </thead>
 <tbody>
 <!--tracks-->
-<tr><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td></tr>
+<tr><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="start">{{start}}</td><td data-col="offset">{{offset}}</td></tr>
 <!--/tracks-->
 </tbody>
 </table>

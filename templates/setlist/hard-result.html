@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ハードコア / トランス">
+<title>{{title}}</title>
+<style>
+/* 音楽ゲームの成績画面に寄せる。左の 6 レーンの譜面は、見出しから曲の行を通って、一番下の判定ラインと鍵盤まで続く。
+   判定の欄（右上）に並べるのは、DJ 名、日付、曲数という本当の値だけ。点数や評価は作らない */
+:root { color-scheme: dark; --o: linear-gradient(#ffc3b0 0 2px, #ff6a45 2px 8px, #b83a1c 8px); --w: linear-gradient(#fff 0 2px, #dfe9e6 2px 8px, #8fa5a3 8px); --y: linear-gradient(#fff3b8 0 2px, #ffcf33 2px 8px, #b98a00 8px);
+  --hold: linear-gradient(90deg, #ffcf33 0 2px, #7d6a22 2px 24px, #ffcf33 24px); --lane: repeating-linear-gradient(90deg, #0a2024 0 27px, #2c5459 27px 28px, #0f2b30 28px 55px, #2c5459 55px 56px); }
+* { box-sizing: border-box; }
+html { background: #06161a; }
+body { width: max-content; min-width: 1080px; margin: 0; padding: 0 32px 0 36px; background: #06161a; color: #f3f7f4;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+.res, .judge, th, td.n, .end { font-family: "Bahnschrift", "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-stretch: 75%; }
+/* 譜面の枠。見出し、行、足もとで同じ幅にして 1 本につなぐ */
+.field { width: 170px; border: solid #c8d6d2; border-width: 0 1px; }
+/* 列を足して表が広がったら、見出しと足もとも同じ幅まで広がる */
+header, footer { width: 0; min-width: 100%; }
+header { display: flex; align-items: stretch; min-height: 252px; }
+header .field { flex: none; background: var(--o) 1px 30px/26px 10px no-repeat, var(--w) 57px 30px/26px 10px no-repeat, var(--w) 29px 62px/26px 10px no-repeat, var(--y) 85px 94px/26px 10px no-repeat, var(--o) 141px 94px/26px 10px no-repeat,
+  var(--w) 57px 126px/26px 10px no-repeat, var(--w) 113px 142px/26px 10px no-repeat, var(--o) 1px 158px/26px 10px no-repeat, var(--w) 29px 190px/26px 10px no-repeat, var(--w) 57px 206px/26px 10px no-repeat, var(--y) 85px 222px/26px 10px no-repeat, var(--hold) 141px 150px/26px 56px no-repeat, var(--lane); }
+.head { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 26px; }
+.top { display: flex; align-items: flex-end; height: 92px; margin-right: -32px; padding-bottom: 8px; border-bottom: 3px solid #ff6a45; }
+.res { font-size: 92px; line-height: 68px; height: 64px; font-weight: 700; letter-spacing: .02em; color: #f3f7f4; transform: skewX(-10deg); transform-origin: left bottom; }
+/* 見出しの右の斜めの板（画面の枠の継ぎ目） */
+.slats { flex: 1; align-self: stretch; margin-left: 30px; background: linear-gradient(100deg, transparent 0 34px, #ff6a45 34.5px 74px, transparent 74.5px 86px, #ffcf33 86.5px 104px, transparent 104.5px 116px, rgba(29,70,76,0) 116.5px), repeating-linear-gradient(0deg, #1d464c 0 5px, #0c272c 5px 8px); clip-path: polygon(34px 0, 100% 0, 100% 100%, 20px 100%); }
+.info { flex: 1; display: flex; gap: 28px; align-items: center; padding: 14px 0; }
+h1 { flex: 1; min-width: 0; margin: 0; font-size: 38px; line-height: 1.16; font-weight: 700; overflow-wrap: anywhere; word-break: keep-all; }
+.judge { flex: none; width: 330px; margin: 0; }
+.judge div { display: flex; align-items: center; justify-content: space-between; height: 42px; padding: 0 12px; border-bottom: 1px solid #2c5459; background: #0c272c; }
+.judge div:has(dd:empty) { display: none; }
+.judge dt { font-size: 21px; font-weight: 700; letter-spacing: .06em; transform: skewX(-10deg); color: #ffcf33; }
+.judge .p dt { color: #ff8a6b; } .judge .t dt { color: #f3f7f4; }
+.judge dd { min-width: 0; margin: 0 0 0 16px; font-size: 24px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.judge .t dd { font-size: 34px; font-weight: 700; line-height: 1.15; }
+table { width: 1012px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+th { height: 26px; padding: 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .1em; color: #a9c0bc; text-align: left; white-space: nowrap; border-bottom: 1px solid #a9c0bc; }
+td { height: 32px; padding: 0 8px; border-bottom: 1px solid #1b3d42; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+tr:nth-child(even) td { background-color: #0a2024; }
+th.field, td.field { padding: 0; background: var(--lane); border-bottom: 0; }
+th[data-col="lane"] { width: 170px; }
+th[data-col="index"] { width: 58px; text-align: right; }
+th[data-col="offset"] { width: 98px; }
+th[data-col="start"] { width: 66px; }
+th[data-col="title"] { width: 558px; }
+/* 経過は桁をそろえて右ぞろえ。曲名との間を空ける */
+th[data-col="offset"], td[data-col="offset"] { padding-right: 20px; text-align: right; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 130px; }
+th[data-col="bpm"] { width: 64px; text-align: right; }
+th[data-col="key"] { width: 64px; }
+th[data-col="label"] { width: 150px; }
+th[data-col="comment"] { width: 200px; }
+/* 列を隠して余った幅は最後の空の列が受け、譜面の幅を変えない */
+th[data-col="rest"], td[data-col="rest"] { padding: 0; }
+/* 行ごとの譜面。8 行で一巡する。長い棒は押し続ける音符 */
+tbody td.field { background: var(--o) 1px 3px/26px 10px no-repeat, var(--w) 57px 19px/26px 10px no-repeat, var(--lane); }
+tbody tr:nth-child(8n+2) td.field { background: var(--w) 29px 3px/26px 10px no-repeat, var(--y) 85px 11px/26px 10px no-repeat, var(--o) 141px 19px/26px 10px no-repeat, var(--lane); }
+tbody tr:nth-child(8n+3) td.field { background: var(--w) 57px 3px/26px 10px no-repeat, var(--w) 113px 3px/26px 10px no-repeat, var(--hold) 1px 12px/26px 20px no-repeat, var(--lane); }
+tbody tr:nth-child(8n+4) td.field { background: var(--o) 1px 22px/26px 10px no-repeat, var(--hold) 1px 0/26px 22px no-repeat, var(--w) 113px 11px/26px 10px no-repeat, var(--lane); }
+tbody tr:nth-child(8n+5) td.field { background: var(--w) 29px 11px/26px 10px no-repeat, var(--o) 141px 3px/26px 10px no-repeat, var(--lane); }
+tbody tr:nth-child(8n+6) td.field { background: var(--w) 57px 3px/26px 10px no-repeat, var(--y) 85px 19px/26px 10px no-repeat, var(--w) 113px 3px/26px 10px no-repeat, var(--lane); }
+tbody tr:nth-child(8n+7) td.field { background: var(--o) 1px 11px/26px 10px no-repeat, var(--hold) 85px 0/26px 32px no-repeat, var(--w) 29px 19px/26px 10px no-repeat, var(--lane); }
+tbody tr:nth-child(8n) td.field { background: var(--y) 85px 14px/26px 10px no-repeat, var(--hold) 85px 0/26px 14px no-repeat, var(--o) 141px 19px/26px 10px no-repeat, var(--w) 57px 3px/26px 10px no-repeat, var(--lane); }
+td[data-col="index"] { text-align: right; font-size: 17px; font-weight: 600; color: #a9c0bc; }
+td[data-col="offset"] { font-size: 23px; font-weight: 700; line-height: 1; padding-top: 3px; color: #ffcf33; }
+td[data-col="start"], td[data-col="bpm"], td[data-col="key"] { font-size: 18px; font-weight: 600; padding-top: 2px; }
+td[data-col="start"] { color: #a9c0bc; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #c3d3d0; }
+/* 長い曲名でもアーティストが消えないよう、2 つを同じ割合で縮める */
+.tt { display: flex; align-items: baseline; }
+.tt > div { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 16px; font-weight: 700; }
+.artist { margin-left: 12px; font-size: 13px; color: #c3d3d0; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+footer { display: flex; }
+footer svg { display: block; flex: none; }
+.end { flex: 1; display: flex; align-items: center; justify-content: flex-end; margin: 20px -32px 20px 26px; padding-right: 32px; font-size: 26px; font-weight: 700; letter-spacing: .1em; color: #06161a; background: linear-gradient(100deg, transparent 0 34px, #1d464c 34.5px 60px, transparent 60.5px 72px, #ff6a45 72.5px 92px, transparent 92.5px 104px, #ffcf33 104.5px); }
+</style>
+</head>
+<body>
+<header>
+<div class="field"></div>
+<div class="head">
+<div class="top"><div class="res">RESULT</div><div class="slats"></div></div>
+<div class="info">
+<h1>{{title}}</h1>
+<dl class="judge"><div class="p"><dt>PLAYER</dt><dd>{{dj}}</dd></div><div><dt>DATE</dt><dd>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></dd></div><div class="t"><dt>TRACKS</dt><dd>{{track_count}}</dd></div></dl>
+</div>
+</div>
+</header>
+<table>
+<thead>
+<tr><th class="field" data-col="lane"></th><th data-col="index">NO.</th><th data-col="offset">ELAPSED</th><th data-col="start">START</th><th data-col="title">MUSIC</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th><th data-col="rest"></th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td class="field"></td><td class="n" data-col="index">{{index}}</td><td class="n" data-col="offset">{{offset}}</td><td class="n" data-col="start">{{start}}</td><td data-col="title"><div class="tt"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td class="n" data-col="bpm">{{bpm}}</td><td class="n" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td><td data-col="rest"></td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+<footer>
+<svg width="170" height="92" viewBox="0 0 170 92" aria-hidden="true">
+<path d="M0 0H170V92H0Z" fill="#0a2024"/><path d="M0 0V92M170 0V92" stroke="#c8d6d2" stroke-width="2"/>
+<path d="M0 8H170V15H0Z" fill="#ff6a45"/><path d="M0 8H170V10H0Z" fill="#ffc3b0"/>
+<g stroke="#06161a" stroke-width="2"><path d="M4 26h23v54H4zM60 26h23v54H60zM88 26h23v54H88zM144 26h23v54h-23z" fill="#dfe9e6"/><path d="M32 26h23v40H32zM116 26h23v40h-23z" fill="#1d464c"/></g>
+<path d="M7 70h17v6H7zM147 70h17v6h-17z" fill="#ff6a45"/><path d="M63 70h17v6H63z" fill="#8fa5a3"/><path d="M91 70h17v6H91z" fill="#ffcf33"/><path d="M35 56h17v6H35zM119 56h17v6h-17z" fill="#8fa5a3"/>
+</svg>
+<div class="end">SET COMPLETE</div>
+</footer>
+</body>
+</html>

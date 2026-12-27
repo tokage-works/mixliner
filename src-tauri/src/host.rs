@@ -5,7 +5,7 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -39,6 +39,8 @@ const PREVIEW_LABEL: &str = "preview";
 const PREVIEW_TITLE: &str = "セトリ編集・画像化";
 const RANKING_LABEL: &str = "ranking";
 const RANKING_TITLE: &str = "よく掛けた曲";
+const TEMPLATES_LABEL: &str = "templates";
+const TEMPLATES_TITLE: &str = "テンプレートの管理";
 /// メインの既定の大きさ（中身、論理ピクセル）。幅は曲の表の全部の列が横スクロールなしで入る大きさ。
 /// 作業領域に入らない画面（1080p を 150% で使うノート PC など）では、初めて開くときに縮める（restore_window）
 const MAIN_SIZE: (f64, f64) = (1180.0, 700.0);
@@ -62,11 +64,17 @@ struct TauriHost {
     main_loaded: AtomicBool,
     preview_loaded: AtomicBool,
     ranking_loaded: AtomicBool,
+    templates_loaded: AtomicBool,
     updater: Updater,
     /// ウィンドウの位置と大きさ
     windows: WindowStates,
     /// 直した内容を消してよいか尋ねている間 true（重ねて尋ねない）
     asking: AtomicBool,
+    /// 子ウィンドウを「あるか調べて、無ければ作る」間のロック。ダブルクリックで同じウィンドウを 2 つ作らないため。
+    /// 作る間は UI スレッドを待つので、UI スレッドからは取らない
+    opening: Mutex<()>,
+    /// テンプレートの管理を、最後にセトリ編集・画像化から開いたか（閉じたらそこへ戻す）
+    templates_from_preview: AtomicBool,
 }
 
 impl TauriHost {
@@ -77,9 +85,12 @@ impl TauriHost {
             main_loaded: AtomicBool::new(false),
             preview_loaded: AtomicBool::new(false),
             ranking_loaded: AtomicBool::new(false),
+            templates_loaded: AtomicBool::new(false),
             updater,
             windows,
             asking: AtomicBool::new(false),
+            opening: Mutex::new(()),
+            templates_from_preview: AtomicBool::new(false),
         }
     }
 
@@ -88,6 +99,7 @@ impl TauriHost {
             WindowKind::Main => MAIN_LABEL,
             WindowKind::Preview => PREVIEW_LABEL,
             WindowKind::Ranking => RANKING_LABEL,
+            WindowKind::Templates => TEMPLATES_LABEL,
         };
         self.handle.get()?.get_webview_window(label)
     }
@@ -96,6 +108,7 @@ impl TauriHost {
         match label {
             MAIN_LABEL => &self.main_loaded,
             RANKING_LABEL => &self.ranking_loaded,
+            TEMPLATES_LABEL => &self.templates_loaded,
             _ => &self.preview_loaded,
         }
     }
@@ -166,28 +179,32 @@ impl TauriHost {
         ))
     }
 
-    /// メインの子ウィンドウ（セトリ編集・画像化、よく掛けた曲）を開く。開いていれば番号を変えて移動し、前に出す。
+    /// メインの子ウィンドウを開く。開いていれば前に出す。
+    /// serial があれば、開いていても番号を変えて読み直す（無ければ、開いているものはそのまま）。
     fn open_child(
         &self,
         label: &str,
         page: &str,
         title: &str,
         size: (f64, f64),
-        serial: u64,
+        serial: Option<u64>,
     ) -> bool {
         let Some(handle) = self.handle.get() else {
             return false;
         };
-        let query = format!("v={serial}");
+        let _opening = self.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        let query = format!("v={}", serial.unwrap_or(0));
         if let Some(existing) = handle.get_webview_window(label) {
-            // 同じ URL を読み直させても WebView2 は再読み込みしないので、番号を変えて移動する
-            let Ok(mut url) = existing.url() else {
-                return false;
-            };
-            url.set_path(&format!("/{page}"));
-            url.set_query(Some(&query));
-            if existing.navigate(url).is_err() {
-                return false;
+            if serial.is_some() {
+                // 同じ URL を読み直させても WebView2 は再読み込みしないので、番号を変えて移動する
+                let Ok(mut url) = existing.url() else {
+                    return false;
+                };
+                url.set_path(&format!("/{page}"));
+                url.set_query(Some(&query));
+                if existing.navigate(url).is_err() {
+                    return false;
+                }
             }
             let _ = existing.unminimize();
             let _ = existing.set_focus();
@@ -207,8 +224,9 @@ impl TauriHost {
         };
         match builder.build() {
             Ok(window) => {
-                self.restore_window(&window, CHILD_MIN_SIZE);
+                // 設定は最初の移動より前に入れたものだけが効くので、できるだけ早く入れる（画面の側でも止めている）
                 harden(&window);
+                self.restore_window(&window, CHILD_MIN_SIZE);
                 true
             }
             Err(_) => {
@@ -233,7 +251,12 @@ impl TauriHost {
     /// 開いているウィンドウの位置と大きさを保存する。閉じる前に呼ぶ。
     /// 変わっていなくても書く（ほかのウィンドウへ移ったときの保存が、終了までに終わらないことがあるため）
     fn remember_windows(&self) {
-        for kind in [WindowKind::Main, WindowKind::Preview, WindowKind::Ranking] {
+        for kind in [
+            WindowKind::Main,
+            WindowKind::Preview,
+            WindowKind::Ranking,
+            WindowKind::Templates,
+        ] {
             if let Some(window) = self.window(kind) {
                 self.record_window(&window);
             }
@@ -293,9 +316,22 @@ fn shell_open(target: &str) -> std::io::Result<()> {
 /// 閉じるボタンや Alt+F4 が押された。直した内容が残っていれば、閉じるのを止めて尋ね、よければ閉じる。
 fn close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     let host = Arc::clone(&window.state::<Arc<TauriHost>>());
-    // よく掛けた曲のウィンドウは直した内容を持たない。確かめずに位置を覚えて閉じる
-    if window.label() == RANKING_LABEL || !window.state::<Arc<Application>>().has_unsaved_edits() {
+    // よく掛けた曲とテンプレートの管理のウィンドウは、直した内容を持たない。確かめずに位置を覚えて閉じる
+    if matches!(window.label(), RANKING_LABEL | TEMPLATES_LABEL)
+        || !window.state::<Arc<Application>>().has_unsaved_edits()
+    {
         host.remember_windows();
+        // 閉じると Windows は所有者（メイン）を前に出す。セトリ編集・画像化から開いたなら、先にそこへ移しておく
+        if window.label() == TEMPLATES_LABEL
+            && host.templates_from_preview.load(Ordering::SeqCst)
+            && host.preview_is_open()
+        {
+            if let Some(preview) = host.window(WindowKind::Preview) {
+                if !preview.is_minimized().unwrap_or(true) {
+                    let _ = preview.set_focus();
+                }
+            }
+        }
         return;
     }
     api.prevent_close();
@@ -350,6 +386,32 @@ impl Host for TauriHost {
         Some(path.to_string_lossy().into_owned())
     }
 
+    fn ask_open_file(
+        &self,
+        window: WindowKind,
+        directory: &str,
+        title: &str,
+        type_label: &str,
+        extensions: &[&str],
+    ) -> Option<String> {
+        let handle = self.handle.get()?;
+        let mut dialog = handle
+            .dialog()
+            .file()
+            .set_title(title)
+            .add_filter(type_label, extensions)
+            .add_filter("すべてのファイル (*.*)", &["*"]);
+        if !directory.is_empty() {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(parent) = self.window(window) {
+            dialog = dialog.set_parent(&parent);
+        }
+        let chosen = dialog.blocking_pick_file()?;
+        let path = chosen.into_path().ok()?;
+        Some(path.to_string_lossy().into_owned())
+    }
+
     fn ask_folder(&self, window: WindowKind, directory: &str, title: &str) -> Option<String> {
         let handle = self.handle.get()?;
         let mut dialog = handle.dialog().file().set_title(title);
@@ -370,7 +432,7 @@ impl Host for TauriHost {
             "preview.html",
             PREVIEW_TITLE,
             (1100.0, 700.0),
-            serial,
+            Some(serial),
         )
     }
 
@@ -380,7 +442,7 @@ impl Host for TauriHost {
             "ranking.html",
             RANKING_TITLE,
             (1100.0, 760.0),
-            serial,
+            Some(serial),
         )
     }
 
@@ -390,6 +452,22 @@ impl Host for TauriHost {
 
     fn ranking_is_open(&self) -> bool {
         self.ranking_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Ranking).is_some()
+    }
+
+    fn open_templates(&self, from: WindowKind) -> bool {
+        self.templates_from_preview
+            .store(from == WindowKind::Preview, Ordering::SeqCst);
+        self.open_child(
+            TEMPLATES_LABEL,
+            "templates.html",
+            TEMPLATES_TITLE,
+            (1180.0, 740.0),
+            None,
+        )
+    }
+
+    fn templates_is_open(&self) -> bool {
+        self.templates_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Templates).is_some()
     }
 
     fn capture(
@@ -445,6 +523,7 @@ impl Host for TauriHost {
             WindowKind::Main => WINDOW_TITLE,
             WindowKind::Preview => PREVIEW_TITLE,
             WindowKind::Ranking => RANKING_TITLE,
+            WindowKind::Templates => TEMPLATES_TITLE,
         };
         let confirmed = shell::confirm(owner, title, discard.message());
         self.asking.store(false, Ordering::SeqCst);
@@ -510,6 +589,9 @@ fn base_builder<'a>(
         .additional_browser_args(BROWSER_ARGS)
         // Ctrl+ホイールやピンチで拡大すると、セトリ画像の撮影の幅がずれる。ブラウザらしい動きは消す
         .zoom_hotkeys_enabled(false)
+        // 付けたままだと、ファイルに「コピー」の印が出るのに落としても何も起きず、入力欄の文字のドラッグも効かない。
+        // 落とせるものは画面の側で絞る（common.js の guardBrowserBehavior）
+        .disable_drag_drop_handler()
         .on_navigation(navigation_allowed)
         .on_new_window(|_url, _features| NewWindowResponse::Deny)
         .on_download(|_webview, _event| false)
@@ -601,6 +683,7 @@ fn dispatch(
         MAIN_LABEL => WindowKind::Main,
         PREVIEW_LABEL => WindowKind::Preview,
         RANKING_LABEL => WindowKind::Ranking,
+        TEMPLATES_LABEL => WindowKind::Templates,
         _ => return Err("failed"),
     };
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -648,7 +731,9 @@ commands!(
     set_settings,
     open_preview,
     open_ranking,
-    open_templates_folder,
+    open_template_manager,
+    manage_template,
+    templates_changed,
     apply_update,
     export_bundle,
     import_bundle,
@@ -674,6 +759,19 @@ commands!(
     save_ranking_image,
     copy_ranking_image,
     freeze_ranking,
+    get_templates,
+    show_template,
+    copy_template_prompt,
+    save_template_prompt,
+    copy_template_html,
+    save_template_html,
+    pick_template_file,
+    check_template,
+    copy_fix_prompt,
+    save_template,
+    rename_template,
+    delete_template,
+    open_templates_folder,
 );
 
 fn fail_startup(message: &str, code: i32) -> ! {
@@ -777,6 +875,15 @@ fn build_app(
                     }
                     return;
                 }
+                // 開いている間に OS のテーマが変わったら、地の色も合わせる（広げたときに前の色が見えないように）
+                WindowEvent::ThemeChanged(_) => {
+                    let current = window.app_handle().get_webview_window(window.label());
+                    if let Some(current) = current {
+                        let (red, green, blue) = shell::window_background();
+                        let _ = current.set_background_color(Some(Color(red, green, blue, 0xFF)));
+                    }
+                    return;
+                }
                 WindowEvent::Destroyed => {}
                 _ => return,
             }
@@ -787,9 +894,11 @@ fn build_app(
             } else if window.label() == RANKING_LABEL {
                 host.ranking_loaded.store(false, Ordering::SeqCst);
                 freeze::clear();
+            } else if window.label() == TEMPLATES_LABEL {
+                host.templates_loaded.store(false, Ordering::SeqCst);
             } else if window.label() == MAIN_LABEL {
-                // メインを閉じたら、セトリ画像とよく掛けた曲のウィンドウも閉じる
-                for label in [PREVIEW_LABEL, RANKING_LABEL] {
+                // メインを閉じたら、子ウィンドウも閉じる
+                for label in [PREVIEW_LABEL, RANKING_LABEL, TEMPLATES_LABEL] {
                     if let Some(child) = window.app_handle().get_webview_window(label) {
                         let _ = child.destroy();
                     }

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre start label comment">
+<meta name="mixliner:group" content="ヒップホップ / R&B">
+<title>{{title}}</title>
+<style>
+/* 体育館の壁に掛けるバスケットボールの得点板に寄せる。青く塗った鉄板にアルミの縁と白い線、
+   黒い窓に電球の 7 セグメント、HOME、PERIOD の欄、選手の名札の行。
+   数字は、差し込んだ文字を属性で受け、桁ごとに path の形（d）を選んで描く */
+:root { color-scheme: dark;
+  --n0: path("M2.8 1.6h6.4M10.4 2.8v6.6M10.4 12.6v6.6M2.8 20.4h6.4M1.6 12.6v6.6M1.6 2.8v6.6"); --n1: path("M10.4 2.8v6.6M10.4 12.6v6.6"); --n2: path("M2.8 1.6h6.4M10.4 2.8v6.6M2.8 11h6.4M1.6 12.6v6.6M2.8 20.4h6.4"); --n3: path("M2.8 1.6h6.4M10.4 2.8v6.6M2.8 11h6.4M10.4 12.6v6.6M2.8 20.4h6.4"); --n4: path("M1.6 2.8v6.6M2.8 11h6.4M10.4 2.8v6.6M10.4 12.6v6.6"); --n5: path("M2.8 1.6h6.4M1.6 2.8v6.6M2.8 11h6.4M10.4 12.6v6.6M2.8 20.4h6.4"); --n6: path("M2.8 1.6h6.4M1.6 2.8v6.6M2.8 11h6.4M1.6 12.6v6.6M2.8 20.4h6.4M10.4 12.6v6.6"); --n7: path("M2.8 1.6h6.4M10.4 2.8v6.6M10.4 12.6v6.6"); --n8: path("M2.8 1.6h6.4M10.4 2.8v6.6M10.4 12.6v6.6M2.8 20.4h6.4M1.6 12.6v6.6M1.6 2.8v6.6M2.8 11h6.4"); --n9: path("M2.8 1.6h6.4M10.4 2.8v6.6M10.4 12.6v6.6M1.6 2.8v6.6M2.8 11h6.4M2.8 20.4h6.4"); }
+* { box-sizing: border-box; }
+html { background: #cfc7b0; }
+/* 列を足すと得点板ごと右へ伸びる。見出しは幅の計算に入れない（width: 0） */
+body { position: relative; width: max-content; min-width: 1080px; margin: 0; padding: 26px 28px 0; color: #fff;
+  font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-stretch: 75%; font-size: 16px; line-height: 1.2; }
+.gym { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.board { position: relative; padding: 12px; border-radius: 6px; background: linear-gradient(#f0f2f3, #9aa1a5 12px, #c9ced1 50%, #7d8488); box-shadow: 0 2px 0 #5d6366, 0 14px 18px #0000004d; }
+.face { padding: 14px 16px 16px; border: 1px solid #0b1c45; background: #173b86; box-shadow: inset 0 0 0 3px #173b86, inset 0 0 0 5px #f3f3ee; }
+header { width: 0; min-width: 100%; }
+h1 { margin: 0; padding: 2px 16px 10px; font-size: 44px; font-weight: 700; line-height: 1.05; text-align: center; letter-spacing: .01em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.top { display: flex; justify-content: space-between; align-items: stretch; gap: 20px; margin: 0 -11px 12px; padding: 12px 24px 14px; border: solid #f3f3ee; border-width: 2px 0; }
+.box { flex: 0 1 262px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.cap { font-size: 25px; font-weight: 700; line-height: 1; letter-spacing: .1em; }
+.win { display: block; padding: 9px 14px; border: 2px solid #050914; border-radius: 4px; background: #0a0b0d; box-shadow: 0 0 0 1px #5f7dbd; }
+.win svg { display: block; height: 82px; }
+.clk svg { height: 128px; }
+.plate { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 21px; font-weight: 600; line-height: 1.2; }
+.plate:empty { display: none; }
+.cnt { font-size: 17px; font-weight: 600; line-height: 1; letter-spacing: .08em; color: #c8d4ef; }
+.mid { flex: none; }
+/* 7 セグメント。大きい数字は電球を並べた点、行の数字は棒 */
+svg path[class] { fill: none; stroke: var(--on); stroke-width: 2.8; stroke-linecap: butt; }
+.win svg path[class] { stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: 0 2.14; }
+.off { fill: none; stroke: #2b2522; stroke-width: 2.8; }
+.win .off { stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: 0 2.14; }
+.q2 { transform: translate(15px); }
+.q3 { transform: translate(37px); }
+.q4 { transform: translate(52px); }
+[data-b] .q3 { transform: translate(30px); }
+.col { fill: var(--on); }
+.amber { --on: #ffc02e; }
+.red { --on: #ff4b36; }
+table { width: 1px; min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0 3px; }
+th { height: 24px; padding: 0 10px; font-size: 15px; font-weight: 700; text-align: left; letter-spacing: .1em; white-space: nowrap; }
+th[data-col="offset"] { width: 118px; }
+th[data-col="start"] { width: 78px; }
+th[data-col="index"] { width: 54px; text-align: center; padding: 0; }
+th[data-col="title"] { width: 638px; }
+th[data-col="album"] { width: 190px; }
+th[data-col="genre"] { width: 140px; }
+th[data-col="bpm"] { width: 78px; text-align: center; }
+th[data-col="key"] { width: 78px; }
+th[data-col="label"] { width: 140px; }
+th[data-col="comment"] { width: 200px; }
+td { height: 32px; padding: 0 12px; background: #0f2a63; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+td[data-col="offset"], td[data-col="bpm"] { padding: 0; background: #0a0b0d; text-align: center; }
+td svg { display: block; height: 24px; margin: 0 auto; overflow: visible; }
+td[data-col="index"] { padding: 0; text-align: center; background: #f3f3ee; color: #173b86; font-size: 20px; font-weight: 700; }
+td[data-col="start"] { font-size: 18px; color: #d5def2; }
+/* 長い曲名でもアーティストが消えないよう、2 つを同じ割合で縮める */
+.tt { display: flex; align-items: baseline; }
+.tt > div { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 21px; font-weight: 600; letter-spacing: .01em; }
+.artist { margin-left: 14px; font-size: 16px; color: #c8d4ef; }
+.artist:empty { display: none; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 15px; color: #c8d4ef; }
+td[data-col="key"] { font-size: 20px; font-weight: 600; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.floor { display: block; position: relative; left: -28px; width: calc(100% + 56px); height: 62px; margin-top: 34px; }
+/* 数字の割り当て：s=セットの開始時刻（HH:MM）、b=BPM（右づめ 3 桁）、c=曲数（2 桁）、d=日付（MM-DD） */
+[data-b=""] svg { display: none; }
+[data-s^="0"] .q1 { d: var(--n0); }
+[data-s^="1"] .q1 { d: var(--n1); }
+[data-s^="2"] .q1 { d: var(--n2); }
+[data-s^="00"] .q2, [data-s^="10"] .q2, [data-s^="20"] .q2 { d: var(--n0); }
+[data-s^="01"] .q2, [data-s^="11"] .q2, [data-s^="21"] .q2 { d: var(--n1); }
+[data-s^="02"] .q2, [data-s^="12"] .q2, [data-s^="22"] .q2 { d: var(--n2); }
+[data-s^="03"] .q2, [data-s^="13"] .q2, [data-s^="23"] .q2 { d: var(--n3); }
+[data-s^="04"] .q2, [data-s^="14"] .q2 { d: var(--n4); }
+[data-s^="05"] .q2, [data-s^="15"] .q2 { d: var(--n5); }
+[data-s^="06"] .q2, [data-s^="16"] .q2 { d: var(--n6); }
+[data-s^="07"] .q2, [data-s^="17"] .q2 { d: var(--n7); }
+[data-s^="08"] .q2, [data-s^="18"] .q2 { d: var(--n8); }
+[data-s^="09"] .q2, [data-s^="19"] .q2 { d: var(--n9); }
+[data-s*=":0"] .q3 { d: var(--n0); }
+[data-s*=":1"] .q3 { d: var(--n1); }
+[data-s*=":2"] .q3 { d: var(--n2); }
+[data-s*=":3"] .q3 { d: var(--n3); }
+[data-s*=":4"] .q3 { d: var(--n4); }
+[data-s*=":5"] .q3 { d: var(--n5); }
+[data-s$="0"] .q4, [data-b$="0"] .q3, [data-c$="0"] .q2 { d: var(--n0); }
+[data-s$="1"] .q4, [data-b$="1"] .q3, [data-c$="1"] .q2 { d: var(--n1); }
+[data-s$="2"] .q4, [data-b$="2"] .q3, [data-c$="2"] .q2 { d: var(--n2); }
+[data-s$="3"] .q4, [data-b$="3"] .q3, [data-c$="3"] .q2 { d: var(--n3); }
+[data-s$="4"] .q4, [data-b$="4"] .q3, [data-c$="4"] .q2 { d: var(--n4); }
+[data-s$="5"] .q4, [data-b$="5"] .q3, [data-c$="5"] .q2 { d: var(--n5); }
+[data-s$="6"] .q4, [data-b$="6"] .q3, [data-c$="6"] .q2 { d: var(--n6); }
+[data-s$="7"] .q4, [data-b$="7"] .q3, [data-c$="7"] .q2 { d: var(--n7); }
+[data-s$="8"] .q4, [data-b$="8"] .q3, [data-c$="8"] .q2 { d: var(--n8); }
+[data-s$="9"] .q4, [data-b$="9"] .q3, [data-c$="9"] .q2 { d: var(--n9); }
+[data-b^="3"] .q2 { d: var(--n3); }
+[data-b^="4"] .q2 { d: var(--n4); }
+[data-b^="5"] .q2 { d: var(--n5); }
+[data-b^="6"] .q2 { d: var(--n6); }
+[data-b^="7"] .q2 { d: var(--n7); }
+[data-b^="8"] .q2 { d: var(--n8); }
+[data-b^="9"] .q2 { d: var(--n9); }
+[data-b^="10"] .q2, [data-b^="20"] .q2 { d: var(--n0); }
+[data-b^="11"] .q2, [data-b^="21"] .q2 { d: var(--n1); }
+[data-b^="12"] .q2, [data-b^="22"] .q2 { d: var(--n2); }
+[data-b^="13"] .q2, [data-b^="23"] .q2 { d: var(--n3); }
+[data-b^="14"] .q2, [data-b^="24"] .q2 { d: var(--n4); }
+[data-b^="15"] .q2, [data-b^="25"] .q2 { d: var(--n5); }
+[data-b^="16"] .q2, [data-b^="26"] .q2 { d: var(--n6); }
+[data-b^="17"] .q2, [data-b^="27"] .q2 { d: var(--n7); }
+[data-b^="18"] .q2, [data-b^="28"] .q2 { d: var(--n8); }
+[data-b^="19"] .q2, [data-b^="29"] .q2 { d: var(--n9); }
+[data-b^="1"] .q1 { d: var(--n1); }
+[data-b^="2"] .q1 { d: var(--n2); }
+[data-c^="1"] .q1 { d: var(--n1); }
+[data-c^="2"] .q1 { d: var(--n2); }
+[data-c^="3"] .q1 { d: var(--n3); }
+[data-c^="4"] .q1 { d: var(--n4); }
+[data-c^="5"] .q1 { d: var(--n5); }
+[data-c^="6"] .q1 { d: var(--n6); }
+[data-c^="7"] .q1 { d: var(--n7); }
+[data-c^="8"] .q1 { d: var(--n8); }
+[data-c^="9"] .q1 { d: var(--n9); }
+:is([data-c="1"], [data-c="2"], [data-c="3"], [data-c="4"], [data-c="5"], [data-c="6"], [data-c="7"], [data-c="8"], [data-c="9"]) .q1 { d: none; }
+[data-d$="-01"] .q4, [data-d$="-11"] .q4, [data-d$="-21"] .q4 { d: var(--n1); }
+[data-d$="-02"] .q4, [data-d$="-12"] .q4, [data-d$="-22"] .q4 { d: var(--n2); }
+[data-d$="-03"] .q4, [data-d$="-13"] .q4, [data-d$="-23"] .q4 { d: var(--n3); }
+[data-d$="-04"] .q4, [data-d$="-14"] .q4, [data-d$="-24"] .q4 { d: var(--n4); }
+[data-d$="-05"] .q4, [data-d$="-15"] .q4, [data-d$="-25"] .q4 { d: var(--n5); }
+[data-d$="-06"] .q4, [data-d$="-16"] .q4, [data-d$="-26"] .q4 { d: var(--n6); }
+[data-d$="-07"] .q4, [data-d$="-17"] .q4, [data-d$="-27"] .q4 { d: var(--n7); }
+[data-d$="-08"] .q4, [data-d$="-18"] .q4, [data-d$="-28"] .q4 { d: var(--n8); }
+[data-d$="-09"] .q4, [data-d$="-19"] .q4, [data-d$="-29"] .q4 { d: var(--n9); }
+[data-d$="0"] .q4 { d: var(--n0); }
+[data-d$="31"] .q4 { d: var(--n1); }
+[data-d$="-01"] .q3, [data-d$="-02"] .q3, [data-d$="-03"] .q3, [data-d$="-04"] .q3, [data-d$="-05"] .q3, [data-d$="-06"] .q3, [data-d$="-07"] .q3, [data-d$="-08"] .q3, [data-d$="-09"] .q3 { d: var(--n0); }
+[data-d$="-10"] .q3, [data-d$="-11"] .q3, [data-d$="-12"] .q3, [data-d$="-13"] .q3, [data-d$="-14"] .q3, [data-d$="-15"] .q3, [data-d$="-16"] .q3, [data-d$="-17"] .q3, [data-d$="-18"] .q3, [data-d$="-19"] .q3 { d: var(--n1); }
+[data-d$="-20"] .q3, [data-d$="-21"] .q3, [data-d$="-22"] .q3, [data-d$="-23"] .q3, [data-d$="-24"] .q3, [data-d$="-25"] .q3, [data-d$="-26"] .q3, [data-d$="-27"] .q3, [data-d$="-28"] .q3, [data-d$="-29"] .q3 { d: var(--n2); }
+[data-d$="-30"] .q3, [data-d$="-31"] .q3 { d: var(--n3); }
+[data-d*="-"] .q1 { d: var(--n0); }
+[data-d*="-10-"] .q1, [data-d*="-11-"] .q1, [data-d*="-12-"] .q1 { d: var(--n1); }
+[data-d*="-01-"] .q2, [data-d*="-11-"] .q2 { d: var(--n1); }
+[data-d*="-02-"] .q2, [data-d*="-12-"] .q2 { d: var(--n2); }
+[data-d*="-03-"] .q2 { d: var(--n3); }
+[data-d*="-04-"] .q2 { d: var(--n4); }
+[data-d*="-05-"] .q2 { d: var(--n5); }
+[data-d*="-06-"] .q2 { d: var(--n6); }
+[data-d*="-07-"] .q2 { d: var(--n7); }
+[data-d*="-08-"] .q2 { d: var(--n8); }
+[data-d*="-09-"] .q2 { d: var(--n9); }
+[data-d*="-10-"] .q2 { d: var(--n0); }
+/* 経過（H:MM:SS、MM:SS、M:SS）。行の中の o1=時、o2・o3=分、o4・o5=秒。o0 は 10 時間を超えたときだけ */
+.o0 { d: var(--y, none); transform: translate(-15px); }
+.o1 { d: var(--h, none); }
+.o2 { d: var(--m, var(--t, none)); transform: translate(22px); }
+.o3 { d: var(--e, var(--u)); transform: translate(37px); }
+.o4 { d: var(--s); transform: translate(59px); }
+.o5 { d: var(--r); transform: translate(74px); }
+svg path.k { stroke: var(--k, #2b2522); }
+[data-o*="0:"] { --u: var(--n0); }
+[data-o*="1:"] { --u: var(--n1); }
+[data-o*="2:"] { --u: var(--n2); }
+[data-o*="3:"] { --u: var(--n3); }
+[data-o*="4:"] { --u: var(--n4); }
+[data-o*="5:"] { --u: var(--n5); }
+[data-o*="6:"] { --u: var(--n6); }
+[data-o*="7:"] { --u: var(--n7); }
+[data-o*="8:"] { --u: var(--n8); }
+[data-o*="9:"] { --u: var(--n9); }
+[data-o^="1"] { --t: var(--n1); }
+[data-o^="2"] { --t: var(--n2); }
+[data-o^="3"] { --t: var(--n3); }
+[data-o^="4"] { --t: var(--n4); }
+[data-o^="5"] { --t: var(--n5); }
+[data-o^="6"] { --t: var(--n6); }
+[data-o^="7"] { --t: var(--n7); }
+[data-o^="8"] { --t: var(--n8); }
+[data-o^="9"] { --t: var(--n9); }
+[data-o^="0:"], [data-o^="1:"], [data-o^="2:"], [data-o^="3:"], [data-o^="4:"], [data-o^="5:"], [data-o^="6:"], [data-o^="7:"], [data-o^="8:"], [data-o^="9:"] { --t: none; }
+[data-o^="0:"], [data-o^="10:"], [data-o^="20:"] { --z: var(--n0); }
+[data-o^="1:"], [data-o^="11:"], [data-o^="21:"] { --z: var(--n1); }
+[data-o^="2:"], [data-o^="12:"], [data-o^="22:"] { --z: var(--n2); }
+[data-o^="3:"], [data-o^="13:"], [data-o^="23:"] { --z: var(--n3); }
+[data-o^="4:"], [data-o^="14:"], [data-o^="24:"] { --z: var(--n4); }
+[data-o^="5:"], [data-o^="15:"], [data-o^="25:"] { --z: var(--n5); }
+[data-o^="6:"], [data-o^="16:"], [data-o^="26:"] { --z: var(--n6); }
+[data-o^="7:"], [data-o^="17:"], [data-o^="27:"] { --z: var(--n7); }
+[data-o^="8:"], [data-o^="18:"], [data-o^="28:"] { --z: var(--n8); }
+[data-o^="9:"], [data-o^="19:"], [data-o^="29:"] { --z: var(--n9); }
+/* 時があるとき（:分: を含む）は、頭の数字を時の桁へ回す */
+:is([data-o*=":00:"],[data-o*=":01:"],[data-o*=":02:"],[data-o*=":03:"],[data-o*=":04:"],[data-o*=":05:"],[data-o*=":06:"],[data-o*=":07:"],[data-o*=":08:"],[data-o*=":09:"]) { --y: var(--t); --h: var(--z); --m: var(--n0); --k: var(--on); }
+:is([data-o*=":10:"],[data-o*=":11:"],[data-o*=":12:"],[data-o*=":13:"],[data-o*=":14:"],[data-o*=":15:"],[data-o*=":16:"],[data-o*=":17:"],[data-o*=":18:"],[data-o*=":19:"]) { --y: var(--t); --h: var(--z); --m: var(--n1); --k: var(--on); }
+:is([data-o*=":20:"],[data-o*=":21:"],[data-o*=":22:"],[data-o*=":23:"],[data-o*=":24:"],[data-o*=":25:"],[data-o*=":26:"],[data-o*=":27:"],[data-o*=":28:"],[data-o*=":29:"]) { --y: var(--t); --h: var(--z); --m: var(--n2); --k: var(--on); }
+:is([data-o*=":30:"],[data-o*=":31:"],[data-o*=":32:"],[data-o*=":33:"],[data-o*=":34:"],[data-o*=":35:"],[data-o*=":36:"],[data-o*=":37:"],[data-o*=":38:"],[data-o*=":39:"]) { --y: var(--t); --h: var(--z); --m: var(--n3); --k: var(--on); }
+:is([data-o*=":40:"],[data-o*=":41:"],[data-o*=":42:"],[data-o*=":43:"],[data-o*=":44:"],[data-o*=":45:"],[data-o*=":46:"],[data-o*=":47:"],[data-o*=":48:"],[data-o*=":49:"]) { --y: var(--t); --h: var(--z); --m: var(--n4); --k: var(--on); }
+:is([data-o*=":50:"],[data-o*=":51:"],[data-o*=":52:"],[data-o*=":53:"],[data-o*=":54:"],[data-o*=":55:"],[data-o*=":56:"],[data-o*=":57:"],[data-o*=":58:"],[data-o*=":59:"]) { --y: var(--t); --h: var(--z); --m: var(--n5); --k: var(--on); }
+:is([data-o*=":00:"],[data-o*=":10:"],[data-o*=":20:"],[data-o*=":30:"],[data-o*=":40:"],[data-o*=":50:"]) { --e: var(--n0); }
+:is([data-o*=":01:"],[data-o*=":11:"],[data-o*=":21:"],[data-o*=":31:"],[data-o*=":41:"],[data-o*=":51:"]) { --e: var(--n1); }
+:is([data-o*=":02:"],[data-o*=":12:"],[data-o*=":22:"],[data-o*=":32:"],[data-o*=":42:"],[data-o*=":52:"]) { --e: var(--n2); }
+:is([data-o*=":03:"],[data-o*=":13:"],[data-o*=":23:"],[data-o*=":33:"],[data-o*=":43:"],[data-o*=":53:"]) { --e: var(--n3); }
+:is([data-o*=":04:"],[data-o*=":14:"],[data-o*=":24:"],[data-o*=":34:"],[data-o*=":44:"],[data-o*=":54:"]) { --e: var(--n4); }
+:is([data-o*=":05:"],[data-o*=":15:"],[data-o*=":25:"],[data-o*=":35:"],[data-o*=":45:"],[data-o*=":55:"]) { --e: var(--n5); }
+:is([data-o*=":06:"],[data-o*=":16:"],[data-o*=":26:"],[data-o*=":36:"],[data-o*=":46:"],[data-o*=":56:"]) { --e: var(--n6); }
+:is([data-o*=":07:"],[data-o*=":17:"],[data-o*=":27:"],[data-o*=":37:"],[data-o*=":47:"],[data-o*=":57:"]) { --e: var(--n7); }
+:is([data-o*=":08:"],[data-o*=":18:"],[data-o*=":28:"],[data-o*=":38:"],[data-o*=":48:"],[data-o*=":58:"]) { --e: var(--n8); }
+:is([data-o*=":09:"],[data-o*=":19:"],[data-o*=":29:"],[data-o*=":39:"],[data-o*=":49:"],[data-o*=":59:"]) { --e: var(--n9); }
+:is([data-o$=":00"],[data-o$=":01"],[data-o$=":02"],[data-o$=":03"],[data-o$=":04"],[data-o$=":05"],[data-o$=":06"],[data-o$=":07"],[data-o$=":08"],[data-o$=":09"]) { --s: var(--n0); }
+:is([data-o$=":10"],[data-o$=":11"],[data-o$=":12"],[data-o$=":13"],[data-o$=":14"],[data-o$=":15"],[data-o$=":16"],[data-o$=":17"],[data-o$=":18"],[data-o$=":19"]) { --s: var(--n1); }
+:is([data-o$=":20"],[data-o$=":21"],[data-o$=":22"],[data-o$=":23"],[data-o$=":24"],[data-o$=":25"],[data-o$=":26"],[data-o$=":27"],[data-o$=":28"],[data-o$=":29"]) { --s: var(--n2); }
+:is([data-o$=":30"],[data-o$=":31"],[data-o$=":32"],[data-o$=":33"],[data-o$=":34"],[data-o$=":35"],[data-o$=":36"],[data-o$=":37"],[data-o$=":38"],[data-o$=":39"]) { --s: var(--n3); }
+:is([data-o$=":40"],[data-o$=":41"],[data-o$=":42"],[data-o$=":43"],[data-o$=":44"],[data-o$=":45"],[data-o$=":46"],[data-o$=":47"],[data-o$=":48"],[data-o$=":49"]) { --s: var(--n4); }
+:is([data-o$=":50"],[data-o$=":51"],[data-o$=":52"],[data-o$=":53"],[data-o$=":54"],[data-o$=":55"],[data-o$=":56"],[data-o$=":57"],[data-o$=":58"],[data-o$=":59"]) { --s: var(--n5); }
+[data-o$="0"] { --r: var(--n0); }
+[data-o$="1"] { --r: var(--n1); }
+[data-o$="2"] { --r: var(--n2); }
+[data-o$="3"] { --r: var(--n3); }
+[data-o$="4"] { --r: var(--n4); }
+[data-o$="5"] { --r: var(--n5); }
+[data-o$="6"] { --r: var(--n6); }
+[data-o$="7"] { --r: var(--n7); }
+[data-o$="8"] { --r: var(--n8); }
+[data-o$="9"] { --r: var(--n9); }
+body:has(tbody tr:nth-child(100)) [data-c] { display: none; }
+</style>
+</head>
+<body>
+<svg class="gym" aria-hidden="true"><defs>
+<pattern id="block" width="96" height="80" patternUnits="userSpaceOnUse"><rect width="96" height="80" fill="#b3aa90"/><g fill="#ddd5be"><path d="M1 1h94v38H1zM0 41h47v38H0zM49 41h47v38H49z"/></g><path d="M1 1h94v2H1zM0 41h47v2H0zM49 41h47v2H49z" fill="#ece5d2"/></pattern>
+<pattern id="wood" width="260" height="44" patternUnits="userSpaceOnUse"><rect width="260" height="44" fill="#c98a45"/><path d="M0 0h140v11H0zM60 22h200v11H60z" fill="#d79a54"/><path d="M0 11h260M0 22h260M0 33h260M0 .5h260M140 0v11M30 11v11M200 11v11M60 22v11M110 33v11" stroke="#8d5a26" stroke-width="1"/></pattern></defs>
+<rect width="100%" height="100%" fill="url(#block)"/></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<path id="e8" d="M2.8 1.6h6.4M10.4 2.8v6.6M10.4 12.6v6.6M2.8 20.4h6.4M1.6 12.6v6.6M1.6 2.8v6.6M2.8 11h6.4"/>
+<g id="g4"><use href="#e8"/><use href="#e8" x="15"/><use href="#e8" x="37"/><use href="#e8" x="52"/></g>
+<g id="g5"><use href="#e8"/><use href="#e8" x="22"/><use href="#e8" x="37"/><use href="#e8" x="59"/><use href="#e8" x="74"/></g>
+<g id="g3"><use href="#e8"/><use href="#e8" x="15"/><use href="#e8" x="30"/></g>
+<g id="g2"><use href="#e8"/><use href="#e8" x="15"/></g></defs></svg>
+<div class="board"><div class="face">
+<header>
+<h1>{{title}}</h1>
+<div class="top">
+<div class="box"><span class="cap">HOME</span><div class="win red" data-c="{{track_count}}"><svg viewBox="-1 -1 29 24"><use class="off" href="#g2"/><path class="q1"/><path class="q2"/></svg></div><span class="plate">{{dj}}</span><span class="cnt">{{track_count}} TRACKS</span></div>
+<div class="box mid" data-col="set_start"><span class="cap">TIME</span><div class="win clk amber" data-s="{{set_start}}"><svg viewBox="-1 -1 66 24" role="img" aria-label="{{set_start}}"><use class="off" href="#g4"/><path class="q1"/><path class="q2"/><path class="q3"/><path class="q4"/><circle class="col" cx="32" cy="7" r="1.5"/><circle class="col" cx="32" cy="15" r="1.5"/></svg></div></div>
+<div class="box"><span class="cap">PERIOD</span><div class="win red" data-d="{{date}}"><svg viewBox="-1 -1 66 24"><use class="off" href="#g4"/><path class="q1"/><path class="q2"/><path class="q3"/><path class="q4"/><path class="q5" d="M30 11h4"/></svg></div><span class="plate">{{date}}</span></div>
+</div>
+</header>
+<table>
+<thead>
+<tr><th data-col="offset">ELAPSED</th><th data-col="start">START</th><th data-col="index">No.</th><th data-col="title">PLAYER</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td class="amber" data-col="offset" data-o="{{offset}}"><svg viewBox="0 0 86 22" role="img" aria-label="{{offset}}"><use class="off" href="#g5"/><path class="o0"/><path class="o1"/><path class="o2"/><path class="o3"/><path class="o4"/><path class="o5"/><g><path class="k" d="M15.7 5.5h2.6v2.6h-2.6zM15.7 14h2.6v2.6h-2.6z"/><path class="col" d="M52.7 5.5h2.6v2.6h-2.6zM52.7 14h2.6v2.6h-2.6z"/></g></svg></td><td data-col="start">{{start}}</td><td data-col="index">{{index}}</td><td data-col="title"><div class="tt"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td class="red" data-col="bpm" data-b="{{bpm}}"><svg viewBox="0 0 42 22" role="img" aria-label="{{bpm}}"><use class="off" href="#g3"/><path class="q1"/><path class="q2"/><path class="q3"/></svg></td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div></div>
+<svg class="floor" aria-hidden="true"><rect width="100%" height="62" fill="#3a2a1c"/><rect y="10" width="100%" height="52" fill="url(#wood)"/><rect y="30" width="100%" height="9" fill="#f3f3ee"/></svg>
+</body>
+</html>

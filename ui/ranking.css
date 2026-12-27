@@ -137,6 +137,11 @@ body.capturing .toast {
   margin: 8px 0;
 }
 
+/* 行は選べないので、マウスの下で光らせない */
+.rk-list tbody tr:hover {
+  --row: transparent;
+}
+
 /* バーに貼り付く見出しの位置（バーの高さは ranking.js が --bar-height に入れる） */
 .rk-list th {
   background: var(--bg);

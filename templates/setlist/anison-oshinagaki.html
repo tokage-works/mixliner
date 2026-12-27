@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="アニソン / ボカロ">
+<title>{{title}}</title>
+<style>
+/* 同人誌即売会のお品書きに寄せる。漫画の道具（集中線、網点のトーン、ギザギザの吹き出し、太い枠線）で組み、
+   ジャケットは本の表紙、経過時間は価格の位置に置く。色は墨に黄と赤の 2 色を足しただけ */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #fff; }
+body { position: relative; width: 760px; margin: 0; padding: 24px 24px 26px; background: #fff; color: #17171a; overflow-x: hidden;
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+.tone { position: absolute; left: 0; bottom: 0; width: 760px; height: 300px; }
+/* 見出しのコマ。集中線の真ん中に題字 */
+.top { position: relative; border: 5px solid #17171a; background: #ffe100; overflow: hidden; }
+.top > svg { position: absolute; left: 50%; top: 50%; width: 1100px; height: 700px; transform: translate(-50%, -50%); }
+.in { position: relative; display: flex; flex-direction: column; min-height: 172px; padding: 10px 16px 14px; }
+/* 上の段：左に「お品書き」、真ん中に机の札、右に数の吹き出し */
+.sign { display: flex; align-items: center; height: 74px; padding-right: 160px; }
+.shina { flex: none; display: block; overflow: visible; width: 277px; height: 72px; }
+h1 { align-self: center; max-width: 100%; margin: 10px 0 0; padding: 7px 24px 6px; background: #fff; border: 4px solid #17171a; font-size: 38px; font-weight: 700; line-height: 1.25; text-align: center; overflow-wrap: anywhere; word-break: auto-phrase; }
+/* 机の札（サークル名と日付） */
+.meta { flex: 0 1 auto; min-width: 0; margin: 0 auto; border: 3px solid #17171a; background: #fff; font-size: 16px; font-weight: 700; text-align: center; white-space: nowrap; }
+.meta > span { display: block; padding: 5px 12px 4px; overflow: hidden; text-overflow: ellipsis; }
+.meta > span:empty { display: none; }
+.meta > .dj { background: #17171a; color: #fff; }
+/* 数の吹き出し */
+.boom { position: absolute; right: 8px; top: -2px; width: 138px; height: 96px; text-align: center; font-weight: 700; color: #fff; transform: rotate(6deg); }
+.boom svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.boom p { position: relative; margin: 0; padding-top: 25px; font-size: 17px; line-height: 1; }
+.boom b { font-size: 41px; margin: 0 2px; letter-spacing: -.03em; }
+.list { position: relative; margin-top: 14px; padding: 8px 14px; background: #fff; border: 5px solid #17171a; }
+.row { display: flex; align-items: center; height: 36px; border-bottom: 2px dotted #8b8b92; white-space: nowrap; }
+.row:last-child { border-bottom-color: transparent; }
+.no { flex: none; width: 27px; height: 22px; margin-right: 10px; background: #17171a; color: #fff; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
+/* 表紙。無い曲は白い本のまま残す */
+.art { flex: none; width: 23px; height: 30px; margin-right: 12px; border: 1.5px solid #17171a; border-left-width: 4px; background: #e9e9ec; overflow: hidden; }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.art img[src=""] { visibility: hidden; }
+.title { flex: 0 1 auto; min-width: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.artist { flex: 0 1 auto; min-width: 0; margin-left: 11px; font-size: 13px; color: #45454c; overflow: hidden; text-overflow: ellipsis; }
+.more { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #45454c; }
+.more > span { margin-left: 9px; }
+.side { flex: none; display: flex; align-items: center; margin-left: auto; padding-left: 10px; font-size: 13px; color: #45454c; font-variant-numeric: tabular-nums; }
+.side > span + span { margin-left: 10px; }
+/* 値札。値段と同じく右寄せ */
+.offset { width: 102px; height: 27px; padding-right: 9px; font-family: "BIZ UDGothic", "Yu Gothic UI", sans-serif; background: #ffe100; color: #c00d1e; font-size: 22px; font-weight: 700; line-height: 28px; text-align: right; clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%); }
+.artist:empty, .more > span:empty, .side > span:empty, .key:has(> .kl:empty) { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.foot { position: relative; display: block; width: 712px; height: 92px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<svg class="tone" viewBox="0 0 760 300" aria-hidden="true"><g stroke="#ffb7c0" stroke-linecap="round" stroke-dasharray="0 12"><path stroke-width="10.4" d="M6 300h760"/><path stroke-width="10" d="M0 288h760"/><path stroke-width="9.6" d="M6 276h760"/><path stroke-width="9.2" d="M0 264h760"/><path stroke-width="8.7" d="M6 252h760"/><path stroke-width="8.3" d="M0 240h760"/><path stroke-width="7.9" d="M6 228h760"/><path stroke-width="7.5" d="M0 216h760"/><path stroke-width="7.1" d="M6 204h760"/><path stroke-width="6.7" d="M0 192h760"/><path stroke-width="6.2" d="M6 180h760"/><path stroke-width="5.8" d="M0 168h760"/><path stroke-width="5.4" d="M6 156h760"/><path stroke-width="5" d="M0 144h760"/><path stroke-width="4.6" d="M6 132h760"/><path stroke-width="4.2" d="M0 120h760"/><path stroke-width="3.7" d="M6 108h760"/><path stroke-width="3.3" d="M0 96h760"/><path stroke-width="2.9" d="M6 84h760"/><path stroke-width="2.5" d="M0 72h760"/><path stroke-width="2.1" d="M6 60h760"/><path stroke-width="1.7" d="M0 48h760"/><path stroke-width="1.2" d="M6 36h760"/><path stroke-width="0.8" d="M0 24h760"/><path stroke-width="0.4" d="M6 12h760"/></g></svg>
+<header class="top">
+<svg viewBox="0 0 1100 700" aria-hidden="true"><path fill="#fff" d="M807 351L1350 341 1349 379zM828 360L1349 392 1346 430zM783 369L1341 471 1334 510zM820 380L1331 523 1324 554zM825 393L1313 590 1301 624zM795 399L1289 657 1276 687zM749 400L1255 729 1243 750zM753 414L1219 789 1198 820zM768 427L1192 827 1169 857zM760 439L1144 886 1122 909zM711 436L1081 948 1057 969zM682 431L1033 988 1014 1002zM677 441L993 1016 963 1035zM663 453L921 1059 896 1071zM664 474L868 1084 849 1092zM628 464L798 1110 778 1117zM602 466L721 1132 698 1136zM577 443L672 1141 641 1145zM567 479L619 1147 578 1150zM540 454L532 1150 501 1148zM510 481L454 1144 425 1140zM485 480L391 1134 355 1126zM487 447L333 1120 314 1114zM474 439L271 1100 251 1092zM438 450L206 1072 171 1055zM436 431L135 1034 102 1013zM421 429L83 1000 61 983zM377 436L20 949 1 932zM357 433L-17 915 -44 885zM380 413L-61 866 -79 844zM361 406L-110 803 -132 768zM345 404L-135 764 -147 742zM291 401L-176 686 -192 650zM297 393L-193 647 -206 613zM347 373L-220 567 -230 527zM264 374L-233 514 -240 479zM292 359L-246 425 -248 399zM315 349L-250 353 -250 331zM302 341L-248 301 -247 279zM335 335L-242 237 -238 213zM288 318L-225 152 -220 134zM275 308L-211 102 -204 83zM289 298L-190 47 -174 10zM337 294L-148 -41 -137 -61zM313 280L-131 -70 -109 -104zM367 282L-79 -144 -60 -167zM363 266L-31 -200 -10 -222zM409 279L4 -235 22 -251zM422 270L67 -288 93 -306zM426 255L130 -331 152 -344zM420 236L169 -353 191 -365zM455 245L236 -386 257 -395zM486 257L291 -407 329 -419zM495 222L386 -433 407 -437zM520 238L442 -443 466 -446zM539 249L497 -448 522 -449zM561 215L559 -450 600 -448zM583 246L654 -443 676 -440zM611 230L721 -432 741 -427zM609 260L758 -422 798 -411zM634 259L845 -394 870 -383zM659 246L879 -379 913 -363zM698 237L948 -344 973 -329zM677 270L1005 -308 1031 -289zM726 257L1057 -269 1085 -245zM702 282L1113 -218 1128 -203zM730 285L1165 -162 1184 -138zM772 280L1198 -119 1217 -92zM746 302L1245 -46 1261 -17zM769 303L1265 -8 1281 24zM814 309L1303 81 1310 100zM825 317L1318 125 1328 162zM835 328L1337 205 1340 224zM778 341L1345 262 1348 301z"/></svg>
+<div class="in">
+<div class="sign"><svg class="shina" viewBox="0 0 400 104" aria-hidden="true"><g font-family="BIZ UDPGothic" font-weight="700" stroke-linejoin="round" transform="skewX(-6)"><g font-size="84" fill="#17171a" stroke="#17171a" stroke-width="18" transform="translate(3 4)"><text x="18" y="84">お</text><text x="100" y="90" font-size="94">品</text><text x="196" y="86" font-size="90">書</text><text x="290" y="84">き</text></g><g font-size="84" paint-order="stroke" fill="#17171a" stroke="#fff" stroke-width="9"><text x="18" y="84">お</text><text x="100" y="90" font-size="94">品</text><text x="196" y="86" font-size="90">書</text><text x="290" y="84">き</text></g></g></svg><p class="meta"><span class="dj">{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></p></div>
+<h1>{{title}}</h1>
+<div class="boom"><svg viewBox="0 0 184 128" aria-hidden="true"><path fill="#d3132a" stroke="#17171a" stroke-width="4" stroke-linejoin="round" d="M175 58L156 68L173 79L147 82L160 98L135 96L136 111L115 104L108 121L92 107L77 119L69 105L47 115L49 97L25 99L35 84L11 80L28 68L10 59L30 52L13 38L42 38L34 21L58 28L61 10L80 23L91 4L103 23L121 11L124 28L148 22L143 37L165 39L151 52z"/></svg><p>全<b>{{track_count}}</b>曲</p></div>
+</div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><span class="art" data-col="artwork"><img src="{{artwork}}" alt=""></span><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span><span class="side"><span data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span><span class="kl">{{key_letter}}</span></span><span data-col="start">{{start}}</span><span class="offset" data-col="offset">{{offset}}</span></span></div>
+<!--/tracks-->
+</div>
+<svg class="foot" viewBox="0 0 712 92" aria-hidden="true"><path fill="#fff" stroke="#17171a" stroke-width="4" stroke-linejoin="round" d="M28 10h330q22 0 22 22v18q0 22-22 22H120L84 88l6-16H28Q6 72 6 50V32q0-22 22-22z"/><text x="193" y="50" font-family="BIZ UDPGothic" font-weight="700" font-size="24" text-anchor="middle" fill="#17171a">どうぞ お手に取って！</text><g stroke="#17171a" stroke-width="3" stroke-linejoin="round"><path fill="#fff" d="M424 88V70h276v18z"/><path fill="#d3132a" d="M448 56h74v14h-74z"/><path fill="#fff" d="M444 44h74v12h-74z"/><path fill="#ffe100" d="M450 32h74v12h-74z"/><path fill="#fff" d="M446 20h74v12h-74z"/><path fill="#ffe100" d="M552 14h42l8 56h-58z"/><path fill="#17171a" d="M622 58h54v12h-54z"/><path fill="#fff" d="M626 44h46v14h-46z"/></g><path fill="#17171a" d="M560 26h28v4h-28zM559 36h31v3h-31zM558 45h33v3h-33zM557 54h22v3h-22z"/></svg>
+</body>
+</html>

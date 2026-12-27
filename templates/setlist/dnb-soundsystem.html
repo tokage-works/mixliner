@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ドラムンベース / ジャングル">
+<title>{{title}}</title>
+<style>
+/* 手作りの木の箱に円いコーンを入れて積んだサウンドシステムの壁に寄せる。
+   下は機材を運ぶケース：黒い合板の面、アルミの縁、丸い角金、沈んだ留め金。曲目はその面に白で刷る */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #17110c; }
+/* 列を足したときは、壁とケースごと右へ伸ばす */
+body { width: max-content; min-width: 1080px; margin: 0; padding: 0 58px 62px; background: #17110c; color: #f1ede4;
+  font-family: "Franklin Gothic Medium", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+.wall { display: block; width: 0; min-width: calc(100% + 116px); height: 215px; margin: 0 -58px; }
+/* ケース */
+.case { position: relative; padding: 28px 0 34px; }
+.shell { position: absolute; inset: 0 -40px; border-radius: 12px; background: #20262a;
+  /* 滑り止めの合板の細かい網目 */
+  background-image: repeating-linear-gradient(60deg, #0000 0 5px, #2a3237 5px 6px), repeating-linear-gradient(-60deg, #0000 0 5px, #2a3237 5px 6px);
+  border: 14px solid #b9bec0; border-color: #d5d9da #a3a9ac #858c90 #bcc2c4; box-shadow: inset 0 0 0 2px #0c0e10, 0 0 0 1px #0c0e10; }
+.corner { position: absolute; width: 58px; height: 58px; }
+.c1 { left: -48px; top: -8px; } .c2 { right: -48px; top: -8px; transform: scaleX(-1); }
+.c3 { left: -48px; bottom: -8px; transform: scaleY(-1); } .c4 { right: -48px; bottom: -8px; transform: scale(-1); }
+.wheel { position: absolute; bottom: -54px; width: 84px; height: 54px; }
+.w1 { left: 60px; } .w2 { right: 60px; }
+.latch { position: absolute; right: 0; top: 29px; }
+header { position: relative; width: 0; min-width: 100%; padding: 2px 112px 8px 0; }
+h1 { margin: 0; font-family: "Arial Black", "Yu Gothic UI", "Meiryo", sans-serif; font-synthesis: none; font-size: 41px; font-weight: 900; line-height: 1.16; letter-spacing: -.02em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 5px 0 0; font-size: 20px; letter-spacing: .03em; color: #f2b63d; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "   "; white-space: pre; }
+table { position: relative; width: 964px; table-layout: fixed; border-collapse: collapse; }
+th { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 400; letter-spacing: .12em; color: #b4babc; text-align: left; white-space: nowrap; overflow: hidden; border-bottom: 3px solid #f1ede4; }
+td { height: 33px; padding: 0 8px; border-bottom: 1px solid #4a5358; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+th[data-col="index"] { width: 40px; padding-left: 0; }
+th[data-col="title"] { width: 672px; }
+th[data-col="bpm"] { width: 72px; text-align: right; }
+th[data-col="offset"] { width: 110px; padding-right: 18px; text-align: right; }
+th[data-col="start"] { width: 66px; padding-left: 0; }
+th[data-col="key"] { width: 70px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 130px; }
+th[data-col="label"] { width: 150px; }
+th[data-col="comment"] { width: 200px; }
+td[data-col="index"] { padding-left: 0; font-size: 18px; color: #f2b63d; }
+/* 経過は右でそろえる（1:02:33 まで同じ幅に収める） */
+td[data-col="offset"] { padding-right: 18px; font-size: 21px; }
+td[data-col="start"] { padding-left: 0; }
+td[data-col="offset"], td[data-col="bpm"] { text-align: right; }
+td[data-col="start"], td.num { font-size: 17px; color: #d3d5d2; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #c6cac9; }
+/* 長い曲名でもアーティストが消えないよう、2 つを同じ割合で縮める */
+.tt { display: flex; align-items: baseline; }
+.tt > div { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name { font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 18px; font-weight: 700; }
+.artist { margin-left: 14px; font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; color: #c6cac9; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="wall" aria-hidden="true">
+<defs>
+<!-- 樺の合板の木目 -->
+<filter id="g" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".006 .16" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .25 0 0 0 0 .13 0 0 0 0 .05 0 1.700 0 0 -.62"/></filter>
+<radialGradient id="cone"><stop offset=".2" stop-color="#0c0b0a"/><stop offset=".55" stop-color="#24211e"/><stop offset=".92" stop-color="#4b4641"/><stop offset="1" stop-color="#1b1917"/></radialGradient>
+<radialGradient id="cap" cx=".38" cy=".32" r=".75"><stop stop-color="#77716a"/><stop offset=".45" stop-color="#36322e"/><stop offset="1" stop-color="#100e0d"/></radialGradient>
+<linearGradient id="roll" x2="1" y2="1"><stop stop-color="#6d675f"/><stop offset=".5" stop-color="#26231f"/><stop offset="1" stop-color="#0d0c0b"/></linearGradient>
+<!-- コーン：半径 100 で描いて縮める -->
+<g id="drv"><circle r="112" fill="#0a0807"/><circle r="108" fill="#8f9391"/><circle r="105" fill="#2a2927"/>
+<g fill="#c9cdca"><circle cy="-98" r="4"/><circle cy="98" r="4"/><circle cx="98" r="4"/><circle cx="-98" r="4"/><circle cx="69" cy="69" r="4"/><circle cx="-69" cy="69" r="4"/><circle cx="69" cy="-69" r="4"/><circle cx="-69" cy="-69" r="4"/></g>
+<circle r="90" fill="url(#roll)"/><circle r="82" fill="#0d0c0b"/><circle r="79" fill="url(#cone)"/>
+<g fill="none" stroke="#00000066"><circle r="66"/><circle r="54"/><circle r="42"/></g>
+<path d="M-18-74A76 76 0 0 1 44-62L22-28A34 34 0 0 0-8-34z" fill="#ffffff12"/><circle r="29" fill="#0a0908"/><circle r="26" fill="url(#cap)"/></g>
+<g id="horn"><rect x="-58" y="-26" width="116" height="52" rx="3" fill="#0a0807"/><rect x="-54" y="-22" width="108" height="44" fill="#3a3835"/><path d="M-54-22-12-8V8l-42 14zM54-22 12-8V8l42 14z" fill="#1c1a18"/><path d="M-54-22H54L12-8h-24z" fill="#121110"/><rect x="-12" y="-8" width="24" height="16" fill="#000"/></g>
+<g id="bul"><circle r="19.500" fill="#0a0807"/><circle r="18" fill="#a9aeac"/><circle r="13" fill="#16140f"/><circle r="5" fill="#d8dcda"/><circle cx="-2" cy="-2" r="2" fill="#fff"/></g>
+<g id="grip"><rect x="-26" y="-9" width="52" height="18" rx="9" fill="#120c07"/><path d="M-20 7h40" stroke="#e9bd80" stroke-width="1.500"/></g>
+<!-- 1 列ぶんの箱。上から高音、中音、低音 -->
+<pattern id="stack" width="540" height="322" patternUnits="userSpaceOnUse" patternTransform="scale(.66667)">
+<rect width="540" height="322" fill="#120c07"/>
+<g fill="#c08a4e"><path d="M2 0H268V44H2zM272 0H538V44H272z"/><path d="M2 48H178V146H2zM182 48H358V146H182zM362 48H538V146H362z"/><path d="M2 150H268V322H2zM272 150H538V322H272z"/></g>
+<!-- 合板の小口（上の縁を明るく、下を暗く） -->
+<g fill="#e3b87d"><path d="M2 48H178v3H2zM182 48H358v3H182zM362 48H538v3H362zM2 150H268v3H2zM272 150H538v3H272z"/><path d="M2 48h3v98H2zM182 48h3v98h-3zM362 48h3v98h-3zM2 150h3v172H2zM272 150h3v172h-3zM2 0h3v44H2zM272 0h3v44h-3z"/></g>
+<g fill="#7c5127"><path d="M2 41H268v3H2zM272 41H538v3H272zM2 143H178v3H2zM182 143H358v3H182zM362 143H538v3H362z"/></g>
+<use href="#bul" x="31" y="22"/><use href="#bul" x="83" y="22"/><use href="#bul" x="135" y="22"/><use href="#bul" x="187" y="22"/><use href="#bul" x="239" y="22"/><use href="#bul" x="301" y="22"/><use href="#bul" x="353" y="22"/><use href="#bul" x="405" y="22"/><use href="#bul" x="457" y="22"/><use href="#bul" x="509" y="22"/>
+<use href="#drv" transform="translate(48 97) scale(.37)"/><use href="#drv" transform="translate(132 97) scale(.37)"/>
+<use href="#horn" transform="translate(270 76) scale(1.250 .78)"/><use href="#horn" transform="translate(270 121) scale(1.250 .78)"/>
+<use href="#drv" transform="translate(408 97) scale(.37)"/><use href="#drv" transform="translate(492 97) scale(.37)"/>
+<use href="#drv" transform="translate(135 236) scale(.72)"/><use href="#drv" transform="translate(405 236) scale(.72)"/>
+<use href="#grip" x="32" y="168" transform="rotate(0)"/><use href="#grip" x="238" y="168"/><use href="#grip" x="302" y="168"/><use href="#grip" x="508" y="168"/>
+</pattern>
+</defs>
+<rect width="100%" height="215" fill="url(#stack)"/><rect width="100%" height="215" filter="url(#g)" opacity=".5" style="mix-blend-mode:multiply"/>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="met" x2="1" y2="1"><stop stop-color="#f6f8f8"/><stop offset=".5" stop-color="#a9afb2"/><stop offset="1" stop-color="#6c7377"/></linearGradient>
+<g id="cn"><path d="M12 0H54q4 0 4 4V24q0 6-6 6H42Q30 30 30 42V52q0 6-6 6H4q-4 0-4-4V12Q0 0 12 0z" fill="url(#met)" stroke="#33383b"/><circle cx="17" cy="17" r="11" fill="url(#met)" stroke="#5a6165"/><circle cx="14" cy="13" r="4" fill="#fff"/><g fill="#4d5357"><circle cx="47" cy="15" r="3"/><circle cx="15" cy="47" r="3"/></g></g>
+<g id="wh"><path d="M4 0h76v7H4z" fill="url(#met)"/><path d="M26 7h32l-6 26H32z" fill="#7b8286"/><circle cx="42" cy="31" r="22" fill="#2f5f8a"/><circle cx="42" cy="31" r="22" fill="none" stroke="#1b3a56" stroke-width="3"/><circle cx="42" cy="31" r="11" fill="url(#met)"/><circle cx="42" cy="31" r="4" fill="#33383b"/></g>
+</defs></svg>
+<main class="case">
+<div class="shell"></div>
+<svg class="corner c1" aria-hidden="true"><use href="#cn"/></svg><svg class="corner c2" aria-hidden="true"><use href="#cn"/></svg><svg class="corner c3" aria-hidden="true"><use href="#cn"/></svg><svg class="corner c4" aria-hidden="true"><use href="#cn"/></svg>
+<svg class="wheel w1" aria-hidden="true"><use href="#wh"/></svg><svg class="wheel w2" aria-hidden="true"><use href="#wh"/></svg>
+<svg class="latch" width="88" height="78" viewBox="0 0 104 92" aria-hidden="true"><rect x="1" y="1" width="102" height="90" rx="5" fill="url(#met)" stroke="#33383b"/><rect x="11" y="11" width="82" height="70" rx="3" fill="#14181a"/><path d="M52 46C34 18 18 26 18 46s16 28 34 0c18-28 34-20 34 0s-16 28-34 0z" fill="url(#met)" stroke="#33383b"/><circle cx="52" cy="46" r="8" fill="#50575b" stroke="#e4e8e8"/><path d="M47 46h10" stroke="#e4e8e8" stroke-width="2"/><g fill="#4d5357"><circle cx="6" cy="6" r="2"/><circle cx="98" cy="6" r="2"/><circle cx="6" cy="86" r="2"/><circle cx="98" cy="86" r="2"/></g></svg>
+<header>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} DUBS</span></p>
+</header>
+<table>
+<thead>
+<tr><th data-col="index">No.</th><th data-col="offset">ELAPSED</th><th data-col="start">TIME</th><th data-col="title">SELECTION</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="album">ALBUM</th><th data-col="genre">STYLE</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index">{{index}}</td><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td><td data-col="title"><div class="tt"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></div></td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</main>
+</body>
+</html>

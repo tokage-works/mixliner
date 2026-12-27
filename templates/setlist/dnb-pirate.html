@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ドラムンベース / ジャングル">
+<title>{{title}}</title>
+<style>
+/* 1990 年代の英国の海賊ラジオ局に寄せる。団地の屋上のアンテナから下ろした赤いケーブルが、受信機の目盛り盤の指針になる。
+   赤はその 1 本だけ。曲の表は受信機の前面で、経過の横に縦の目盛りを刻む */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #15120f; }
+/* 列を足したときは、見出しと目盛り盤ごと右へ伸ばす */
+body { width: max-content; min-width: 1080px; margin: 0; padding: 0 36px 26px; background: #15120f; color: #f3e8cb;
+  font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+/* 夜明け前の空：版を重ねて刷ったように、境目のはっきりした帯で塗る */
+.sky { position: relative; width: 0; min-width: calc(100% + 72px); margin: 0 -36px; min-height: 292px; padding: 28px 400px 128px 36px; overflow: hidden;
+  background: linear-gradient(to top, #f0a23c 0 44px, #dd7a2e 44px 72px, #a9512c 72px 96px, #7d5a48 96px 118px, #47666a 118px 176px, #375659 176px 240px, #2a4549 240px); }
+.sky svg { position: absolute; left: 0; bottom: 0; }
+.cap { position: relative; display: inline-block; padding: 4px 10px 2px; background: #f3e8cb; color: #142124; font-stretch: 75%; font-size: 15px; font-weight: 700; line-height: 1.2; letter-spacing: .16em; }
+h1 { position: relative; max-width: 644px; margin: 10px 0 8px; font-stretch: 75%; font-size: 52px; font-weight: 700; line-height: 1.06; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { position: relative; margin: 0; font-stretch: 75%; font-size: 21px; font-weight: 600; letter-spacing: .04em; color: #f3e8cb; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "  /  "; white-space: pre; color: #dcc9a0; }
+/* 列を足して右へ伸びた分は、受信機のスピーカーの格子になる */
+.radio { margin: 0 -36px 16px; background: linear-gradient(#0a0807 0 14px, transparent 14px 84px, #0a0807 84px), repeating-linear-gradient(90deg, #0a0807 0 5px, #3a3229 5px 9px, #5a4d3c 9px 10px); }
+/* 目盛り盤：豆電球で裏から照らした象牙色のガラス */
+.dial { position: relative; width: 1080px; height: 98px; border: solid #0a0807; border-width: 7px 14px 9px; border-radius: 4px;
+  /* slop-ok: ラジオの目盛り盤の裏にある豆電球のむら */
+  background: radial-gradient(ellipse 340px 90px at 26% 50%, #fff3c8, transparent), radial-gradient(ellipse 340px 90px at 76% 50%, #fff3c8, transparent), #efd48c;
+  box-shadow: inset 0 3px 0 #b8944a, inset 0 -1px 0 #fff6d8, 0 1px 0 #4a4136; }
+.dial svg { position: absolute; left: -14px; top: -7px; }
+.dial text { font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; fill: #2a1d10; }
+table { width: 1008px; table-layout: fixed; border-collapse: collapse; }
+th { height: 24px; padding: 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .16em; color: #b9a988; text-align: left; white-space: nowrap; overflow: hidden; }
+td { height: 32px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; border-bottom: 1px solid #3a3229; }
+th[data-col="offset"] { width: 118px; padding: 0 46px 0 0; text-align: right; }
+th[data-col="start"] { width: 64px; padding-right: 0; }
+th[data-col="index"] { width: 48px; text-align: right; }
+th[data-col="title"] { width: 706px; }
+th[data-col="bpm"] { width: 66px; text-align: right; }
+th[data-col="key"] { width: 70px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 130px; }
+th[data-col="label"] { width: 150px; }
+th[data-col="comment"] { width: 200px; }
+/* 経過の右に縦の目盛り。長い目盛りが曲の頭に来る。数字は目盛りの側にそろえる */
+td[data-col="offset"] { padding: 0 46px 0 0; text-align: right; font-stretch: 75%; font-size: 25px; font-weight: 700; line-height: 1; color: #f5cf6b; border-bottom-color: transparent;
+  background: linear-gradient(#f5cf6b, #f5cf6b) right 0 top 15px / 36px 2px no-repeat,
+    linear-gradient(#a38c55, #a38c55) right 0 top 7px / 14px 1px no-repeat, linear-gradient(#a38c55, #a38c55) right 0 top 23px / 14px 1px no-repeat, linear-gradient(#a38c55, #a38c55) right 0 top 31px / 22px 1px no-repeat,
+    linear-gradient(#a38c55, #a38c55) right 0 top 0 / 1px 100% no-repeat; }
+td[data-col="index"] { text-align: right; font-stretch: 75%; font-size: 17px; color: #b9a988; }
+td[data-col="start"], td.num { font-stretch: 75%; font-size: 18px; font-weight: 600; color: #d8caa6; }
+td[data-col="start"] { padding-right: 0; }
+td[data-col="bpm"] { text-align: right; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #cdbf9d; }
+/* 長い曲名でもアーティストが消えないよう、2 つを同じ割合で縮める */
+.tt { display: flex; align-items: baseline; }
+.tt > div { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name { font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 17px; font-weight: 700; }
+.artist { margin-left: 14px; font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; color: #cdbf9d; }
+.artist:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header class="sky">
+<svg width="2400" height="292" viewBox="0 0 2400 292" fill="none" aria-hidden="true">
+<defs>
+<pattern id="w" width="19" height="17" patternUnits="userSpaceOnUse"><path d="M4 4h5v7H4zM10 4h5v7h-5z" fill="#26353a"/><path d="M0 15.500h19" stroke="#1d2a2e"/></pattern>
+<pattern id="far" width="620" height="70" patternUnits="userSpaceOnUse" y="222"><path d="M0 70V44h34V30h52v18h40V22h6V8h2v14h30v30h46V38h70v10h24V18h44v34h60V36h38v-8h30v20h54V26h3V12h2v14h41v26h30V40h14v30z" fill="#4a2c22"/></pattern>
+<g id="yagi" stroke="#0c1416" stroke-width="2"><path d="M0 0V-34M-16-30H16M-13-35v10M-7-35v10M-1-36v12M5-35v10M11-34v8"/></g>
+<g id="dip"><path d="M0 0H17" stroke-width="3"/><rect x="17" y="-10" width="5" height="20" rx="2.500"/></g>
+</defs>
+<rect y="222" width="2400" height="70" fill="url(#far)"/>
+<!-- 手前の低い棟 -->
+<path d="M0 292v-34h120v-8h26v8h170v34zM384 292v-26h196v-10h20v10h64v26z" fill="#0c1416"/>
+<g fill="#f7c85a"><path d="M36 268h6v8h-6zM212 268h6v8h-6zM224 268h6v8h-6zM470 274h6v8h-6z"/></g>
+<use href="#yagi" x="86" y="258"/><use href="#yagi" x="268" y="258"/><use href="#yagi" x="520" y="266"/>
+<!-- 団地 -->
+<path d="M664 292V150h14v-10h28v10h42v142zM946 292V172h96v-12h22v12h40v120z" fill="#101a1d"/>
+<path d="M672 158h68v134h-68zM954 180h142v112H954z" fill="url(#w)"/>
+<path d="M756 292V114h40V96h72v18h70v178z" fill="#0c1416"/>
+<path d="M764 124h166v168H764z" fill="url(#w)"/>
+<path d="M750 112h194v5H750zM658 148h96v4h-96zM940 170h170v4H940z" fill="#0c1416"/>
+<g fill="#f7c85a"><path d="M768 145h5v7h-5zM812 179h5v7h-5zM863 128h5v7h-5zM901 196h5v7h-5zM907 196h5v7h-5zM844 230h5v7h-5zM787 247h5v7h-5zM680 179h5v7h-5zM718 230h5v7h-5zM977 201h5v7h-5zM1034 235h5v7h-5zM1072 201h5v7h-5z"/></g>
+<!-- アンテナ：足場の管に折り返しダイポールを 4 段 -->
+<g stroke="#0c1416" transform="translate(12)"><path d="M832 98V8" stroke-width="5"/><path d="M832 30 764 114M832 30 936 114M832 62 796 114M832 62 900 114" stroke-width="1.500"/>
+<g stroke-width="2.500"><use href="#dip" x="832" y="20"/><use href="#dip" x="832" y="44"/><use href="#dip" x="832" y="68"/><use href="#dip" x="832" y="92"/></g></g>
+<use href="#yagi" x="776" y="114"/><use href="#yagi" x="916" y="114"/><use href="#yagi" x="690" y="140"/><use href="#yagi" x="1000" y="172"/>
+<path d="M878 96a13 13 0 0 0 20-14zM886 92l8 22" fill="#0c1416" stroke="#0c1416" stroke-width="2"/>
+<!-- 赤いケーブル -->
+<path d="M843 13C831 13 829 22 829 34V292" stroke="#e8301c" stroke-width="3"/><circle cx="844" cy="13" r="4" fill="#e8301c"/>
+</svg>
+<div class="cap">LOCKED ON, LIVE AND DIRECT</div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} TUNES</span></p>
+</header>
+<div class="radio"><div class="dial" aria-hidden="true">
+<svg width="1080" height="98" viewBox="0 0 1080 98">
+<defs><pattern id="t" x="70" y="0" width="46" height="98" patternUnits="userSpaceOnUse"><path d="M.75 40V60M9.200 40v8M18.400 40v8M27.600 40v8M36.800 40v8" stroke="#2a1d10" stroke-width="1.500"/></pattern></defs>
+<path d="M36 40H1044" stroke="#2a1d10" stroke-width="1.500"/><rect x="70" y="0" width="922" height="98" fill="url(#t)"/>
+<g font-size="22" font-weight="700" text-anchor="middle" style="font-stretch:75%"><text x="70" y="82">88</text><text x="162" y="82">90</text><text x="254" y="82">92</text><text x="346" y="82">94</text><text x="438" y="82">96</text><text x="530" y="82">98</text><text x="622" y="82">100</text><text x="714" y="82">102</text><text x="806" y="82">104</text><text x="898" y="82">106</text><text x="990" y="82">108</text></g>
+<g font-size="13" font-weight="600" letter-spacing="1.500"><text x="60" y="30">FM</text><text x="1006" y="30">MHz</text></g>
+<path d="M829 0V94" stroke="#e8301c" stroke-width="3"/><path d="M829 0V94" stroke="#7c1409" stroke-width="1" transform="translate(2)"/><rect x="818" y="88" width="22" height="10" rx="2" fill="#e8301c"/>
+</svg>
+</div></div>
+<table>
+<thead>
+<tr><th data-col="offset">ELAPSED</th><th data-col="start">TIME</th><th data-col="index">#</th><th data-col="title">TUNE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="album">ALBUM</th><th data-col="genre">STYLE</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td><td data-col="index">{{index}}</td><td data-col="title"><div class="tt"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></div></td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</body>
+</html>

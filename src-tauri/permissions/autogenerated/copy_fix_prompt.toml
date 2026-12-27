@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-fix-prompt"
+description = "Enables the copy_fix_prompt command without any pre-configured scope."
+commands.allow = ["copy_fix_prompt"]
+
+[[permission]]
+identifier = "deny-copy-fix-prompt"
+description = "Denies the copy_fix_prompt command without any pre-configured scope."
+commands.deny = ["copy_fix_prompt"]

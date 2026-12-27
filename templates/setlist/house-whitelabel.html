@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="ハウス / ディスコ">
+<title>{{title}}</title>
+<style>
+/* 12 インチのプロモ盤。何も刷っていない白い袋の穴から、無地の白いレーベルが見える。
+   文字はゴム印（日付印は赤、題名と番号は青）とタイプで後から入れたもの。印はかすれ、1 つずつ少し傾く */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f3f3f0; }
+body { position: relative; z-index: 0; width: max-content; min-width: 760px; margin: 0; padding: 0 34px 34px; background: #f3f3f0; color: #232326;
+  font-family: "Courier New", "BIZ UDGothic", "MS Gothic", monospace; font-size: 15px; line-height: 1.25; }
+.sleeve { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.sleeve svg { display: block; }
+header { position: relative; min-height: 320px; padding: 66px 0 0; }
+/* かすれ：印のインクが紙に乗りきらない所を抜く */
+.ink { filter: url(#worn); }
+h1 { width: 420px; margin: 0; padding: 9px 14px 10px; border: 4px solid #2a3f94; border-radius: 5px; transform: rotate(-2.200deg); color: #2a3f94;
+  font-family: "Franklin Gothic Medium", "Yu Gothic UI", "Meiryo", sans-serif; font-weight: 700; font-size: 43px; line-height: 1.08; overflow-wrap: anywhere; word-break: auto-phrase; text-wrap: balance; }
+.dj { width: 400px; margin: 14px 0 0 8px; transform: rotate(-1deg); font-family: "Segoe Print", "UD デジタル 教科書体 NK", "Yu Gothic UI", sans-serif; font-size: 30px; font-weight: 700; line-height: 1.2; color: #1c1c1e; overflow-wrap: anywhere; }
+.dj:empty { display: none; }
+.promo { width: 236px; margin: 12px 0 12px 10px; padding: 3px 0 2px; border: solid #c02a22; border-width: 2px 0; transform: rotate(1.600deg); font-family: "Franklin Gothic Medium", "Yu Gothic UI", sans-serif; font-size: 17px; line-height: 1.3; letter-spacing: .09em; text-align: center; color: #c02a22; }
+/* レーベルの上の日付印と曲数 */
+.dj:empty + .promo { margin-top: 24px; }
+.date { position: absolute; left: 470px; top: 119px; width: 200px; margin: 0; transform: rotate(-7deg); text-align: center; color: #c02a22; font-family: "Courier New", "BIZ UDGothic", monospace; font-weight: 700; font-size: 24px; line-height: 1; letter-spacing: -.06em; }
+.date .st { display: block; }
+.cnt { position: absolute; left: 492px; top: 222px; width: 156px; margin: 0; transform: rotate(3deg); text-align: center; font-weight: 700; font-size: 16px; color: #2a3f94; }
+table { width: 692px; table-layout: fixed; border-collapse: collapse; }
+th { height: 24px; padding: 0 7px; font-size: 13px; font-weight: 700; text-align: left; white-space: nowrap; overflow: hidden; color: #5c5c60; border-bottom: 2px solid #232326; }
+td { height: 32px; padding: 0 7px; border-bottom: 1px solid #c9c9c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+th[data-col="index"] { width: 46px; }
+th[data-col="offset"] { width: 104px; text-align: right; }
+th[data-col="start"] { width: 66px; }
+th[data-col="title"] { width: 542px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 130px; }
+th[data-col="bpm"] { width: 52px; }
+th[data-col="key"] { width: 54px; }
+th[data-col="label"] { width: 150px; }
+th[data-col="comment"] { width: 210px; }
+/* 番号はナンバリングの印、経過は日付印。傾きと高さを行ごとに変える */
+.num, .time { display: inline-block; font-weight: 700; line-height: 1; filter: url(#worn); }
+.num { font-family: "Franklin Gothic Medium", sans-serif; font-size: 20px; color: #2a3f94; transform: rotate(-4deg); }
+.time { font-size: 22px; letter-spacing: -.04em; color: #c02a22; transform: rotate(-1.500deg); }
+tr:nth-child(3n+2) .num { transform: rotate(3deg) translateY(1px); } tr:nth-child(5n+3) .num { transform: rotate(6deg) translate(2px, -1px); }
+tr:nth-child(4n+2) .time { transform: rotate(1.800deg) translateY(1px); } tr:nth-child(3n) .time { transform: rotate(-3deg) translateX(1px); } tr:nth-child(7n+4) .time { transform: rotate(.5deg) translateY(-2px); }
+td[data-col="offset"] { text-align: right; }
+th[data-col="title"], td[data-col="title"] { padding-left: 12px; }
+.cell { display: flex; align-items: baseline; gap: 12px; }
+.cell > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 16px; font-weight: 700; }
+.artist { font-size: 14px; font-weight: 700; color: #63636a; }
+.artist:empty { display: none; }
+td[data-col="start"], td[data-col="bpm"], td[data-col="key"] { font-size: 15px; font-weight: 700; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 14px; color: #4c4c50; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="sleeve"><svg width="2000" height="700" viewBox="0 0 2000 700">
+<defs>
+<filter id="worn" x="-4%" y="-8%" width="108%" height="116%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="4" result="a"/><feTurbulence type="fractalNoise" baseFrequency=".035 .06" numOctaves="2" seed="9" result="b"/><feComposite in="a" in2="b" operator="arithmetic" k2=".55" k3=".6" result="n"/><feColorMatrix in="n" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 5.750" result="m"/><feDisplacementMap in="SourceGraphic" in2="a" scale="1.100" result="s"/><feComposite in="s" in2="m" operator="in"/></filter>
+<clipPath id="up"><path d="M0 0h2000v38H0z"/></clipPath><clipPath id="h"><circle cx="560" cy="330" r="146"/></clipPath>
+</defs>
+<path d="M0 0h2000v38H0z" fill="#cfcfca"/>
+<g clip-path="url(#up)"><circle cx="609.600" cy="183.300" r="174" fill="#141416"/><g fill="none" stroke="#38383c" stroke-width="1.200"><circle cx="609.600" cy="183.300" r="170"/><circle cx="609.600" cy="183.300" r="166"/><circle cx="609.600" cy="183.300" r="162"/><circle cx="609.600" cy="183.300" r="158"/><circle cx="609.600" cy="183.300" r="154"/><circle cx="609.600" cy="183.300" r="150"/></g><path d="M609.600 183 536 20l20-8zM609.600 183L664 8l22 8z" fill="#fff" opacity=".2"/></g>
+<path d="M0 38h2000v3H0z" fill="#fff"/><path d="M0 34h2000v4H0z" fill="#000" opacity=".18"/>
+<path d="M0 41h2000v8H0z" fill="#e6e6e2"/><path d="M0 49h2000" stroke="#d3d3ce"/>
+<g transform="translate(156 -84) scale(.81)">
+<circle cx="560" cy="330" r="149" fill="#c4c4bf"/><circle cx="560" cy="330" r="146" fill="#141416"/>
+<g clip-path="url(#h)"><g fill="none" stroke="#38383c" stroke-width="1.200"><circle cx="560" cy="330" r="300"/><circle cx="560" cy="330" r="295"/><circle cx="560" cy="330" r="290"/><circle cx="560" cy="330" r="285"/><circle cx="560" cy="330" r="280"/><circle cx="560" cy="330" r="275"/><circle cx="560" cy="330" r="270"/><circle cx="560" cy="330" r="265"/><circle cx="560" cy="330" r="142"/><circle cx="560" cy="330" r="138"/><circle cx="560" cy="330" r="129"/><circle cx="560" cy="330" r="123"/></g><path d="M560 330L380 100 470 60zM560 330l180 230-90 40z" fill="#fff" opacity=".2"/></g>
+<circle cx="560" cy="330" r="116" fill="#fbfbf8"/><circle cx="560" cy="330" r="113" fill="none" stroke="#deded9" stroke-width="1.500"/><circle cx="560" cy="330" r="32" fill="none" stroke="#e4e4df" stroke-width="2"/>
+<circle cx="560" cy="330" r="9" fill="#141416"/><circle cx="560" cy="330" r="9.500" fill="none" stroke="#b5b5b0"/>
+<path d="M560 184a146 146 0 0 1 146 146" fill="none" stroke="#000" stroke-width="5" opacity=".45"/>
+</g>
+<g fill="none" stroke="#e2e2dd"><path d="M520 338A174 174 0 0 1 492 50" stroke-width="3" stroke-dasharray="150 5 60 3"/><path d="M510 340A181 181 0 0 1 476 58" stroke-width="1.500" stroke-dasharray="70 9 120 4"/></g>
+</svg></div>
+<header>
+<h1 class="ink">{{title}}</h1>
+<p class="dj">{{dj}}</p>
+<p class="promo ink">PROMO ONLY<br>NOT FOR SALE</p>
+<p class="date ink">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></p>
+<p class="cnt ink">{{track_count}} TRACKS</p>
+</header>
+<table>
+<thead>
+<tr><th data-col="index">NO.</th><th data-col="offset">ELAPSED</th><th data-col="start">START</th><th data-col="title">TITLE / ARTIST</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index"><span class="num">{{index}}</span></td><td data-col="offset"><span class="time">{{offset}}</span></td><td data-col="start">{{start}}</td><td data-col="title"><div class="cell"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</body>
+</html>

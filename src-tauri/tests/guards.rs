@@ -669,16 +669,18 @@ fn command_lists_agree() {
     let main_cap = read_json(&manifest().join("capabilities").join("main.json"));
     let preview_cap = read_json(&manifest().join("capabilities").join("preview.json"));
     let ranking_cap = read_json(&manifest().join("capabilities").join("ranking.json"));
+    let templates_cap = read_json(&manifest().join("capabilities").join("templates.json"));
 
     let app: BTreeSet<String> = mixliner_lib::app::MAIN_COMMANDS
         .iter()
         .chain(mixliner_lib::app::PREVIEW_COMMANDS)
         .chain(mixliner_lib::app::RANKING_COMMANDS)
+        .chain(mixliner_lib::app::TEMPLATES_COMMANDS)
         .map(|s| s.to_string())
         .collect();
     assert!(app.len() > 10);
     let mut caps = BTreeSet::new();
-    for cap in [&main_cap, &preview_cap, &ranking_cap] {
+    for cap in [&main_cap, &preview_cap, &ranking_cap, &templates_cap] {
         caps.extend(permission_names(cap).unwrap_or_default());
     }
 
@@ -712,6 +714,12 @@ fn command_lists_agree() {
         "ranking",
         mixliner_lib::app::RANKING_COMMANDS,
     ));
+    found.extend(capability_violations(
+        "capabilities/templates.json",
+        &templates_cap,
+        "templates",
+        mixliner_lib::app::TEMPLATES_COMMANDS,
+    ));
     // tauri.conf.json が並べた capabilities だけが効く。ファイルを足しても、ここに無ければ呼べない
     let conf = read_json(&manifest().join("tauri.conf.json"));
     let enabled: BTreeSet<String> = conf["app"]["security"]["capabilities"]
@@ -722,7 +730,7 @@ fn command_lists_agree() {
                 .collect()
         })
         .unwrap_or_default();
-    let declared: BTreeSet<String> = [&main_cap, &preview_cap, &ranking_cap]
+    let declared: BTreeSet<String> = [&main_cap, &preview_cap, &ranking_cap, &templates_cap]
         .iter()
         .filter_map(|cap| cap["identifier"].as_str().map(str::to_string))
         .collect();
@@ -943,6 +951,7 @@ const WRITE_FILES: &[&str] = &[
     "app/bundle.rs",
     "app/library.rs",
     "app/mod.rs",
+    "app/template_manager.rs",
     "host.rs",
     "json_file.rs",
     "logs.rs",

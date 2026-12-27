@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ハードコア / トランス">
+<title>{{title}}</title>
+<style>
+/* 1990 年代のパソコンの音楽打ち込みソフト（トラッカー）の画面に寄せる。灰青の立体の枠、等幅の文字、4 行ごとに明るいパターンの行。
+   空の欄は、トラッカーで音の無い欄に出る「---」にする */
+:root { color-scheme: dark; --hi: #d3dee9; --lo: #44556a; --face: #8fa2b8; }
+* { box-sizing: border-box; }
+html { background: #8fa2b8; }
+body { width: max-content; min-width: 1080px; margin: 0; padding: 6px; background: #8fa2b8; color: #0b1220;
+  font-family: "Lucida Console", "MS Gothic", "BIZ UDGothic", monospace; font-size: 14px; line-height: 1.2; }
+/* 立体の枠：出っ張り（up）と、へこみ（in） */
+.up, .btn { background: #8fa2b8; border: 2px solid; border-color: #d3dee9 #44556a #44556a #d3dee9; outline: 1px solid #0b1220; }
+.in { background: #0d1828; color: #e8f0f8; border: 2px solid; border-color: #44556a #d3dee9 #d3dee9 #44556a; }
+/* 列を足して表が広がったら、上の枠と鍵盤も同じ幅まで広がる */
+header, .keys { width: 0; min-width: 100%; }
+header { display: grid; grid-template-columns: 392px 1fr 250px; gap: 3px; padding: 1px; }
+.up { padding: 8px; }
+.name { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.name label { flex: none; font-size: 14px; }
+.name h1 { flex: 1; min-width: 0; margin: 0; padding: 7px 12px 5px; font-size: 30px; line-height: 1.2; font-weight: 400; color: #ffe98a; overflow-wrap: anywhere; }
+/* 入力欄の後ろの四角いカーソル */
+.name h1::after { content: ""; display: inline-block; width: .5em; height: .85em; margin-left: .15em; vertical-align: -.08em; background: #ffe98a; }
+.f { display: grid; grid-template-columns: 84px 1fr 25px 25px; gap: 3px; align-items: center; margin-top: 5px; }
+.f:first-child { margin-top: 0; }
+.f:has(.v:empty) { display: none; }
+.v { height: 28px; padding: 0 8px; font-size: 17px; line-height: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar { width: 24px; height: 26px; display: block; }
+.btns { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 3px; }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 26px; font-size: 13px; outline-offset: 0; white-space: nowrap; }
+.btn.on { border-color: #44556a #d3dee9 #d3dee9 #44556a; background: #4f637b; color: #fff; }
+/* slop-ok: 音色の音量の折れ線を編集する欄（この種のソフトの画面に必ずある部品） */
+.env { padding: 6px; } .env svg { display: block; width: 100%; height: 100%; }
+/* パターンの面 */
+.pat { width: fit-content; min-width: 1068px; margin-top: 4px; padding: 0; }
+table { width: 1064px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+th { height: 26px; padding: 0 8px; background: #8fa2b8; color: #0b1220; border: 2px solid; border-color: #d3dee9 #44556a #44556a #d3dee9; font-size: 13px; font-weight: 400; text-align: left; white-space: nowrap; overflow: hidden; }
+td { height: 28px; padding: 0 10px; border-right: 2px solid #5b6f87; box-shadow: inset 1px 0 0 #050b14; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+td:empty::before { content: "---"; color: #8093aa; }
+/* 4 行ごとの拍の行 */
+tr:nth-child(4n+1) td { background: #213450; }
+th[data-col="index"] { width: 50px; }
+th[data-col="offset"] { width: 98px; }
+th[data-col="start"] { width: 78px; }
+th[data-col="title"] { width: 476px; }
+th[data-col="artist"] { width: 310px; }
+th[data-col="album"] { width: 220px; }
+th[data-col="genre"] { width: 170px; }
+th[data-col="bpm"] { width: 62px; }
+th[data-col="key"] { width: 68px; }
+th[data-col="label"] { width: 190px; }
+th[data-col="comment"] { width: 220px; }
+td[data-col="index"] { text-align: right; background: #8fa2b8; color: #0b1220; box-shadow: none; }
+tr:nth-child(4n+1) td[data-col="index"] { background: #b9c7d6; }
+td[data-col="offset"] { color: #ffe98a; text-align: right; }
+td[data-col="start"] { color: #9fb6cf; font-size: 15px; }
+td[data-col="title"] { color: #fff; }
+td[data-col="title"], td[data-col="artist"], h1 { font-family: "Lucida Console", "BIZ UDGothic", "MS Gothic", monospace; }
+td[data-col="artist"] { color: #8fe0ea; font-size: 15px; }
+td[data-col="bpm"] { color: #ffb38a; }
+td[data-col="key"] { color: #a8e59a; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { color: #c5d3e2; font-size: 14px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.keys { margin: 5px 0 1px; padding: 6px; }
+.keys svg { display: block; }
+</style>
+</head>
+<body>
+<header>
+<div class="up name"><label>SONG NAME</label><h1 class="in">{{title}}</h1></div>
+<div class="up">
+<div class="f"><span>AUTHOR</span><span class="in v">{{dj}}</span><svg class="ar"><use href="#u"/></svg><svg class="ar"><use href="#d"/></svg></div>
+<div class="f"><span>DATE</span><span class="in v">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><svg class="ar"><use href="#u"/></svg><svg class="ar"><use href="#d"/></svg></div>
+<div class="f"><span>LENGTH</span><span class="in v">{{track_count}}</span><svg class="ar"><use href="#u"/></svg><svg class="ar"><use href="#d"/></svg></div>
+</div>
+<div class="btns"><span class="btn on">PLAY SONG</span><span class="btn">PLAY PTN</span><span class="btn">STOP</span><span class="btn">RECORD</span><span class="btn">DISK OP.</span><span class="btn">SAMPLE</span><span class="btn">INSTR.</span><span class="btn">CONFIG</span><span class="btn">CUT</span><span class="btn">COPY</span><span class="btn">PASTE</span><span class="btn">CLEAR</span></div>
+<div class="up env"><svg class="in" viewBox="0 0 232 90" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="g" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 0h2v2H0z" fill="#4a607a"/></pattern></defs><path d="M0 0H232V90H0Z" fill="url(#g)"/><path d="M96 4V86" stroke="#a8e59a" stroke-width="1" stroke-dasharray="3 3"/><path d="M12 80 32 14 60 38 96 38 150 62 218 80" fill="none" stroke="#ffe98a" stroke-width="2"/><path d="M9 77h6v6H9zM29 11h6v6h-6zM57 35h6v6h-6zM93 35h6v6h-6zM147 59h6v6h-6zM215 77h6v6h-6z" fill="#fff"/></svg></div>
+</header>
+<div class="in pat">
+<table>
+<thead>
+<tr><th data-col="index">ROW</th><th data-col="offset">ELAPSED</th><th data-col="start">START</th><th data-col="title">TITLE</th><th data-col="artist">ARTIST</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index">{{index}}</td><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td><td data-col="title">{{title}}</td><td data-col="artist">{{artist}}</td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="bpm">{{bpm}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div>
+<div class="up keys"><svg width="100%" height="48" aria-hidden="true"><defs>
+<pattern id="k" width="105" height="48" patternUnits="userSpaceOnUse"><path d="M0 0H105V48H0Z" fill="#eef3f7"/><path d="M0 46H105V48H0Z" fill="#9aabbd"/><path d="M0 0V48M15 0V48M30 0V48M45 0V48M60 0V48M75 0V48M90 0V48" stroke="#0b1220" stroke-width="2"/><path d="M10 0h10v29H10zM25 0h10v29H25zM55 0h10v29H55zM70 0h10v29H70zM85 0h10v29H85z" fill="#0b1220"/><path d="M12 2h2v22h-2zM27 2h2v22h-2zM57 2h2v22h-2zM72 2h2v22h-2zM87 2h2v22h-2z" fill="#5b6f87"/></pattern>
+<symbol id="u" viewBox="0 0 24 26"><path d="M0 0H24V26H0Z" fill="#8fa2b8"/><path d="M1 25V1H23" fill="none" stroke="#d3dee9" stroke-width="2"/><path d="M1 25H23V1" fill="none" stroke="#44556a" stroke-width="2"/><path d="M12 7 6 13h4v6h4v-6h4z" fill="#0b1220"/></symbol>
+<symbol id="d" viewBox="0 0 24 26"><path d="M0 0H24V26H0Z" fill="#8fa2b8"/><path d="M1 25V1H23" fill="none" stroke="#d3dee9" stroke-width="2"/><path d="M1 25H23V1" fill="none" stroke="#44556a" stroke-width="2"/><path d="M12 19 6 13h4V7h4v6h4z" fill="#0b1220"/></symbol>
+</defs><rect width="100%" height="48" fill="url(#k)"/></svg></div>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ハウス / ディスコ">
+<title>{{title}}</title>
+<style>
+/* ピアノハウスの鍵盤。アップライトピアノを 90 度回し、左に黒い漆塗りの鍵盤のふた（金文字）、赤いフェルト、鍵盤と並べる。
+   1 曲が 1 つの白鍵。黒鍵は本物と同じ 2 つと 3 つの組で、行の境に乗る（上が高い音：シ ラ ソ ファ｜ミ レ ド） */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #131112; }
+body { width: 1080px; margin: 0; background: #131112; color: #1b1a1c;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+.piano { display: flex; min-height: 548px; }
+/* 鍵盤のふた。漆の照りは、ぼかさず細い線で入れる */
+.lid { position: relative; flex: none; width: 306px; padding: 44px 40px 40px 34px; color: #e2bd6d;
+  background: linear-gradient(90deg, #2b2728 0 5px, #131112 5px 12px, transparent 12px calc(100% - 21px), #3d3839 calc(100% - 21px) calc(100% - 19px), #1d1a1b calc(100% - 19px) calc(100% - 7px), #000 calc(100% - 7px)), linear-gradient(112deg, #131112 38%, #211e1f 38% 47%, #131112 47% 49%, #1c191a 49% 51%, #131112 51%); }
+h1 { margin: 0; font-family: "Palatino Linotype", "Yu Mincho", serif; font-weight: 700; font-size: 45px; line-height: 1.1; letter-spacing: -.01em; overflow-wrap: anywhere; word-break: auto-phrase; text-wrap: balance; }
+.orn { display: block; margin: 20px 0 18px; }
+.dj { margin: 0 0 12px; font-family: "Palatino Linotype", "Yu Mincho", serif; font-size: 25px; font-weight: 700; line-height: 1.15; color: #f3e6c8; }
+.dj:empty { display: none; }
+.meta { margin: 0; font-family: "Palatino Linotype", "Yu Mincho", serif; font-size: 18px; line-height: 1.45; font-variant-numeric: lining-nums; }
+.meta > span { display: block; }
+.lock { display: block; margin-top: 40px; }
+/* 鍵盤の奥に見えるフェルト */
+.felt { flex: none; width: 9px; background: repeating-linear-gradient(0deg, #a81f2c 0 2px, #8f1723 2px 4px); }
+.bed { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #131112; }
+.cheek { position: relative; z-index: 2; flex: none; height: 24px; background: linear-gradient(#131112 0 17px, #4a4446 17px 19px, #0a0909 19px); }
+.cheek.low { flex: 1; min-height: 24px; background: linear-gradient(#4a4446 0 2px, #131112 2px); }
+.keys { position: relative; z-index: 1; }
+/* 白鍵。手前（右）の角が丸く、下に木口が少し見える */
+.row { position: relative; display: flex; align-items: center; gap: 13px; height: 36px; margin-right: 20px; padding: 0 20px 1px 182px; white-space: nowrap;
+  border-radius: 0 6px 6px 0; background: linear-gradient(90deg, rgba(60,50,40,.34) 0, rgba(60,50,40,0) 26px), linear-gradient(#ffffff 0 2px, #fbf9f4 2px 31px, #e7e2d6 31px 34px, #6d665c 34px 35px, #131112 35px); box-shadow: 5px 0 0 -1px #cfc8b8; }
+.row:nth-child(even) { background: linear-gradient(90deg, rgba(60,50,40,.34) 0, rgba(60,50,40,0) 26px), linear-gradient(#ffffff 0 2px, #f6f3ec 2px 31px, #e2dccf 31px 34px, #6d665c 34px 35px, #131112 35px); }
+/* 黒鍵。上の面と、手前の斜めの面 */
+.row:nth-child(7n+1)::after, .row:nth-child(7n+2)::after, .row:nth-child(7n+3)::after, .row:nth-child(7n+5)::after, .row:nth-child(7n+6)::after { content: ""; position: absolute; z-index: 1; left: 0; top: 25px; width: 146px; height: 21px; border-radius: 0 4px 4px 0;
+  background: linear-gradient(90deg, transparent 128px, #4b4648 128px 130px, #262324 130px), linear-gradient(#5d5759 0 2px, #1a1718 2px 5px, #2d292a 5px 14px, #0b0a0a 14px); box-shadow: 3px 4px 0 rgba(60,50,40,.28); }
+.row:last-child::after { display: none; }
+.no { position: absolute; left: 150px; width: 28px; font-size: 13px; text-align: right; color: #6b645c; font-variant-numeric: tabular-nums; }
+.off { flex: none; width: 80px; text-align: right; font-family: "Palatino Linotype", serif; font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: lining-nums tabular-nums; color: #a81f2c; }
+.title { font-size: 16px; font-weight: 700; }
+.artist { font-size: 14px; color: #5a534c; }
+.more { font-size: 13px; color: #6b645c; }
+.side { flex: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.start { font-weight: 400; font-size: 14px; color: #5a534c; }
+.bpm { width: 30px; text-align: right; }
+.key { width: 38px; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; }
+.artist { flex: 0 1 auto; }
+.more { flex: 0 9 auto; }
+.more span { margin-right: 10px; }
+.main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="piano">
+<header class="lid">
+<h1>{{title}}</h1>
+<svg class="orn" width="150" height="16" viewBox="0 0 150 16"><path d="M0 8h58M92 8h58" stroke="#e2bd6d" stroke-width="1.5"/><path d="M75 1q4 6 12 7-8 1-12 7-4-6-12-7 8-1 12-7z" fill="#e2bd6d"/></svg>
+<p class="dj">{{dj}}</p>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} tracks</span></p>
+<svg class="lock" width="46" height="62" viewBox="0 0 46 62"><path d="M23 1c12 0 16 7 16 15 0 7-4 9-4 15s4 8 4 15c0 8-4 15-16 15S7 54 7 46c0-7 4-9 4-15s-4-8-4-15C7 8 11 1 23 1z" fill="#c79b45"/><path d="M23 4c10 0 13 6 13 12 0 6-4 9-4 15" fill="none" stroke="#f6dfa4" stroke-width="2"/><circle cx="23" cy="26" r="5.500" fill="#131112"/><path d="M21 27h4l2 13h-8z" fill="#131112"/><circle cx="23" cy="10" r="2.500" fill="#7a5a20"/><circle cx="23" cy="52" r="2.500" fill="#7a5a20"/><path d="M21 10h4M23 50v4" stroke="#131112"/></svg>
+</header>
+<div class="felt"></div>
+<div class="bed">
+<div class="cheek"></div>
+<main class="keys">
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><span class="off" data-col="offset">{{offset}}</span><span class="side start" data-col="start">{{start}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="side bpm" data-col="bpm">{{bpm}}</span><span class="side key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</main>
+<div class="cheek low"></div>
+</div>
+</div>
+</body>
+</html>

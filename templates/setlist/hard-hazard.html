@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre key label comment">
+<meta name="mixliner:group" content="ハードコア / トランス">
+<title>{{title}}</title>
+<style>
+/* 工事現場の仮囲いに掛けた警告板に寄せる。左は黄と黒の縞の柱に標識を掛け、右は鋼板の囲いに注意書きの板を 1 曲 1 枚ずつボルトで留める。
+   日付、DJ 名、曲数は、工事看板の「期日」「施工」「曲数」の欄に入れる */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+/* 仮囲いの鋼板（縦の山と谷） */
+html, body { background: repeating-linear-gradient(90deg, #aab1b4 0 3px, #dfe3e4 3px 7px, #cdd3d5 7px 58px, #bcc3c6 58px 62px, #8e979b 62px 64px); }
+body { position: relative; width: 1080px; min-height: 640px; margin: 0; padding: 26px 26px 26px 342px; color: #111;
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+/* 縞の柱。画像の高さいっぱいまで伸びる */
+.post { position: absolute; left: 0; top: 0; bottom: 0; width: 316px; padding: 26px 24px; border-right: 6px solid #111; box-shadow: 5px 0 0 #7d868a;
+  background: repeating-linear-gradient(-45deg, #ffcc00 0 34px, #111 34px 68px); }
+.plate { position: relative; background: #fff; border: 3px solid #111; border-radius: 10px; box-shadow: 0 0 0 4px #fff, 3px 6px 0 4px rgba(0,0,0,.45); }
+.tri { padding: 16px 14px 14px; text-align: center; }
+.tri svg { display: block; margin: 0 auto 8px; }
+.tri b { display: block; font-size: 46px; line-height: 1.1; font-weight: 700; letter-spacing: .12em; margin-right: -.12em; }
+.tri span { display: block; margin-top: 6px; padding: 5px 0 4px; background: #111; color: #ffcc00; font-family: "Arial Black", "BIZ UDPGothic", sans-serif; font-size: 20px; line-height: 1.15; letter-spacing: .02em; }
+.work { margin-top: 24px; overflow: hidden; }
+.work div { display: flex; align-items: center; min-height: 42px; border-top: 2px solid #111; }
+.work div:first-child { border-top: 0; }
+.work div:has(dd:empty) { display: none; }
+.work dt { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; width: 62px; background: #ffcc00; border-right: 2px solid #111; font-size: 16px; font-weight: 700; }
+.work dd { margin: 0; padding: 5px 10px; font-size: 19px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+dl { margin: 0; }
+/* 見出しの板。黒い帯に「注意」、下は黄の地に題名 */
+header { position: relative; margin-bottom: 18px; background: #ffcc00; border: 4px solid #111; border-radius: 12px; box-shadow: 0 0 0 4px #ffcc00, 3px 6px 0 4px rgba(0,0,0,.4); overflow: hidden; }
+.cap { display: flex; align-items: center; justify-content: center; gap: 18px; height: 74px; background: #111; color: #ffcc00; font-size: 50px; font-weight: 700; line-height: 1; letter-spacing: .5em; text-indent: .5em; }
+h1 { margin: 0; padding: 20px 38px 20px; text-align: center; font-size: 34px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; word-break: keep-all; }
+/* ボルト（座金と六角の頭） */
+.bolt { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, #f4f6f7, #8b9498); border: 1.5px solid #4a5154; }
+.bolt::after { content: ""; position: absolute; inset: 3px; background: linear-gradient(135deg, #dfe3e5, #7a8387); clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
+.b1 { left: 10px; bottom: 12px; } .b2 { right: 10px; bottom: 12px; }
+/* 1 曲 1 枚の板。32px の板と 4px の間 */
+.list { display: flex; flex-direction: column; gap: 4px; }
+.row { position: relative; display: flex; align-items: center; height: 32px; padding-right: 32px; background: #fff; border: 2px solid #111; border-radius: 5px; box-shadow: 2px 3px 0 rgba(0,0,0,.35); white-space: nowrap; overflow: hidden; }
+.row:nth-child(5n) { background: #ffcc00; }
+/* 板の両端のボルト */
+.row::before, .row::after { content: ""; position: absolute; top: 8px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #4a5154; background: linear-gradient(45deg, transparent 42%, #4a5154 42% 58%, transparent 58%), linear-gradient(135deg, #f4f6f7, #9aa3a7); }
+.row::before { left: 7px; } .row::after { right: 8px; }
+/* 経過は黄色の札に右ぞろえ。開始時刻は、出したときだけ札の右に小さく添える */
+.time { flex: none; align-self: stretch; width: 118px; padding: 0 11px 0 26px; text-align: right; background: #ffcc00; border-right: 2px solid #111; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 22px; font-weight: 700; line-height: 32px; font-variant-numeric: tabular-nums; }
+.start { flex: none; width: 60px; padding-top: 2px; text-align: right; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 15px; font-variant-numeric: tabular-nums; }
+.no { flex: none; width: 34px; padding-top: 2px; margin-left: 4px; text-align: right; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 15px; font-weight: 700; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; margin-left: 12px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.more span { margin-right: 10px; }
+.title { flex: 0 1 auto; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.artist { flex: 0 3 auto; font-size: 13px; }
+/* 足した項目は、曲名とアーティストの残りの幅に 1 続きで入れる */
+.more { flex: 1 1 0; line-height: 1.5; text-overflow: ellipsis; font-size: 12px; }
+.main span:empty, .side span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 12px; margin-left: 12px; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.bpm:not(:empty)::after { content: " BPM"; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="post">
+<div class="plate tri">
+<svg width="216" height="192" viewBox="0 0 216 192" aria-hidden="true">
+<path d="M108 12 204 178H12Z" fill="#111" stroke="#111" stroke-width="22" stroke-linejoin="round"/>
+<path d="M108 23 193 170H23Z" fill="#ffcc00" stroke="#ffcc00" stroke-width="8" stroke-linejoin="round"/>
+<path d="M118 52 80 116 107 109 93 143 84 139 91 166 113 147 104 145 133 92 107 99Z" fill="#111"/>
+</svg>
+<b>高電圧</b><span>HIGH VOLTAGE</span>
+</div>
+<dl class="plate work"><div><dt>期日</dt><dd>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></dd></div><div><dt>施工</dt><dd>{{dj}}</dd></div><div><dt>曲数</dt><dd>{{track_count}} 曲</dd></div></dl>
+</div>
+<header><div class="cap">注意</div><h1>{{title}}</h1><i class="bolt b1"></i><i class="bolt b2"></i></header>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="time" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><span class="no">{{index}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span class="bpm" data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

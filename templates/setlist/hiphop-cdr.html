@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre bpm key start label comment">
+<meta name="mixliner:group" content="ヒップホップ / R&B">
+<title>{{title}}</title>
+<style>
+/* 手焼きの CD-R のミックスに寄せる。銀の盤面に油性マーカーの字、傷のついた薄い透明のケース、
+   罫線だけ刷った差し込みの紙に手書きの曲目。盤はケースから半分出ている */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #26292d; }
+/* 曲が少ないと盤の下側もケースの下に出るので、盤の全体が入る高さを取る */
+body { position: relative; width: 760px; min-height: 616px; margin: 0; padding: 0 22px 34px; overflow: hidden; color: #1a1a1c;
+  font-family: "Segoe Print", "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 16px; line-height: 1.2; }
+.seat { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.disc { position: relative; height: 286px; }
+.cd { position: absolute; left: 68px; top: 14px; width: 580px; height: 580px; border-radius: 50%; box-shadow: 0 0 0 2px #7f858a, 0 10px 26px #000000a6;
+  /* slop-ok: 銀の盤面の、放射状に回る光の反射 */
+  background: conic-gradient(from 12deg, #d3d7da, #f7f8f8 5%, #c3c8cc 10%, #d9dcde 17%, #b9d6d3 21%, #e9e3bd 23.5%, #e6c5cb 26%, #cfd3d6 30%, #c0c5c9 45%, #eef0f1 53%, #bcc2c6 60%, #cdd1d4 70%, #c4d3e3 75%, #d5e6cc 77.5%, #ecd9bb 80%, #d0d4d7 85%, #b9bfc3 94%, #d3d7da); }
+.cd svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 題は盤の上半分に、マーカーで */
+.ttl { position: absolute; left: 138px; top: 90px; width: 440px; height: 108px; display: flex; align-items: center; justify-content: center; transform: rotate(-1.2deg); }
+h1 { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; text-align: center; -webkit-text-stroke: 1.2px currentColor; overflow-wrap: anywhere; word-break: auto-phrase; }
+.side1, .side2 { position: absolute; top: 217px; width: 166px; font-size: 20px; font-weight: 700; line-height: 1.25; -webkit-text-stroke: .5px currentColor; }
+.side1 { left: 90px; text-align: center; transform: rotate(-3deg); }
+.side1 .st { display: block; }
+.side2 { left: 462px; text-align: center; transform: rotate(2deg); color: #1c3f9c; overflow-wrap: anywhere; }
+/* 薄いケース：透明な縁と、左のちょうつがい */
+.case { position: relative; padding: 12px 14px 14px 32px; border-radius: 5px; background: #dfe8ec40; border: 1px solid #ffffffa6; box-shadow: inset 0 0 0 4px #ffffff24, inset 0 2px 0 #ffffffd9, inset -2px 0 0 #ffffff73, 0 12px 22px #0000008c; }
+.case::before { content: ""; position: absolute; left: 5px; top: 5px; bottom: 5px; width: 20px; border: solid #ffffff80; border-width: 0 1px; background: repeating-linear-gradient(#ffffff3d 0 2px, transparent 2px 7px); }
+.paper { position: relative; padding: 0 0 14px; background: #f8f9f7; box-shadow: 0 0 0 1px #0000004d; }
+.hd { display: flex; align-items: center; height: 34px; padding: 0 16px 0 14px; border-bottom: 2px solid #3b4a55; color: #3b4a55; font: 700 12px/1 Arial, "Yu Gothic UI", sans-serif; letter-spacing: .1em; }
+.hd span:first-child { width: 40px; }
+.hd .g { flex: 1; }
+.hd [data-col="start"] { width: 66px; text-align: right; }
+.hd [data-col="offset"] { width: 92px; text-align: right; letter-spacing: .06em; }
+.row { display: flex; align-items: center; height: 35px; padding: 0 16px 0 14px; border-bottom: 1px solid #a9bac4; white-space: nowrap; }
+.no { flex: none; width: 30px; margin-right: 10px; text-align: center; font-size: 15px; color: #1c3f9c; font-weight: 700; }
+.main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; overflow: hidden; }
+.main > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 34px; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; -webkit-text-stroke: .35px currentColor; }
+.artist { flex: 0 9999 auto; min-width: 96px !important; font-size: 14px; color: #1c3f9c; }
+.more { flex: 0 9999999 auto; font-size: 12px; color: #4b4f55; }
+.more span { margin-right: 10px; }
+.main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
+.side { flex: none; display: flex; align-items: center; gap: 12px; padding-left: 12px; font-size: 14px; color: #4b4f55; }
+.side span:empty { display: none; }
+.side [data-col="start"] { min-width: 46px; text-align: right; }
+.offset { min-width: 78px; text-align: right; font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 700; color: #1a1a1c; }
+/* 書き直した跡と、おすすめの星 */
+.star { display: none; flex: none; width: 20px; height: 20px; }
+.row:nth-child(7n+3) .star { display: block; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.glare { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+</style>
+</head>
+<body>
+<svg class="seat" aria-hidden="true"><defs><pattern id="weave" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#26292d"/><path d="M0 0h4v4H0zM4 4h4v4H4z" fill="#2c3035"/><path d="M0 4h4M4 0h4" stroke="#1d1f23"/></pattern></defs><rect width="100%" height="100%" fill="url(#weave)"/></svg>
+<header class="disc">
+<div class="cd"><svg viewBox="0 0 640 640" aria-hidden="true"><g fill="none"><circle cx="320" cy="320" r="317" stroke="#fff" stroke-width="2" opacity=".8"/><circle cx="320" cy="320" r="306" stroke="#8e959a" stroke-width="1.2"/><g stroke="#8a9196" stroke-width=".7" opacity=".45"><circle cx="320" cy="320" r="292"/><circle cx="320" cy="320" r="262"/><circle cx="320" cy="320" r="231"/><circle cx="320" cy="320" r="199"/><circle cx="320" cy="320" r="166"/><circle cx="320" cy="320" r="134"/></g><circle cx="320" cy="320" r="112" stroke="#7b8287" stroke-width="1.5"/></g>
+<circle cx="320" cy="320" r="98" fill="#e6eaec" opacity=".7"/><circle cx="320" cy="320" r="98" fill="none" stroke="#fff" stroke-width="2"/><circle cx="320" cy="320" r="74" fill="none" stroke="#8b9297" stroke-width="3" opacity=".7"/><circle cx="320" cy="320" r="43" fill="#1d1f23" stroke="#f4f6f6" stroke-width="3"/>
+<path id="arc" d="M36 320a284 284 0 0 1 568 0" fill="none"/><text font-family="Arial, sans-serif" font-size="13.5" font-weight="700" letter-spacing="2.4" fill="#3f464b"><textPath href="#arc" startOffset="50%" text-anchor="middle">CD-R  80 MIN / 700 MB</textPath></text>
+<path d="M118 196q60-52 96-60M470 96q52 40 74 86M150 420q-30-60-22-122" stroke="#fff" fill="none" opacity=".7"/></svg></div>
+<div class="ttl"><h1>{{title}}</h1></div>
+<div class="side1">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></div>
+<div class="side2">{{dj}}</div>
+</header>
+<div class="case"><div class="paper">
+<div class="hd"><span>No.</span><span class="g">TITLE<span data-col="artist"> / ARTIST</span></span><span class="n">{{track_count}} TRACKS</span><span data-col="start">START</span><span data-col="offset">ELAPSED</span></div>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><div class="main"><span class="title">{{title}}</span><svg class="star" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 18L10 2l5 16L2 7.500l16-.5Z" fill="none" stroke="#c4262e" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="start">{{start}}</span><span class="offset" data-col="offset">{{offset}}</span></div></div>
+<!--/tracks-->
+</div>
+</div>
+</div>
+</body>
+</html>

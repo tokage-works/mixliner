@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="860">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;length=曲の長さ;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="シティポップ / フューチャーファンク">
+<title>{{title}}</title>
+<style>
+/* FM 番組情報誌の番組表に寄せる。藍と朱の 2 色刷り、網点の経過の欄、細かい罫。
+   録音のために曲の長さを載せ、録った曲には赤鉛筆の印が付く */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #eceae3; }
+body { position: relative; width: 860px; margin: 0; padding: 22px 26px 20px 66px; background: #eceae3; color: #1b2852;
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+/* 小口の見出し（曜日の爪） */
+.tab { position: absolute; left: 0; top: 22px; width: 44px; height: 356px; background: #1b2852; color: #eceae3; writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; letter-spacing: .3em; }
+.dial { display: block; width: 768px; height: 58px; }
+.lead { display: flex; margin: 10px 0 12px; border: 2px solid #1b2852; }
+.day { flex: none; width: 150px; padding: 12px 10px; background: #c9351f; color: #ffffff; text-align: center; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; display: flex; flex-direction: column; justify-content: center; }
+.day b { font-size: 23px; font-weight: 700; line-height: 1.1; }
+.day .st { display: block; margin-top: 4px; font-size: 44px; font-stretch: 75%; line-height: 1; letter-spacing: .02em; }
+.prog { flex: 1; min-width: 0; min-height: 132px; padding: 14px 18px 12px; display: flex; flex-direction: column; justify-content: center; }
+h1 { margin: 0; font-size: 42px; font-weight: 700; line-height: 1.16; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; word-break: auto-phrase; }
+.dj { margin: 8px 0 0; font-family: "Yu Mincho", serif; font-size: 20px; font-weight: 700; }
+.dj::before { content: "選曲とミックス　"; font-size: 14px; }
+.dj:empty { display: none; }
+.tape { flex: none; position: relative; width: 206px; border-left: 1px solid #1b2852; background-image: radial-gradient(circle at 2px 2px, #c9351f 0 .8px, transparent 1.1px); background-size: 4px 4px; }
+.tape svg { position: absolute; left: 14px; top: 50%; margin-top: -56px; }
+.tape span { position: absolute; left: 14px; width: 178px; top: 50%; margin-top: -39px; text-align: center; font-size: 17px; font-weight: 700; line-height: 1; color: #1b2852; }
+/* 番組表：上に太い罫、曲ごとに細い罫、経過の欄は朱の網 */
+.list { border-top: 5px solid #1b2852; border-bottom: 3px solid #1b2852; }
+.row { display: flex; height: 36px; border-bottom: 1px solid #1b2852; white-space: nowrap; }
+.row:last-child { border-bottom: 0; }
+/* slop-ok: 印刷の網点（同じ大きさの点を細かく並べる） */
+.off { flex: none; width: 94px; padding-right: 10px; display: flex; align-items: center; justify-content: flex-end; font-variant-numeric: tabular-nums; border-right: 2px solid #1b2852; background-color: #f3d3c6; background-image: radial-gradient(circle at 1.5px 1.5px, #e9a893 0 .7px, transparent 1px); background-size: 3px 3px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 25px; font-weight: 700; font-stretch: 75%; letter-spacing: .02em; }
+.start { flex: none; width: 54px; display: flex; align-items: center; justify-content: center; border-right: 1px solid #8a90a6; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 15px; font-variant-numeric: tabular-nums; }
+.chk { flex: none; width: 38px; border-right: 1px solid #8a90a6; }
+.chk svg { display: block; width: 37px; height: 35px; }
+.row:nth-child(3n+2) .chk path { transform: translate(-1px, 2px) rotate(-5deg); }
+.row:nth-child(4n+3) .chk path { transform: translate(3px, -1px) rotate(6deg); }
+.body { flex: 1; min-width: 0; padding: 0 10px; display: flex; flex-direction: column; justify-content: center; }
+.l1, .l2 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.l1 > *, .l2 > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.no { flex: none; font-family: "Bahnschrift", sans-serif; font-size: 13px; color: #b32d19; font-weight: 700; }
+.title { flex: 0 1 auto; font-size: 15.5px; font-weight: 700; line-height: 17px; padding-bottom: 2px; margin-bottom: -2px; }
+.l2 { font-size: 13px; line-height: 15px; }
+.artist { flex: 0 1 auto; font-family: "Yu Mincho", serif; font-weight: 700; }
+.l2 span:empty { display: none; }
+/* 足した項目は 1 続きの文にして、入らない分だけ末尾を省く */
+.more { flex: 1 1 0; font-size: 12px; }
+.more span:not(:empty) { margin-right: 10px; }
+.data { flex: none; display: flex; align-items: center; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 15px; font-variant-numeric: tabular-nums; }
+.data > span { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; padding: 0 8px; border-left: 1px solid #8a90a6; }
+.len { width: 62px; }
+.bpm { width: 48px; }
+.key { width: 52px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.head { display: flex; margin: 0; height: 22px; font-size: 12px; font-weight: 700; line-height: 22px; white-space: nowrap; }
+.head .a { flex: none; width: 94px; text-align: center; }
+.head .s { flex: none; width: 54px; text-align: center; }
+.head .b { flex: none; width: 38px; text-align: center; color: #b32d19; }
+.head .c { flex: 1; min-width: 0; padding-left: 10px; }
+.head .data { font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; font-size: 12px; }
+.head .data > span { border-left-color: transparent; }
+.foot { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 0; font-size: 12px; }
+.foot svg { vertical-align: -4px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div class="tab">番組表</div>
+<svg class="dial" viewBox="0 0 768 58" aria-hidden="true"><path fill="#1b2852" d="M0 0h768v58H0z"/><path fill="#eceae3" d="M96 8h664v42H96z"/><text x="48" y="43" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="38" fill="#eceae3">FM</text><path stroke="#1b2852" stroke-width="2" d="M116.0 50v-16M124.9 50v-8M133.8 50v-8M142.7 50v-8M151.6 50v-8M160.5 50v-16M169.4 50v-8M178.3 50v-8M187.2 50v-8M196.1 50v-8M205.0 50v-16M213.9 50v-8M222.8 50v-8M231.7 50v-8M240.6 50v-8M249.5 50v-16M258.4 50v-8M267.3 50v-8M276.2 50v-8M285.1 50v-8M294.0 50v-16M302.9 50v-8M311.8 50v-8M320.7 50v-8M329.6 50v-8M338.5 50v-16M347.4 50v-8M356.3 50v-8M365.2 50v-8M374.1 50v-8M383.0 50v-16M391.9 50v-8M400.8 50v-8M409.7 50v-8M418.6 50v-8M427.5 50v-16M436.4 50v-8M445.3 50v-8M454.2 50v-8M463.1 50v-8M472.0 50v-16M480.9 50v-8M489.8 50v-8M498.7 50v-8M507.6 50v-8M516.5 50v-16M525.4 50v-8M534.3 50v-8M543.2 50v-8M552.1 50v-8M561.0 50v-16M569.9 50v-8M578.8 50v-8M587.7 50v-8M596.6 50v-8M605.5 50v-16M614.4 50v-8M623.3 50v-8M632.2 50v-8M641.1 50v-8M650.0 50v-16M658.9 50v-8M667.8 50v-8M676.7 50v-8M685.6 50v-8M694.5 50v-16M703.4 50v-8M712.3 50v-8M721.2 50v-8M730.1 50v-8M739.0 50v-16"/><g font-family="Bahnschrift, sans-serif" font-size="16" font-weight="700" fill="#1b2852" text-anchor="middle"><text x="116" y="28">76</text><text x="205" y="28">78</text><text x="294" y="28">80</text><text x="383" y="28">82</text><text x="472" y="28">84</text><text x="561" y="28">86</text><text x="650" y="28">88</text><text x="739" y="28">90</text></g><path fill="#c9351f" d="M499 4h5v50h-5z"/></svg>
+<header class="lead">
+<div class="day"><b>{{date}}</b><span class="st" data-col="set_start"> {{set_start}}</span></div>
+<div class="prog"><h1>{{title}}</h1><p class="dj">{{dj}}</p></div>
+<div class="tape"><svg width="178" height="112" viewBox="0 0 178 112" aria-hidden="true"><rect x="1.5" y="1.5" width="175" height="109" rx="7" fill="#1b2852"/><path d="M12 10h154v68H12z" fill="#eceae3"/><path d="M12 38h154v5H12zM12 72h154v6H12z" fill="#c9351f"/><rect x="40" y="46" width="98" height="24" rx="12" fill="#1b2852"/><g fill="#eceae3"><circle cx="54" cy="58" r="9"/><circle cx="124" cy="58" r="9"/><path d="M72 50h34v16H72z"/></g><path d="M78 50h16v16H78z" fill="#1b2852"/><g stroke="#1b2852" stroke-width="3"><path d="M54 50v16M46 58h16M124 50v16M116 58h16"/></g><path d="M36 110l7-22h92l7 22" fill="none" stroke="#eceae3" stroke-width="2"/><g fill="#eceae3"><circle cx="58" cy="100" r="4"/><circle cx="120" cy="100" r="4"/><circle cx="76" cy="103" r="2.5"/><circle cx="102" cy="103" r="2.5"/></g></svg><span>全 {{track_count}} 曲</span></div>
+</header>
+<div class="head"><span class="a" data-col="offset">経過</span><span class="s" data-col="start">開始</span><span class="b">録音</span><span class="c">曲名<span data-col="artist">／演奏</span></span><div class="data"><span class="len" data-col="length">長さ</span><span class="bpm" data-col="bpm">BPM</span><span class="key" data-col="key">キー</span></div></div>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="off" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><span class="chk"><svg viewBox="0 0 37 35" aria-hidden="true"><rect x="11.5" y="11.5" width="13" height="13" fill="none" stroke="#1b2852" stroke-width="1.5"/><path d="M11 15q4 3 6 8 5-12 14-17" fill="none" stroke="#c9351f" stroke-width="3" stroke-linecap="round"/></svg></span><div class="body"><div class="l1"><span class="no">{{index}}</span><span class="title">{{title}}</span></div><div class="l2"><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div></div><div class="data"><span class="len" data-col="length">{{length}}</span><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div>
+<!--/tracks-->
+</div>
+<p class="foot"><span><svg width="18" height="18" viewBox="6 5 26 25" aria-hidden="true"><rect x="11.5" y="11.5" width="13" height="13" fill="none" stroke="#1b2852" stroke-width="1.5"/><path d="M11 15q4 3 6 8 5-12 14-17" fill="none" stroke="#c9351f" stroke-width="3"/></svg>エアチェック済み</span><span data-col="length">長さは次の曲を始めるまでの時間です</span></p>
+</body>
+</html>

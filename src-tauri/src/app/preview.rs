@@ -332,6 +332,8 @@ impl Application {
     }
 
     fn get_preview_impl(&self, options: &Value) -> Value {
+        // テンプレートを読む前に覚える（読んだ後の変更を見落とさないため）
+        self.remember_templates();
         let rendered = match self.render_preview(options, None) {
             Ok(rendered) => rendered,
             Err(reason) => return fail(reason),

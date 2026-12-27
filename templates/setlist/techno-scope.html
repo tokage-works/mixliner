@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="860">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="テクノ">
+<title>{{title}}</title>
+<style>
+/* 1970 年代の計測器の前面に寄せる。薄い灰緑の塗装、丸いブラウン管と目盛り、つまみ、端子、黒い銘板。
+   曲目は、下の口から出てくる送り穴つきの記録紙に打った測定記録 */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #eceeea; }
+body { width: 860px; margin: 0; padding: 0 0 24px; background: #eceeea; color: #1e2624;
+  font-family: "Consolas", "BIZ UDGothic", "MS Gothic", monospace; font-size: 15px; line-height: 1.2; }
+.panel { position: relative; display: flex; align-items: center; gap: 20px; padding: 16px 34px 31px 28px; background: #bccbc3; border-bottom: 5px solid #7f918a; box-shadow: inset 0 3px 0 #dbe5df; }
+.tube { flex: none; display: block; }
+.right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; }
+/* 銘板 */
+.plate { padding: 10px 18px 11px; background: #1c2422; border: 2px solid #8fa098; border-radius: 4px; color: #f2f5f1; box-shadow: 0 0 0 1.5px #3b4744; font-family: "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; }
+h1 { margin: 0; font-size: 36px; font-weight: 600; line-height: 1.16; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 5px 0 0; font-size: 15px; color: #cbd6d0; }
+.meta > span:empty { display: none; }
+.meta > span:not(:empty) ~ span:not(:empty)::before { content: "/"; margin: 0 9px; color: #8fa098; }
+.ctl { display: block; }
+.ctl text { font: 600 12px "Bahnschrift", "BIZ UDPGothic", "Yu Gothic UI", sans-serif; letter-spacing: .04em; text-anchor: middle; fill: #1e2624; }
+.slot { position: absolute; left: 34px; right: 34px; bottom: 8px; height: 15px; border-radius: 8px; background: #141a18; box-shadow: 0 1.5px 0 #dbe5df; }
+/* 記録紙。縦の目盛りと送り穴。横の線は 1 曲ごと */
+.paper { position: relative; width: 760px; margin: -18px auto 0; padding: 20px 48px 34px; background-color: #fffef9;
+  background-image: linear-gradient(180deg, rgba(20,26,24,.34), transparent 16px), linear-gradient(90deg, #fffef9 0 38px, #dc8f7a 38px 39px, transparent 39px 721px, #dc8f7a 721px 722px, #fffef9 722px), linear-gradient(90deg, #f8e1d9 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 16px 100%; background-position: 0 0, 0 0, 7px 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), 97% 100%, 92% calc(100% - 4px), 85% 100%, 77% calc(100% - 6px), 70% calc(100% - 1px), 61% calc(100% - 5px), 53% 100%, 44% calc(100% - 4px), 36% calc(100% - 1px), 27% calc(100% - 6px), 19% 100%, 11% calc(100% - 3px), 5% 100%, 0 calc(100% - 5px)); }
+.paper::before, .paper::after { content: ""; position: absolute; top: 18px; bottom: 10px; width: 14px; background: radial-gradient(circle, #a9b3ae 0 4.6px, #87938d 4.7px 5.4px, transparent 5.8px) 0 0 / 14px 32px; }
+.paper::before { left: 12px; } .paper::after { right: 12px; }
+.row, .hd { display: flex; align-items: center; height: 32px; white-space: nowrap; }
+.row { border-bottom: 1px solid #d9765c; }
+.hd { font-size: 13px; color: #9c2f16; font-weight: 700; border-bottom: 2px solid #9c2f16; }
+.no { flex: none; width: 26px; font-size: 14px; color: #4a5652; }
+/* 経過が主役。1:02:33 まで入る幅で、桁を右でそろえる。開始時刻は出したときだけ隣に小さく並ぶ */
+.offset { flex: none; width: 72px; margin-right: 16px; text-align: right; font-size: 18px; font-weight: 700; }
+.start { flex: none; width: 40px; margin-right: 16px; text-align: right; font-size: 14px; color: #37423f; }
+.hd > * { font-size: 13px; color: #9c2f16; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.main span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main span:empty { display: none; }
+.lead { flex: 0 1 auto; display: flex; align-items: baseline; gap: inherit; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; }
+.artist { flex: 0 .4 auto; font-size: 14px; color: #37423f; }
+/* 足した列は、曲名とアーティストの残りの幅に続けて書く */
+.more { flex: 1 1 0; font-size: 12px; color: #37423f; }
+.more span:not(:empty) { margin-right: 10px; }
+.bpm { flex: none; width: 46px; text-align: right; }
+.key { flex: none; width: 50px; padding-left: 16px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header class="panel">
+<svg class="tube" width="192" height="192" viewBox="0 0 260 260"><defs><g id="k"><circle r="22" fill="#1f2725"/><path d="M0-22V-7" stroke="#f2f5f1" stroke-width="3"/><circle r="13" fill="#c9d2cd" stroke="#0f1413" stroke-width="1.5"/><circle r="10" fill="none" stroke="#a3afa9"/></g><g id="j"><circle r="17" fill="#8a9691" stroke="#3b4744" stroke-width="1.5"/><path d="M-20-3h40v6h-40Z" fill="#a9b5b0" stroke="#3b4744"/><circle r="12.5" fill="#dfe6e2" stroke="#3b4744" stroke-width="1.5"/><circle r="7.5" fill="#1c2422"/><circle r="2.4" fill="#d8b45a"/></g><clipPath id="cc"><circle cx="130" cy="130" r="104"/></clipPath></defs>
+<circle cx="130" cy="130" r="129" fill="#7f918a"/><circle cx="130" cy="130" r="126" fill="#1c2422"/><circle cx="130" cy="130" r="108" fill="#050908"/><circle cx="130" cy="130" r="104" fill="#0d3429"/>
+<g clip-path="url(#cc)" fill="none"><path d="M42 26V234M26 42H234M64 26V234M26 64H234M86 26V234M26 86H234M108 26V234M26 108H234M130 26V234M26 130H234M152 26V234M26 152H234M174 26V234M26 174H234M196 26V234M26 196H234M218 26V234M26 218H234" stroke="#4d8a73" stroke-width="1"/><path d="M33.2 127v6M127 33.2h6M37.6 127v6M127 37.6h6M42.0 127v6M127 42.0h6M46.4 127v6M127 46.4h6M50.8 127v6M127 50.8h6M55.2 127v6M127 55.2h6M59.6 127v6M127 59.6h6M64.0 127v6M127 64.0h6M68.4 127v6M127 68.4h6M72.8 127v6M127 72.8h6M77.2 127v6M127 77.2h6M81.6 127v6M127 81.6h6M86.0 127v6M127 86.0h6M90.4 127v6M127 90.4h6M94.8 127v6M127 94.8h6M99.2 127v6M127 99.2h6M103.6 127v6M127 103.6h6M108.0 127v6M127 108.0h6M112.4 127v6M127 112.4h6M116.8 127v6M127 116.8h6M121.2 127v6M127 121.2h6M125.6 127v6M127 125.6h6M130.0 127v6M127 130.0h6M134.4 127v6M127 134.4h6M138.8 127v6M127 138.8h6M143.2 127v6M127 143.2h6M147.6 127v6M127 147.6h6M152.0 127v6M127 152.0h6M156.4 127v6M127 156.4h6M160.8 127v6M127 160.8h6M165.2 127v6M127 165.2h6M169.6 127v6M127 169.6h6M174.0 127v6M127 174.0h6M178.4 127v6M127 178.4h6M182.8 127v6M127 182.8h6M187.2 127v6M127 187.2h6M191.6 127v6M127 191.6h6M196.0 127v6M127 196.0h6M200.4 127v6M127 200.4h6M204.8 127v6M127 204.8h6M209.2 127v6M127 209.2h6M213.6 127v6M127 213.6h6M218.0 127v6M127 218.0h6M222.4 127v6M127 222.4h6M226.8 127v6M127 226.8h6" stroke="#7db59e" stroke-width="1"/>
+<!-- slop-ok: 計測器の管面に出るリサージュ図形（2 つの信号の比を見る図） -->
+<path d="M208 130C208.0 135.8 206.0 141.5 202.1 147.1 198.2 152.6 192.4 158.0 185.2 163.0 177.9 168.0 169.3 172.6 159.8 176.7 150.4 180.7 140.2 184.3 130.0 187.2 119.8 190.0 109.6 192.3 100.2 193.8 90.7 195.2 82.1 196.0 74.8 196.0 67.6 196.0 61.8 195.2 57.9 193.8 54.0 192.3 52.0 190.0 52.0 187.2 52.0 184.3 54.0 180.7 57.9 176.7 61.8 172.6 67.6 168.0 74.8 163.0 82.1 158.0 90.7 152.6 100.2 147.1 109.6 141.5 119.8 135.8 130.0 130.0 140.2 124.2 150.4 118.5 159.8 112.9 169.3 107.4 177.9 102.0 185.2 97.0 192.4 92.0 198.2 87.4 202.1 83.3 206.0 79.3 208.0 75.7 208.0 72.8 208.0 70.0 206.0 67.7 202.1 66.2 198.2 64.8 192.4 64.0 185.2 64.0 177.9 64.0 169.3 64.8 159.8 66.2 150.4 67.7 140.2 70.0 130.0 72.8 119.8 75.7 109.6 79.3 100.2 83.3 90.7 87.4 82.1 92.0 74.8 97.0 67.6 102.0 61.8 107.4 57.9 112.9 54.0 118.5 52.0 124.2 52.0 130.0 52.0 135.8 54.0 141.5 57.9 147.1 61.8 152.6 67.6 158.0 74.8 163.0 82.1 168.0 90.7 172.6 100.2 176.7 109.6 180.7 119.8 184.3 130.0 187.2 140.2 190.0 150.4 192.3 159.8 193.8 169.3 195.2 177.9 196.0 185.2 196.0 192.4 196.0 198.2 195.2 202.1 193.8 206.0 192.3 208.0 190.0 208.0 187.2 208.0 184.3 206.0 180.7 202.1 176.7 198.2 172.6 192.4 168.0 185.2 163.0 177.9 158.0 169.3 152.6 159.8 147.1 150.4 141.5 140.2 135.8 130.0 130.0 119.8 124.2 109.6 118.5 100.2 112.9 90.7 107.4 82.1 102.0 74.8 97.0 67.6 92.0 61.8 87.4 57.9 83.3 54.0 79.3 52.0 75.7 52.0 72.8 52.0 70.0 54.0 67.7 57.9 66.2 61.8 64.8 67.6 64.0 74.8 64.0 82.1 64.0 90.7 64.8 100.2 66.2 109.6 67.7 119.8 70.0 130.0 72.8 140.2 75.7 150.4 79.3 159.8 83.3 169.3 87.4 177.9 92.0 185.2 97.0 192.4 102.0 198.2 107.4 202.1 112.9 206.0 118.5 208.0 124.2 208.0 130.0Z" stroke="#b9ffd0" stroke-width="3.3" stroke-linejoin="round"/><path d="M44 92Q62 48 104 34" stroke="#ffffff" stroke-opacity=".28" stroke-width="7" stroke-linecap="round"/></g>
+<g fill="#a9b5b0" stroke="#0a0f0e"><circle cx="47" cy="47" r="5"/><circle cx="213" cy="47" r="5"/><circle cx="47" cy="213" r="5"/><circle cx="213" cy="213" r="5"/></g></svg>
+<div class="right">
+<div class="plate"><h1>{{title}}</h1><p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{dj}}</span><span>{{track_count}} TRACKS</span></p></div>
+<svg class="ctl" width="584" height="92" viewBox="0 0 584 92"><path fill="none" stroke="#26302d" stroke-width="1.4" d="M4 16V7H74M134 7H204V16M242 16V7H278M356 7H392V16M430 16V7H476M540 7H580V16"/><text x="104" y="11">SWEEP</text><text x="317" y="11">DISPLAY</text><text x="508" y="11">INPUT</text><path d="M28.6 64.4L25.8 67.2M22.6 54.6L18.8 55.8M21.7 43.1L17.7 42.5M26.1 32.5L22.8 30.2M34.8 25.1L33.0 21.5M46.0 22.4L46.0 18.4M57.2 25.1L59.0 21.5M65.9 32.5L69.2 30.2M70.3 43.1L74.3 42.5M69.4 54.6L73.2 55.8M63.4 64.4L66.2 67.2" stroke="#26302d" stroke-width="1.3"/><use href="#k" transform="translate(46 47) scale(0.96) rotate(-54)"/><text x="46" y="89">TIME/DIV</text><path d="M144.6 64.4L141.8 67.2M138.6 54.6L134.8 55.8M137.7 43.1L133.7 42.5M142.1 32.5L138.8 30.2M150.8 25.1L149.0 21.5M162.0 22.4L162.0 18.4M173.2 25.1L175.0 21.5M181.9 32.5L185.2 30.2M186.3 43.1L190.3 42.5M185.4 54.6L189.2 55.8M179.4 64.4L182.2 67.2" stroke="#26302d" stroke-width="1.3"/><use href="#k" transform="translate(162 47) scale(0.96) rotate(27)"/><text x="162" y="89">VOLTS/DIV</text><path d="M261.3 60.7L258.5 63.5M256.6 53.0L252.8 54.2M255.9 44.0L251.9 43.3M259.4 35.6L256.1 33.3M266.2 29.8L264.4 26.2M275.0 27.7L275.0 23.7M283.8 29.8L285.6 26.2M290.6 35.6L293.9 33.3M294.1 44.0L298.1 43.3M293.4 53.0L297.2 54.2M288.7 60.7L291.5 63.5" stroke="#26302d" stroke-width="1.3"/><use href="#k" transform="translate(275 47) scale(0.72) rotate(-90)"/><text x="275" y="89">LEVEL</text><path d="M345.3 60.7L342.5 63.5M340.6 53.0L336.8 54.2M339.9 44.0L335.9 43.3M343.4 35.6L340.1 33.3M350.2 29.8L348.4 26.2M359.0 27.7L359.0 23.7M367.8 29.8L369.6 26.2M374.6 35.6L377.9 33.3M378.1 44.0L382.1 43.3M377.4 53.0L381.2 54.2M372.7 60.7L375.5 63.5" stroke="#26302d" stroke-width="1.3"/><use href="#k" transform="translate(359 47) scale(0.72) rotate(60)"/><text x="359" y="89">FOCUS</text><use href="#j" transform="translate(467 47) scale(.95)"/><text x="467" y="89">CH 1</text><use href="#j" transform="translate(543 47) scale(.95)"/><text x="543" y="89">CH 2</text></svg>
+</div>
+<div class="slot"></div>
+</header>
+<div class="paper">
+<div class="hd"><span class="no">No.</span><span class="offset" data-col="offset">ELAPSED</span><span class="start" data-col="start">TIME</span><span class="main">RECORD</span><span class="bpm" data-col="bpm">BPM</span><span class="key" data-col="key">KEY</span></div>
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><span class="offset" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><div class="main"><span class="lead"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span></span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="bpm" data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

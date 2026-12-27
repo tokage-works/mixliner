@@ -21,7 +21,7 @@ const REASONS = {
   bad_key_format: "鍵の形式が違います（16 進 64 文字）。",
   no_tracks: "書き出す曲がありません。",
   no_window: "セトリ編集・画像化のウィンドウを開けませんでした。",
-  open_failed: "よく掛けた曲のウィンドウを開けませんでした。",
+  open_failed: "ウィンドウを開けませんでした。",
   bundle_missing: "選んだフォルダに data.json がありません。書き出したフォルダ（mixliner-data_…）そのものを選んでください。",
   bundle_invalid: "data.json の形式が違うため読み込めません。",
   bundle_too_new: "新しい版で書き出したデータのため読み込めません。アプリを更新してください。",
@@ -273,6 +273,12 @@ function quitApp() {
   return call("quit");
 }
 
+// テンプレートの管理は別ウィンドウで開く。開けなかったときだけ知らせる
+async function openTemplateManager() {
+  const result = await call("open_template_manager");
+  if (!result.ok) showToast(reasonText(result.reason), [], true);
+}
+
 // よく掛けた曲のランキングは別ウィンドウで開く。開けなかったときだけ知らせる
 async function openRanking() {
   const result = await call("open_ranking");
@@ -397,15 +403,30 @@ function escapeHtml(text) {
 
 // 最後に出した list_sessions の番号。鍵の取得などで待つ間にデータを切り替えると、前の応答が後から届くので捨てる
 let sessionsRequest = 0;
+// 読んでいる最中の list_sessions の数。自動の読み直しは、この間は始めない
+let sessionsLoading = 0;
 
 // 読めたら true、失敗なら false。後から頼んだ読み込みに追い越されたら何も変えずに null（呼んだ側もそこで止める）。
-// retryKey：手での読み直し（F5）なら、鍵が取れなかったあとの待ちの間でも、すぐ取り直させる
-async function loadSessions({ retryKey = false } = {}) {
+// retryKey：手での読み直し（F5）なら、鍵が取れなかったあとの待ちの間でも、すぐ取り直させる。
+// auto：自動の読み直しなら、読めなくても今の一覧を残し（null）、中身が同じなら描き直さない
+async function loadSessions({ retryKey = false, auto = false } = {}) {
   const token = ++sessionsRequest;
-  const result = await withStatusPolling(call("list_sessions", retryKey ? { retryKey: true } : null));
+  sessionsLoading++;
+  let result;
+  try {
+    result = await withStatusPolling(call("list_sessions", retryKey ? { retryKey: true } : null));
+  } finally {
+    sessionsLoading--;
+  }
   if (token !== sessionsRequest) return null;
   await refreshStatus();
+  if (auto) await pointerReleased();
   if (token !== sessionsRequest) return null;
+  if (auto && !result.ok && state.sessions.length) return null;
+  if (auto && result.ok && sameJson(result.sessions, state.sessions)) {
+    showNotice(null);
+    return true;
+  }
   if (!result.ok) {
     showNotice(result.reason);
     state.sessions = [];
@@ -688,13 +709,18 @@ let tracksRequest = 0;
 // 1 つずつ読む。アプリの側が書き出しに使う一覧（最後に読み終えたもの）を、画面の一覧とずらさないためでもある
 const listTracks = newestOnly((query) => call("list_tracks", query));
 
-async function loadTracks(query, title) {
+// auto：自動の読み直しなら、読めなくても今の一覧を残し、中身が同じなら描き直さない
+async function loadTracks(query, title, { auto = false } = {}) {
   lastQuery = { query, title };
   const token = ++tracksRequest;
   const result = await withStatusPolling(listTracks(query));
   if (token !== tracksRequest) return;
   await refreshStatus();
+  if (auto) await pointerReleased();
   if (token !== tracksRequest) return;
+  if (auto && shownQuery === JSON.stringify(query)) {
+    if (!result.ok || sameJson(result.tracks, state.tracks)) return;
+  }
   if (!result.ok) {
     showToast(reasonText(result.reason), [], true);
     if (!(result.reason in { bad_range: 1, bad_request: 1 })) showNotice(result.reason);
@@ -1180,7 +1206,7 @@ function copyTracks() {
 // Ctrl+C を、曲のコピーではなく文字のコピー（WebView の動き）に任せるか。入力欄と、トーストの文字を選んでいるとき。
 // 曲の一覧にフォーカスがあれば、トーストの選択が残っていても曲をコピーする
 function copiesText(target) {
-  if (isTyping(target)) return true;
+  if (isTextField(target)) return true;
   return document.activeElement !== $("track-body") && String(window.getSelection() ?? "") !== "";
 }
 
@@ -1202,7 +1228,7 @@ async function openSettings() {
       ? "rekordbox の設定を使う（読めません）"
       : `rekordbox の設定を使う（現在 ${data.filePlayedTime} 秒）`;
   $("played-manual").value = manual ? String(s.playedTimeOverride) : String(data.filePlayedTime ?? 15);
-  $("time-zone").value = s.displayTimeZone;
+  selectZone(s.displayTimeZone);
   $("dj-name").value = s.djName ?? "";
   for (const radio of document.querySelectorAll('input[name="key-notation"]')) {
     radio.checked = radio.value === s.keyNotation;
@@ -1250,8 +1276,10 @@ async function submitManualKey() {
 async function saveSettings(event) {
   event.preventDefault();
   const manual = document.querySelector('input[name="played-mode"]:checked')?.value === "manual";
-  const seconds = Number($("played-manual").value);
-  if (manual && !(Number.isInteger(seconds) && seconds >= 0 && seconds <= 9999)) {
+  // 全角の数字も受ける
+  const typed = $("played-manual").value.normalize("NFKC").trim();
+  const seconds = Number(typed);
+  if (manual && !/^\d{1,4}$/.test(typed)) {
     $("settings-error").textContent = "秒数は 0〜9999 の整数で入力してください。";
     $("settings-error").hidden = false;
     return;
@@ -1264,7 +1292,7 @@ async function saveSettings(event) {
   const dropped = keySources.filter((line) => !isHttpsUrl(line)).length;
   const result = await call("set_settings", {
     playedTimeOverride: manual ? seconds : null,
-    displayTimeZone: $("time-zone").value.trim(),
+    displayTimeZone: $("time-zone").value,
     djName: $("dj-name").value.trim(),
     keyNotation: document.querySelector('input[name="key-notation"]:checked')?.value ?? "alphanumeric",
     dbPathOverride: $("db-path").value.trim() || null,
@@ -1276,7 +1304,7 @@ async function saveSettings(event) {
     return;
   }
   const notes = [];
-  if (result.settings.displayTimeZone !== $("time-zone").value.trim()) {
+  if (result.settings.displayTimeZone !== $("time-zone").value) {
     notes.push("時刻帯の名前が分からないため、変更しませんでした。");
   }
   if (dropped > 0) {
@@ -1499,6 +1527,7 @@ function menuModel() {
         { label: "次の月", disabled: !state.month || state.month >= months[0], run: () => stepMonth(1) },
         { separator: true },
         { label: "よく掛けた曲…", run: openRanking },
+        { label: "テンプレートの管理…", run: openTemplateManager },
         { separator: true },
         { heading: true, label: "一覧に出すデータ" },
         ...sources,
@@ -1717,12 +1746,53 @@ async function reload() {
   }
 }
 
-function isTyping(target) {
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLSelectElement ||
-    target instanceof HTMLTextAreaElement
-  );
+// ウィンドウに戻ってきたときの読み直し。rekordbox で掛けた曲を、F5 を押さなくても出す。
+// 見ている月、開いている履歴、選択、スクロールの位置は変えない
+async function autoReload() {
+  // 取り込んだデータは変わらない
+  if (sessionsLoading > 0 || lastStatus?.bundle) return;
+  if (!(await loadSessions({ auto: true }))) return;
+  const query = lastQuery?.query;
+  const opened =
+    query?.kind === "month"
+      ? historyMonths().includes(query.month)
+      : state.sessions.some((session) => session.key === query?.key);
+  // まだ何も出せていなかったか、出していた履歴が無くなったときは、F5 と同じように選び直す
+  if (!opened || !historyMonths().includes(state.month)) {
+    await reload();
+    return;
+  }
+  renderMonthBar();
+  await loadTracks(query, query.kind === "month" ? lastQuery.title : sessionTitle(query.key), { auto: true });
+}
+
+function sameJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// マウスのボタンが離れるまで待つ。ウィンドウに戻るクリックの途中で一覧を作り直すと、
+// 押した項目が無くなって、そのクリックが効かないため
+let pointerHeld = false;
+let pointerWaiters = [];
+
+function pointerReleased() {
+  return pointerHeld ? new Promise((resolve) => pointerWaiters.push(resolve)) : Promise.resolve();
+}
+
+function releasePointer() {
+  pointerHeld = false;
+  const waiters = pointerWaiters;
+  pointerWaiters = [];
+  // click は pointerup の後に届くので、その後で続ける
+  setTimeout(() => waiters.forEach((resolve) => resolve()));
+}
+
+// 押しても何も起きない所（見出し、余白、帯の切れ目、メニューの区切り線）では、一覧のフォーカスを外さない
+// （外れると矢印キーが効かなくなるため）
+function keepFocus(event) {
+  if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+  if (event.target.closest("button, input, select, textarea, [tabindex], .toast")) return;
+  event.preventDefault();
 }
 
 function bindEvents() {
@@ -1780,10 +1850,6 @@ function bindEvents() {
       byKeyboard,
     );
   });
-  // 一覧以外での右クリックは WebView の既定のメニューを出さない
-  document.addEventListener("contextmenu", (event) => {
-    if (!isTyping(event.target)) event.preventDefault();
-  });
   window.addEventListener("keydown", menubarKey, true);
   window.addEventListener("keyup", menubarKeyUp, true);
   document.addEventListener("mousedown", (event) => {
@@ -1796,12 +1862,18 @@ function bindEvents() {
     if (!$("menu").contains(event.target)) closeMenu();
     const insidePicker = $("month-picker").contains(event.target) || $("month-label").contains(event.target);
     if (!insidePicker) closeMonthPicker();
+    keepFocus(event);
   });
   $("menu").addEventListener("keydown", (event) => menuListKey(event, $("menu"), closeMenu));
   $("menu").addEventListener("mouseleave", () => {
     if (!$("menu").hidden) focusMenu($("menu"), false);
   });
+  window.addEventListener("focus", autoReload);
+  window.addEventListener("pointerdown", () => (pointerHeld = true), true);
+  window.addEventListener("pointerup", releasePointer, true);
+  window.addEventListener("pointercancel", releasePointer, true);
   window.addEventListener("blur", () => {
+    releasePointer();
     menubar.altDown = false;
     closeMenubar();
     closeMenu();
@@ -1823,7 +1895,7 @@ function bindEvents() {
       event.preventDefault();
       // 押し続けている間の繰り返しでは読み直さない
       if (!event.repeat) reload();
-    } else if (event.key.toLowerCase() === "a" && event.ctrlKey && !isTyping(event.target)) {
+    } else if (event.key.toLowerCase() === "a" && event.ctrlKey && !isTextField(event.target)) {
       event.preventDefault();
       selectAll();
     } else if (event.key.toLowerCase() === "c" && event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -1832,7 +1904,7 @@ function bindEvents() {
       if (!event.repeat) copyTracks();
     } else if (event.key === "Escape" && state.pickerYear !== null) {
       closeMonthPicker();
-    } else if (event.key === "Escape" && !isTyping(event.target)) {
+    } else if (event.key === "Escape" && !isTextField(event.target)) {
       clearSelection();
     }
   });
@@ -1871,25 +1943,29 @@ function bindEvents() {
   $("notice-settings").addEventListener("click", openSettings);
 }
 
-// PC の時刻帯が候補の一覧に無ければ先頭に足す
-function addSystemZone() {
-  let name = "";
+// 時刻帯の欄で name を選ぶ。選択肢に無ければ「よく使う」の先頭に足す
+function selectZone(name) {
+  const select = $("time-zone");
+  if (![...select.options].some((option) => option.value === name)) $("zones").prepend(new Option(name, name));
+  select.value = name;
+}
+
+// 時刻帯の選択肢に、PC の時刻帯と、「よく使う」のほかのすべてを足す
+function addZones() {
   try {
-    name = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-  } catch (err) {
-    return;
+    selectZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    const all = document.createElement("optgroup");
+    all.label = "すべて";
+    all.append(...Intl.supportedValuesOf("timeZone").map((name) => new Option(name, name)));
+    $("time-zone").append(all);
+  } catch {
+    // 取れなければ「よく使う」だけにする
   }
-  const list = $("zones");
-  if (!name || !list) return;
-  if (Array.from(list.options).some((o) => o.value === name)) return;
-  const option = document.createElement("option");
-  option.value = name;
-  list.insertBefore(option, list.firstChild);
 }
 
 function start() {
   guardBrowserBehavior();
-  addSystemZone();
+  addZones();
   bindEvents();
   renderMenu();
   // 最初の一覧が出たら、そのままキーで動かせるよう左の一覧にフォーカスを置く（待つ間に人が触っていなければ）

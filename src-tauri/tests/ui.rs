@@ -9,7 +9,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 
-use mixliner_lib::app::{MAIN_COMMANDS, PREVIEW_COMMANDS, RANKING_COMMANDS};
+use mixliner_lib::app::{MAIN_COMMANDS, PREVIEW_COMMANDS, RANKING_COMMANDS, TEMPLATES_COMMANDS};
 use regex::Regex;
 
 fn ui_dir() -> PathBuf {
@@ -192,6 +192,33 @@ fn ranking_js_parses() {
 }
 
 #[test]
+fn templates_js_parses() {
+    node_check("templates.js");
+}
+
+#[test]
+fn templates_js_calls_only_templates_commands() {
+    let called = called_names(&page_js("templates.js"));
+    // すべての関数が画面から使われている（使わなくなったものを残さない）
+    let all: Vec<String> = TEMPLATES_COMMANDS.iter().map(|n| n.to_string()).collect();
+    let mut used: Vec<String> = called.iter().cloned().collect();
+    used.sort();
+    let mut expected = all;
+    expected.sort();
+    assert_eq!(used, expected, "templates.js の呼ぶ関数が違います");
+}
+
+#[test]
+fn templates_html_has_ids_used_by_templates_js() {
+    let js = page_js("templates.js");
+    assert_eq!(
+        missing_ids(&js, &read_ui("templates.html")),
+        Vec::<String>::new(),
+        "templates.js が参照する id が templates.html にありません"
+    );
+}
+
+#[test]
 fn app_js_calls_only_main_commands() {
     let js = page_js("app.js");
     let mut called = called_names(&js);
@@ -284,6 +311,7 @@ fn html_loads_common_js_before_page_js() {
         ("index.html", "app.js"),
         ("preview.html", "preview.js"),
         ("ranking.html", "ranking.js"),
+        ("templates.html", "templates.js"),
     ] {
         for violation in common_js_order_violations(&read_ui(html), page) {
             found.push(format!("ui/{html}: {violation}"));
@@ -365,6 +393,47 @@ fn window_background_matches_css_bg() {
     }
 }
 
+/// `user-select: text` を指定している規則のセレクター。
+fn selectable_selectors(css: &str) -> Vec<String> {
+    let rule = Regex::new(r"(?s)([^{}]+)\{[^{}]*\buser-select:\s*(?:text|all|auto)\b").unwrap();
+    let comment = Regex::new(r"(?s)/\*.*?\*/").unwrap();
+    rule.captures_iter(&comment.replace_all(css, ""))
+        .flat_map(|c| {
+            c[1].split(',')
+                .map(|s| s.trim().to_string())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn only_inputs_and_notices_are_selectable() {
+    // 文字を選べるのは、入力欄、知らせ、版の行だけ。common.js の SELECTABLE も同じ並びにする
+    let selectable: Vec<String> = ui_files("css")
+        .iter()
+        .flat_map(|(_, css)| selectable_selectors(css))
+        .collect();
+    assert_eq!(selectable, ["input", "textarea", ".toast", ".about-build"]);
+    assert!(read_ui("common.js").contains(&format!("\"{}\"", selectable.join(", "))));
+    // WebView2 は開いた <dialog> の文字を既定で選べるようにするので、body とは別に止める
+    let css = read_ui("styles.css");
+    let dialog = Regex::new(r"(?m)^dialog \{\s*user-select: none;").unwrap();
+    assert!(
+        dialog.is_match(&css),
+        "styles.css に dialog の user-select: none がありません"
+    );
+}
+
+#[test]
+fn every_page_guards_browser_behavior() {
+    for page in ["app.js", "preview.js", "ranking.js", "templates.js"] {
+        assert!(
+            read_ui(page).contains("  guardBrowserBehavior();"),
+            "{page} が guardBrowserBehavior を呼んでいません"
+        );
+    }
+}
+
 // 以下は、検査そのものが違反を見つけられることの確認
 
 #[test]
@@ -379,6 +448,11 @@ fn checks_detect_violations() {
     assert_eq!(
         missing_ids("$(\"a\"); $('b')", "<div id=\"a\"></div>"),
         vec!["b"]
+    );
+    // 文字を選べる指定（コメントの中は見ない）
+    assert_eq!(
+        selectable_selectors("/* user-select: text */ a { x: y; }\n.b,\n.c { user-select: text; }"),
+        [".b", ".c"]
     );
     // インラインの script とハンドラー
     assert_eq!(

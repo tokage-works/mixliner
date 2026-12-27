@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre bpm key start label comment">
+<meta name="mixliner:group" content="ヒップホップ / R&B">
+<title>{{title}}</title>
+<style>
+/* 名前を書いて胸に貼る「HELLO my name is」の名札シールに寄せる。グラフィティの書き手が街に貼るもので、
+   地は緑のペンキを塗った配電盤。1 曲が 1 枚の細長いシールで、色の帯に経過、白い欄に太いマーカーで曲名 */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #4f6a60; }
+body { position: relative; width: 760px; margin: 0; padding: 26px 26px 36px; color: #17171a; overflow: hidden;
+  font-family: "Ink Free", "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", "Yu Gothic UI", sans-serif; font-size: 18px; line-height: 1.2; }
+.box { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+header { position: relative; display: flex; align-items: flex-end; padding: 4px 0 26px; }
+/* 名札：角の丸い色の地、上に HELLO、白い欄、下に細い帯 */
+.tag { position: relative; flex: none; width: 500px; padding: 9px 12px 0; border-radius: 20px; background: #d3222a; color: #fff; box-shadow: 0 0 0 4px #fbfaf6, 0 6px 9px 3px #0000004d; transform: rotate(-1.8deg); }
+header:has(.who:empty) .tag { width: 580px; }
+.tag .hi { display: block; font-family: "Arial Black", Arial, sans-serif; font-weight: 900; font-size: 44px; line-height: .95; letter-spacing: .05em; text-align: center; }
+.tag .my { display: block; margin: 0 0 6px; font-family: Arial, sans-serif; font-weight: 700; font-size: 18px; line-height: 1.1; text-align: center; }
+.tag .in { display: flex; align-items: center; justify-content: center; margin: 0 -12px; padding: 7px 14px 9px; background: #fdfcf8; color: #17171a; }
+h1 { margin: 0; font-size: 45px; font-weight: 400; line-height: 1.08; text-align: center; -webkit-text-stroke: 3px currentColor; overflow-wrap: anywhere; word-break: auto-phrase; }
+.tag .ft { display: block; padding: 5px 0 7px; font-family: Arial, "Yu Gothic UI", sans-serif; font-size: 17px; font-weight: 700; padding-left: 14px; letter-spacing: .04em; }
+.tag.dj { z-index: 1; width: 214px; margin: 0 0 -12px -5px; padding-top: 7px; border-radius: 15px; background: #1b4fa8; transform: rotate(3deg); }
+.tag.dj:has(.who:empty) { display: none; }
+.dj .hi { font-size: 27px; }
+.dj .my { margin-bottom: 5px; font-size: 14px; }
+.dj .in { min-height: 76px; padding: 6px 12px 7px; }
+.who { font-size: 30px; line-height: 1.1; text-align: center; -webkit-text-stroke: 1.9px currentColor; overflow-wrap: anywhere; }
+.dj::after { content: ""; display: block; height: 13px; }
+/* 書き手のタグ（読めない崩し字）を書いた黒と黄のシール。名札の後ろに先に貼ってある */
+.old { position: absolute; right: -8px; top: -4px; width: 236px; height: 214px; }
+.list { position: relative; }
+.row { height: 36px; }
+/* 曲のシール。1 枚ずつ少し傾け、位置をずらし、下の 1 枚に重ねる */
+.st1 { --c: #d3222a; display: flex; align-items: stretch; height: 37px; border: 2px solid #fbfaf6; border-radius: 9px; background: #fdfcf8; box-shadow: 0 0 0 1px #0000002e, 0 2px 3px #00000080; overflow: hidden; white-space: nowrap; transform: rotate(-.28deg); }
+.row:nth-child(2n) .st1 { --c: #1b4fa8; margin: 0 -7px 0 9px; transform: rotate(.3deg); }
+.row:nth-child(3n) .st1 { margin: 0 6px 0 -8px; transform: rotate(-.12deg); }
+.row:nth-child(5n) .st1 { --c: #1c1c1f; margin: 0 -4px 0 2px; transform: rotate(.42deg); }
+.row:nth-child(7n) .st1 { --c: #17734a; margin: 0 10px 0 -3px; transform: rotate(-.4deg); }
+.bar { flex: none; display: flex; align-items: center; gap: 9px; padding: 0 11px 0 10px; background: var(--c); color: #fff; font-family: "Arial Black", Arial, sans-serif; font-weight: 900; font-size: 18px; font-variant-numeric: tabular-nums; }
+.time { min-width: 73px; text-align: right; }
+.at { font-family: Arial, sans-serif; font-weight: 700; font-size: 13px; }
+.no { min-width: 20px; font-family: Arial, sans-serif; font-weight: 700; font-size: 13px; text-align: right; }
+.main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; padding: 0 12px; overflow: hidden; }
+.main > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 22px; line-height: 32px; -webkit-text-stroke: 1.15px currentColor; }
+.artist { flex: 0 9999 auto; min-width: 104px !important; font-size: 17px; line-height: 32px; color: #23407f; -webkit-text-stroke: .55px currentColor; }
+.more { flex: 0 9999999 auto; font: 700 12px/30px Arial, "Yu Gothic UI", sans-serif; color: #55555c; }
+.more span { margin-right: 10px; }
+.main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
+.side { flex: none; display: flex; align-items: center; gap: 12px; padding-right: 12px; font: 700 14px/1 Arial, "Yu Gothic UI", sans-serif; color: #44444a; font-variant-numeric: tabular-nums; }
+.side span:empty { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="box" aria-hidden="true"><defs>
+<pattern id="louver" width="760" height="1" patternUnits="userSpaceOnUse"><rect width="760" height="1" fill="#4f6a60"/><rect x="9" width="2" height="1" fill="#3a5148"/><rect x="11" width="1.5" height="1" fill="#6c877c"/><rect x="748" width="2" height="1" fill="#3a5148"/><rect x="750" width="1.5" height="1" fill="#6c877c"/></pattern>
+<filter id="wear" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".013 .03" numOctaves="4" seed="11"/><feColorMatrix values="0 0 0 0 .2  0 0 0 0 .24  0 0 0 0 .2  9 0 0 0 -5.6"/></filter></defs>
+<rect width="100%" height="100%" fill="url(#louver)"/><rect width="100%" height="100%" filter="url(#wear)" opacity=".16"/>
+<g fill="#7b958a" stroke="#34483f" stroke-width="1.5"><circle cx="25" cy="16" r="5"/><circle cx="735" cy="16" r="5"/></g></svg>
+<header>
+<svg class="old" viewBox="0 0 236 214" aria-hidden="true"><g transform="rotate(9 120 90)"><rect x="22" y="14" width="196" height="118" rx="5" fill="#f4c21b"/><path d="M44 104c14-60 30-70 34-52s-22 54-8 50 24-60 40-58-20 62 0 56 18-52 34-54 8 26-6 30 12 30 24 18 22-40 34-48M40 116c60-12 110-10 160-16" fill="none" stroke="#17171a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M150 130l70-10 8 58-26 6-8-14-12 18-30 2Z" fill="#e9e6dc"/><path d="M160 142l48-8M162 154l40-6" stroke="#8e8b81" stroke-width="3"/></svg>
+<div class="tag"><span class="hi">HELLO</span><span class="my">my name is</span><div class="in"><h1>{{title}}</h1></div><span class="ft">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span> &nbsp;/&nbsp; {{track_count}} 曲</span></div>
+<div class="tag dj"><span class="hi">HELLO</span><span class="my">my name is</span><div class="in"><div class="who">{{dj}}</div></div></div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="st1"><div class="bar"><span class="no">{{index}}</span><span class="time" data-col="offset">{{offset}}</span><span class="at" data-col="start">{{start}}</span></div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

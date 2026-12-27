@@ -16,7 +16,8 @@
       "capabilities": [
         "main",
         "preview",
-        "ranking"
+        "ranking",
+        "templates"
       ]
     }
   },

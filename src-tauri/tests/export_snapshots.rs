@@ -286,7 +286,47 @@ fn snapshots_cover_every_format_and_template() {
 
 // ---- 同梱テンプレートの決まりごと ----
 
-const TEMPLATE_NAMES: [&str; 19] = [
+const TEMPLATE_NAMES: [&str; 59] = [
+    "anison-endroll",
+    "anison-karaoke",
+    "anison-oshinagaki",
+    "anison-penlight",
+    "anison-voiceroll",
+    "citypop-16color",
+    "citypop-carstereo",
+    "citypop-fmguide",
+    "citypop-highway",
+    "citypop-obi",
+    "citypop-poolside",
+    "dnb-camo",
+    "dnb-liquid",
+    "dnb-pirate",
+    "dnb-sampler",
+    "dnb-soundsystem",
+    "dnb-tapepack",
+    "hard-hazard",
+    "hard-result",
+    "hard-stringart",
+    "hard-tracker",
+    "hard-tracksuit",
+    "hard-y2k",
+    "hiphop-bodega",
+    "hiphop-cdr",
+    "hiphop-nametag",
+    "hiphop-rhymebook",
+    "hiphop-scoreboard",
+    "hiphop-subway",
+    "house-crate",
+    "house-mirrorball",
+    "house-piano",
+    "house-soulstripe",
+    "house-whitelabel",
+    "techno-blueprint",
+    "techno-concrete",
+    "techno-departures",
+    "techno-grid",
+    "techno-scope",
+    "techno-steps",
     "kawaii-magical",
     "kawaii-sticker",
     "kawaii-profile",
@@ -309,7 +349,19 @@ const TEMPLATE_NAMES: [&str; 19] = [
 ];
 
 /// 表のテンプレート（列の幅を変えられる）
-const TABLE_TEMPLATES: [&str; 8] = [
+const TABLE_TEMPLATES: [&str; 20] = [
+    "anison-karaoke",
+    "citypop-highway",
+    "dnb-pirate",
+    "dnb-soundsystem",
+    "hard-result",
+    "hard-tracker",
+    "hiphop-scoreboard",
+    "hiphop-subway",
+    "house-mirrorball",
+    "house-whitelabel",
+    "techno-blueprint",
+    "techno-departures",
     "kawaii-magical",
     "default",
     "rekordbox",
@@ -358,6 +410,11 @@ fn template_rules() {
         let column_ids: BTreeSet<String> = meta.columns.iter().map(|(id, _)| id.clone()).collect();
         assert!(column_ids.is_subset(&used), "{name}");
         assert!(meta.hidden.is_subset(&column_ids), "{name}");
+        // 曲ごとの時刻は、最初は経過だけを出す（開始は日付の横にあるため。決定 2026-12-27）
+        assert!(column_ids.contains("start"), "{name}");
+        assert!(meta.hidden.contains("start"), "{name}");
+        assert!(column_ids.contains("offset"), "{name}");
+        assert!(!meta.hidden.contains("offset"), "{name}");
         // 切り替えの欄の名前は「曲ごとの開始時刻」
         assert!(
             meta.columns

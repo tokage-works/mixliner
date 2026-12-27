@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-template-prompt"
+description = "Enables the copy_template_prompt command without any pre-configured scope."
+commands.allow = ["copy_template_prompt"]
+
+[[permission]]
+identifier = "deny-copy-template-prompt"
+description = "Denies the copy_template_prompt command without any pre-configured scope."
+commands.deny = ["copy_template_prompt"]

@@ -47,7 +47,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
   - ユーザーのフォルダの `*.html` は、名前の規則（`settings::is_template_name`。一覧と設定の保存で共通）と `export::html::template_problem` を通るもの（1 MiB 以下、UTF-8）をすべて一覧に出す。通らないものは理由つきでセトリ編集・画像化の画面に出す（`rejectedTemplates`）。結果は更新時刻と大きさが変わるまで覚える（`app/templates.rs`）。
   - テンプレートは読むときに改行を LF にそろえる（`templates::normalize_newlines`）。そろえないと、git の設定で CRLF になった環境で出力が変わる。
-  - セトリ編集・画像化の、テンプレートの欄の右のフォルダのボタン（`open_templates_folder`）で `userData/templates/` を作って開く。開いた後、ウィンドウに戻ったら一覧を 1 回読み直す。
+  - テンプレートの管理の「フォルダを開く」（`open_templates_folder`）で `userData/templates/` を作って開く。セトリ編集・画像化は、ウィンドウに戻ったときに `templates_changed` で確かめ、一覧が変わっていれば読み直す。
 - メインメニュー（2026-12-14）：ウィンドウの一番上に、画面の部品（HTML）でメニューのバーを作る（ファイル、編集、表示、書き出し、ヘルプ）。Windows 標準のメニューにしないのは、ダークテーマで白いままになり、押したときの処理が Rust 側から始まるため。
   - `ui/menubar.js` は描くだけ（中身と押せるかは `app.js` の `menuModel`、開閉は `menubar` の状態）。開閉とキーの判断は `app.js` の「メインメニュー」の節だけで行う。
   - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ と Home、End で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
@@ -60,7 +60,8 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
 - 直した内容を消す前の確認（2026-12-15）：`has_unsaved_edits`（セトリ編集・画像化が開いていて、編集か、まだ反映していない入力がある）のときだけ、`Host::confirm_discard` で尋ねる。対象は、両方のウィンドウの `CloseRequested`、`open_preview`、`apply_update`。文は `app/mod.rs` の `Discard`。やめたら `cancelled` を返し、画面は何も出さない。
   - 反映していない入力は、画面が `set_preview_typing` で知らせる（`preview.js` の `syncTyping`）。
   - ダイアログは `shell::confirm`（`MessageBoxW`。既定は「キャンセル」）。答えるまで戻らないので UI スレッドから呼ばない。尋ねている間に重ねて起きた操作は、やめたものとして扱う。
-- 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「Mixliner について」）に「制作：tokage works」とリンクを出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
+- 履歴の自動の読み直し（2026-12-27。`app.js` の `autoReload`）：メインのウィンドウに戻ったとき（`focus`）に `list_sessions` と `list_tracks` を読み、中身が前と違うときだけ描き直す。見ている月、開いている履歴、選択、スクロールは変えず、読めなくても今の一覧を残す。ファイルの更新時刻では判断しない（rekordbox が開いている間の `-wal` の時刻と大きさは当てにならないため）。戻るクリックの途中で一覧を作り直すとそのクリックが効かないので、マウスのボタンが離れるまで待つ（`pointerReleased`）。取り込んだデータを出している間は読まない。よく掛けた曲は F5 だけ。
+- 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「Mixliner について」）に、制作の tokage works とほかのリンクを 1 行ずつ出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
 - メイン画面の左上は年月のバー（< 年月 >、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
@@ -78,8 +79,8 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、画像のタブなら送り終えてから画像を作り直す。編集のタブにいる間は作り直さず、画像のタブへ移るときと、画像か HTML を書き出すときに `ensureFrame` で作り直す（`editRev` と `shownRev` が違えば古い）。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
   - 直した値が受け付けられなかったら（`state.rejected`）、次の書き出しを 1 回止めて知らせる。
   - 書き出しは、送っている編集、タイトルと DJ 名、始めてある読み直し（テンプレート、列）が済むのを待ってから行う（`run`）。
-  - テンプレートは 19 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`（由来、色、書体は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」）。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
-    - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 15 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
+  - テンプレートは 59 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`、2026-12-27 に足した音楽ジャンル別の 40 種（`house-`、`techno-`、`dnb-`、`hiphop-`、`citypop-`、`hard-`、`anison-`）。由来は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」「音楽ジャンル別のテンプレート」。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
+    - 出力の期待値（`tests/snapshots/expected/`）があるのは最初の 4 種だけ。同梱のテンプレートを変えたら、期待値の同じ行も直す。後から足した 55 種は `tests/export_snapshots.rs` の決まりごとの検査だけ。
     - テンプレートは外部の資源を読めないので、書体は Windows に入っているものだけを使う。
   - 上のバーは 2 段：書き出し（右上）と、名前とテンプレート。項目の選択と列の幅を戻すは「表示する項目」の面（`toggleColumns`）、倍率はその右の選ぶ欄、HTML とテキストの形式は「ほかの形式」のメニューに入れる（決定 2026-12-25。`docs/DESIGN.md`）。
   - 列の幅は、表のテンプレートの `th[data-col]` の境界を、親のページに重ねたつまみでドラッグして変える。広げた分だけ本文と画像の幅も広げる。
@@ -89,13 +90,20 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 撮影は WebView2 の表示を一時的に撮る範囲へ切り替えるので、ウィンドウの中身が一瞬変わって見える。画面の JS は撮る前に `freeze_preview(true)` で今の見た目の静止画をウィンドウに重ね（`freeze.rs`。クリックは素通し、UI スレッドで作って消す）、元の見た目に戻してから `freeze_preview(false)` で外す。保存ではダイアログを閉じるまで重ねたまま。読み直しとウィンドウを閉じたときにも外す。
   - テンプレートの `<meta name="mixliner:width|mixliner:columns|mixliner:hidden">` と `data-col` で、幅と切り替えられる列を決める。
   - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`mixliner:columns` の先頭の列 `set_start`（「セットの開始時刻（日付の横）」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
-  - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="mixliner:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `mixliner:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
+  - 曲ごとの時刻は、どのテンプレートも経過（`offset`）だけを最初から出し、開始時刻（`start`）は `mixliner:hidden` に入れる（決定 2026-12-27。開始は日付の横にあるため）。`tests/export_snapshots.rs` が確かめる。前の版で項目を選んだテンプレートは、`previewLayouts` に残っている選択が優先される。
+  - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="mixliner:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は、ユーザーのフォルダのもの（「自分のテンプレート」。同梱と同じ見出しを書いていてもここ。決定 2026-12-27）、ユーザーが書いた独自の見出しを名前の順、`GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future、音楽ジャンルの 7 つ）。同梱のテンプレートを足すときは、必ず `mixliner:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
 - よく掛けた曲（2026-12-20）：メニューの「表示」→「よく掛けた曲…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、期間（直近 1 年、または履歴のある年）の中でよく掛けた曲の順位を出す。
   - 集計は `ranking.rs`（純粋関数）。曲は `content_id` でまとめ、掛けたセットの数で数える（1 つの HistoryID の中の重複は 1 回。HistoryID の無い記録は開始日ごとに 1 セット）。同じセット数は同じ順位。期間は開始時刻（記録時刻 − 再生時間設定）と表示の時刻帯で区切る（月の一覧と同じ）。
   - 画面からの処理は `app/ranking.rs`。今の `view`（DB か取り込んだデータ）から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
   - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）。
   - 画像のテンプレートは `templates/ranking/*.html` の 4 種（`chart`、`podium`、`swing`、`kawaii`）。同梱のみで、ユーザーのフォルダからは読まない。書式はセトリと同じ `{{名前}}` と `<!--tracks-->`。`mixliner:width` と、選ぶ欄に出す名前の `mixliner:label`。差し込みは `export/ranking.rs`（名前の一覧はそこと `docs/DESIGN.md`）。選んだテンプレートと件数（10／20／30）は `settings.json` の `rankingTemplate`、`rankingCount`。
-- 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
+- テンプレートの管理（2026-12-27。`docs/requirements.md` の決定事項 21）：メニューの「表示」→「テンプレートの管理…」（`open_template_manager`）か、セトリ編集・画像化の「AI で作り変える…」（`manage_template`。今のテンプレートを選んで開く）で別ウィンドウ（`ui/templates.html`、ラベル `templates`）を開く。テンプレートを AI に作り変えてもらう依頼文を作り、返ってきた答えを取り込む。アプリから AI には接続しない。
+  - 依頼文の決まった部分は `resources/template-prompt.txt`。使える名前の表は `export/html.rs` の `COMMON_FIELDS`、`ROW_FIELDS` から作る。差し込む名前を足したら、そこにも意味を書く（`render_html` と一致しないと単体テストが落ちる）。依頼文に曲や履歴の情報を入れない。
+  - 答えの読み取りと確認は `export/template_ai.rs`（純粋関数）。`problem` は使えない理由、`warnings` は使えるが気になる点。同梱のテンプレートはすべて指摘なしで通ること（単体テスト）。
+  - 見本は `app/sample.rs` の架空の 12 曲で描く。DB は読まない。
+  - 保存、名前の変更、削除は `app/template_manager.rs`。画面から受けるのは名前だけで、書くのと消すのは `userData/templates/` の直下の `.html` だけ。同梱と同じ名前と、Windows の予約名では保存しない。保存したら `previewTemplate` をそれにし、名前の変更と削除でも `previewTemplate` と `previewLayouts` を合わせて直す。
+  - 開いているときに開き直すと、読み直さずに前に出すだけ（書きかけの文を消さない）。閉じるときは確かめない。
+- 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完。
 - 見た目の決定事項は `docs/DESIGN.md`。
 
 ### 構成
@@ -117,9 +125,9 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
 | `src-tauri/src/window_state.rs` | ウィンドウの位置と大きさを覚えて戻す |
 | `src-tauri/src/migrate.rs` | 前の名前の設定フォルダを、今の名前のフォルダに写す |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 19 個、セトリ編集・画像化 11 個、よく掛けた曲 6 個。2 つ以上のウィンドウで呼べるものは無い） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 20 個、セトリ編集・画像化 12 個、よく掛けた曲 6 個、テンプレートの管理 13 個。2 つ以上のウィンドウで呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
-| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`ranking.html` がよく掛けた曲、`common.js` がどれでも使う関数） |
+| `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`ranking.html` がよく掛けた曲、`templates.html` がテンプレートの管理、`common.js` がどれでも使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
@@ -134,7 +142,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 ### 画面との境界
 
 - 画面は `window.__TAURI__.core.invoke(名前, { args: [...] })` で呼ぶ。引数は位置の配列のまま渡し、`app/mod.rs` の `dispatch` が名前ごとに受け取る。
-- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`host.rs` の `commands!`（関数の定義と `generate_handler!` を 1 つの一覧から作る）、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS` / `RANKING_COMMANDS`、`capabilities/*.json`。capabilities のファイルを足したら、`tauri.conf.json` の `app.security.capabilities` にも名前を足す（無いと、そのウィンドウからは何も呼べない。これも `tests/guards.rs` が検査する）。
+- 呼べる関数は次の 4 か所で一致させる（`tests/guards.rs` が検査する）：`build.rs` の `commands`、`host.rs` の `commands!`（関数の定義と `generate_handler!` を 1 つの一覧から作る）、`app/mod.rs` の `MAIN_COMMANDS` / `PREVIEW_COMMANDS` / `RANKING_COMMANDS` / `TEMPLATES_COMMANDS`、`capabilities/*.json`。capabilities のファイルを足したら、`tauri.conf.json` の `app.security.capabilities` にも名前を足す（無いと、そのウィンドウからは何も呼べない。これも `tests/guards.rs` が検査する）。
 - 画面には自作の関数だけを許す。Tauri やプラグインの権限（`core:` や `dialog:`）は渡さない。保存ダイアログは Rust 側から開く。
 - 想定内の失敗は `{ok: false, reason: ...}` で返す。想定外の失敗（panic）は固定のエラーに変え、中身を画面へ渡さない。
 - コマンドは UI スレッドの外で動かす（`#[tauri::command(async)]`）。DB の読み取りや保存ダイアログで画面を止めないため。撮影だけは `with_webview` で UI スレッドへ渡す。
@@ -151,7 +159,10 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 最小化の間の描画は止めていない。動き続ける表示が無く、使うのは 30 秒ごとの `get_status` だけのため。動き続ける表示を足すなら、`windows-app-perf` スキルの方法で止める。
 - 画像の枠（`#frame`）は見るだけで、マウスもフォーカスも受けない（`pointer-events: none`、`tabindex="-1"`）。受けると、F5 などが画面に届かず、テンプレートのリンクも動く。
 - 拡大（Ctrl+ホイール、ピンチ）は止める（`zoom_hotkeys_enabled(false)`。セトリ画像の撮影の幅がずれないように）。`tests/guards.rs` が確かめる。
-- 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグを止める（`common.js` の `guardBrowserBehavior`。両方のウィンドウで呼ぶ）。文字は入力欄とトーストだけ選べる。
+- 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグ、入力欄への文字以外のドロップを止める（`common.js` の `guardBrowserBehavior`。すべてのウィンドウで呼ぶ）。右クリックのメニューとブラウザのキー（F5、F7、Ctrl+P など）もここで重ねて止める。`harden` の設定は最初の移動より前に入れたものだけが効き、子ウィンドウでは間に合う保証が無いため。
+- 文字を選べるのは、入力欄、トースト、版の行（`.about-build`）だけ。Chromium は開いた `<dialog>` の文字を既定で選べるようにし、`body` の `user-select: none` が効かないので、`dialog` にも指定している（2026-12-27 に実画面で確かめた）。入力欄以外の Ctrl+A も止める。`tests/ui.rs` が確かめる。
+- テンプレートの管理を閉じたら、開いた元のウィンドウへフォーカスを戻す（`templates_from_preview`）。子ウィンドウの所有者はどれもメインなので、何もしないとメインが前に出る。
+- 子ウィンドウを「あるか調べて、無ければ作る」のは `opening` のロックの中で行う（ダブルクリックで 2 つできないように）。作る間は UI スレッドを待つので、UI スレッドからは取らない。
 - Enter や Esc を見るキーの処理は、IME の変換中（`isImeKey`）には何もしない。
 - 操作（キー、フォーカス、スクロール、Esc）の決まりは `docs/DESIGN.md` の「操作」。一覧や欄を作り直す処理を足すときは、フォーカスとスクロールの位置を残す。項目をマウスで光らせるときは `isRealMove` を見る（描き直すと、止まっているマウスにも動きのイベントが来る）。
 - ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#e9ecf1`、ダーク `#101318`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。

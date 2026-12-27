@@ -36,9 +36,22 @@ pub(super) struct TemplateCheck {
 pub(super) type TemplateChecks = HashMap<PathBuf, ((u128, u64), TemplateCheck)>;
 
 /// 一覧の見出しの順。同梱のテンプレートが `mixliner:group` に書いている名前
-const GROUP_ORDER: [&str; 5] = ["基本", "印刷物", "エモ", "Electro Swing", "Kawaii Future"];
-/// `mixliner:group` を書いていないテンプレートの見出し
-const GROUP_UNSET: &str = "自分で置いたもの";
+const GROUP_ORDER: [&str; 12] = [
+    "基本",
+    "印刷物",
+    "エモ",
+    "Electro Swing",
+    "Kawaii Future",
+    "ハウス / ディスコ",
+    "テクノ",
+    "ドラムンベース / ジャングル",
+    "ヒップホップ / R&B",
+    "シティポップ / フューチャーファンク",
+    "ハードコア / トランス",
+    "アニソン / ボカロ",
+];
+/// ユーザーのフォルダのテンプレートの見出し
+pub(super) const OWN_GROUP: &str = "自分のテンプレート";
 
 /// 同梱のものとユーザーのフォルダのテンプレートの一覧
 pub(super) struct TemplateScan {
@@ -51,7 +64,7 @@ pub(super) struct TemplateScan {
 }
 
 /// テンプレートのファイルを読めなかった理由
-enum TemplateReadError {
+pub(super) enum TemplateReadError {
     TooLarge,
     NotUtf8,
     Unreadable,
@@ -80,7 +93,7 @@ fn read_template_file(path: &Path) -> Option<String> {
 }
 
 /// テンプレートを UTF-8 で読む。読めなければその理由。改行は LF にそろえる。
-fn load_template_file(path: &Path) -> Result<String, TemplateReadError> {
+pub(super) fn load_template_file(path: &Path) -> Result<String, TemplateReadError> {
     match fs::metadata(path) {
         Ok(info) if info.len() > MAX_TEMPLATE_BYTES => return Err(TemplateReadError::TooLarge),
         Ok(_) => {}
@@ -128,24 +141,31 @@ pub(super) fn sorted_names(scan: &TemplateScan) -> Vec<String> {
     names
 }
 
-/// 一覧を見出しごとに分ける（見出し, 名前）。見出しは決めた順、次に知らない見出しを名前の順、
-/// 最後に `mixliner:group` を書いていないもの。中の名前は名前の順。空の見出しは出さない。
+/// 一覧を見出しごとに分ける（見出し, 名前）。先頭にユーザーのもの、次にユーザーが `mixliner:group` に
+/// 書いた独自の見出しを名前の順、最後に同梱のものを決めた順。ユーザーのものは、同梱と同じ見出しを
+/// 書いていても先頭に入れる（探しやすくするため）。中の名前は名前の順。空の見出しは出さない。
 pub(super) fn grouped_names(scan: &TemplateScan) -> Vec<(String, Vec<String>)> {
     let mut by_group: HashMap<&str, Vec<String>> = HashMap::new();
     for name in sorted_names(scan) {
-        let group = scan.groups.get(&name).map_or(GROUP_UNSET, String::as_str);
+        let own = matches!(scan.found.get(&name), Some(TemplateEntry::User(_)));
+        let group = scan
+            .groups
+            .get(&name)
+            .map(String::as_str)
+            .filter(|group| !own || !GROUP_ORDER.contains(group))
+            .unwrap_or(OWN_GROUP);
         by_group.entry(group).or_default().push(name);
     }
     let mut others: Vec<&str> = by_group
         .keys()
         .copied()
-        .filter(|group| !GROUP_ORDER.contains(group) && *group != GROUP_UNSET)
+        .filter(|group| !GROUP_ORDER.contains(group) && *group != OWN_GROUP)
         .collect();
     others.sort_unstable();
-    GROUP_ORDER
+    [OWN_GROUP]
         .into_iter()
         .chain(others)
-        .chain([GROUP_UNSET])
+        .chain(GROUP_ORDER)
         .filter_map(|group| Some((group.to_string(), by_group.get(group)?.clone())))
         .collect()
 }
@@ -293,6 +313,27 @@ impl Application {
         match templates.get(name).or_else(|| templates.get("default"))? {
             TemplateEntry::Bundled(text) => Some((*text).to_string()),
             TemplateEntry::User(path) => read_template_file(path),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_bundled_template_has_a_known_group() {
+        let groups = bundled_groups();
+        for (name, _) in bundled_templates() {
+            let group = groups.get(*name).map(String::as_str);
+            assert!(
+                group.is_some_and(|g| GROUP_ORDER.contains(&g)),
+                "{name}: {group:?}"
+            );
+        }
+        // 使っていない見出しを残さない
+        for group in GROUP_ORDER {
+            assert!(groups.values().any(|g| g == group), "{group}");
         }
     }
 }

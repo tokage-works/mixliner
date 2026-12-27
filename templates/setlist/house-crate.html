@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="ハウス / ディスコ">
+<title>{{title}}</title>
+<style>
+/* 倉庫の片隅のレコード箱。松の板を釘で打った木箱にステンシルで刷り、荷札をひもで結ぶ。上から袋と盤がのぞく。
+   1 曲が箱の板 1 枚。地はクラフト紙 */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #b98d5c; }
+body { position: relative; width: 760px; margin: 0; padding: 0 24px 26px; background: #b98d5c; color: #2b180d;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+svg { display: block; }
+.box { position: relative; padding-bottom: 4px; background: #2b180d; box-shadow: 0 0 0 2px #2b180d, 7px 9px 0 1px rgba(43,24,13,.42); }
+/* 木目。横に長いむらを板の全体に重ねる */
+.grain { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; pointer-events: none; }
+.board { position: relative; background: #e6c492; border-bottom: 1px solid #a87c48; box-shadow: inset 0 2px 0 #f5ddb4; }
+.board + .board, .list { margin-top: 4px; }
+.nail::before, .nail::after, .row::before, .row::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -5px; border-radius: 50%; background: linear-gradient(35deg, transparent 42%, #2b180d 42% 58%, transparent 58%), #84807a; box-shadow: 0 0 0 1px #6b4526, 1px 2px 0 1px rgba(90,52,24,.5); }
+.nail::before, .row::before { left: 9px; } .nail::after, .row::after { right: 9px; }
+.mark { height: 50px; }
+.mark text { font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-weight: 700; font-stretch: 75%; }
+.name { display: flex; align-items: center; gap: 12px; min-height: 146px; padding: 14px 26px 14px 34px; }
+/* 題名もステンシル。型紙のつなぎの代わりに、1 行ごとに細い切れ目を通す */
+h1 { flex: 1; min-width: 0; margin: 0; font-family: Impact, "Yu Gothic UI", "Meiryo", sans-serif; font-weight: 700; font-synthesis: none; font-size: 46px; line-height: 58px; letter-spacing: .02em; color: #3a2114; overflow-wrap: anywhere; word-break: auto-phrase; text-wrap: balance;
+  -webkit-mask-image: repeating-linear-gradient(#000 0 29px, transparent 29px 32px, #000 32px 58px); mask-image: repeating-linear-gradient(#000 0 29px, transparent 29px 32px, #000 32px 58px); }
+/* 荷札。穴の補強の丸と、釘に結んだひも */
+.tag { position: relative; flex: none; width: 220px; margin: 6px 0 0; padding: 9px 12px 9px 44px; transform: rotate(-3deg); filter: drop-shadow(3px 4px 0 rgba(43,24,13,.45)); }
+.tag > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.tag .string { left: -34px; top: -30px; width: 90px; height: 120px; overflow: visible; }
+.tag p { position: relative; margin: 0; padding: 0 0 2px; border-bottom: 1.500px solid #b0483a; font-family: "Segoe Print", "UD デジタル 教科書体 NK", "Yu Gothic UI", sans-serif; font-size: 16px; font-weight: 700; line-height: 27px; letter-spacing: -.03em; color: #26314f; white-space: nowrap; }
+.tag p:empty { display: none; }
+.tag .dj { white-space: normal; overflow-wrap: anywhere; }
+.tag .cnt { border: 0; padding: 0; }
+.row { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 30px 0 28px; white-space: nowrap; background: linear-gradient(#f5ddb4 0 2px, #e6c492 2px 32px, #a87c48 32px 33px, #2b180d 33px); }
+.row::before, .row::after { top: 17px; }
+.row:nth-child(3n+2) { background: linear-gradient(#f0d5a8 0 2px, #dfba85 2px 32px, #a07441 32px 33px, #2b180d 33px); }
+.row:nth-child(5n+4) { background: linear-gradient(#f8e4c0 0 2px, #ecce9f 2px 32px, #ad824f 32px 33px, #2b180d 33px); }
+.row > * { margin-bottom: 3px; }
+.no { flex: none; width: 24px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 17px; font-weight: 700; text-align: right; color: #4a2c17; }
+/* ジャケット。無い曲は、穴のあいた無地のクラフトの袋になる */
+.art { flex: none; width: 28px; height: 28px; margin-top: 1px; background: radial-gradient(circle, #a88455 0 2px, #f1e6cd 2px 5px, #1d1510 5px 7px, transparent 7.500px), #a88455; box-shadow: 0 0 0 1px #5b3a22; }
+.art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.art img[src=""] { display: none; }
+.off { flex: none; width: 78px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 26px; font-weight: 700; line-height: 1; letter-spacing: .02em; text-align: right; font-variant-numeric: tabular-nums; color: #2b180d; }
+.title { font-size: 16px; font-weight: 700; }
+.artist { font-size: 14px; color: #48290f; }
+.more { font-size: 13px; color: #48290f; }
+.side { flex: none; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-stretch: 75%; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.start { color: #48290f; }
+.bpm { width: 26px; text-align: right; }
+.key { width: 34px; }
+.foot { height: 20px; margin-top: 1px; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; }
+.artist { flex: 0 1 auto; }
+.more { flex: 0 9 auto; }
+.more span { margin-right: 10px; }
+.main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg width="712" height="88" viewBox="0 0 712 88"><g><g transform="translate(0 -10) rotate(-2 195 130)"><path d="M70 30h250v130h-250z" fill="#2f5d55"/><path d="M70 30h250v3h-250zM70 30h2v130h-2z" fill="#fff" opacity=".35"/><path d="M320 30v130h7V35z" fill="#1d110a" opacity=".45"/></g><g transform="translate(0 -4) rotate(1.6 455 130)"><path d="M330 14h250v130h-250z" fill="#8c2f22"/><path d="M330 14h250v3h-250zM330 14h2v130h-2z" fill="#fff" opacity=".35"/><path d="M580 14v130h7V19z" fill="#1d110a" opacity=".45"/></g><g transform="translate(0 -14) rotate(-1.2 585 130)"><path d="M470 40h230v130h-230z" fill="#d9a13b"/><path d="M470 40h230v3h-230zM470 40h2v130h-2z" fill="#fff" opacity=".35"/><path d="M700 40v130h7V45z" fill="#1d110a" opacity=".45"/></g><g transform="translate(0 -13) rotate(0.8 275 130)"><path d="M150 48h250v130h-250z" fill="#e9dfc7"/><path d="M150 48h250v3h-250zM150 48h2v130h-2z" fill="#fff" opacity=".35"/><path d="M400 48v130h7V53z" fill="#1d110a" opacity=".45"/></g><g transform="translate(0 -16) rotate(0.5 522 130)"><path d="M392 58h260v130h-260z" fill="#33456b"/><path d="M392 58h260v3h-260zM392 58h2v130h-2z" fill="#fff" opacity=".35"/><path d="M652 58v130h7V63z" fill="#1d110a" opacity=".45"/></g><g transform="translate(106 -2) scale(.81)"><circle cx="560" cy="146" r="126" fill="#17130f"/><g fill="none" stroke="#3b332c" stroke-width="1.500"><circle cx="560" cy="146" r="120"/><circle cx="560" cy="146" r="112"/><circle cx="560" cy="146" r="103"/><circle cx="560" cy="146" r="93"/><circle cx="560" cy="146" r="82"/></g><path d="M560 146 512 42l22-8zM560 146l62-96 14 10z" fill="#fff" opacity=".13"/></g><g transform="translate(0 -20) rotate(-0.6 179 130)"><path d="M54 70h250v130h-250z" fill="#c4612f"/><path d="M54 70h250v3h-250zM54 70h2v130h-2z" fill="#fff" opacity=".35"/><path d="M304 70v130h7V75z" fill="#1d110a" opacity=".45"/></g><g transform="translate(0 -21)"><path d="M290 84h250v130h-250z" fill="#efe6d2"/><path d="M290 84h250v3h-250zM290 84h2v130h-2z" fill="#fff" opacity=".35"/><path d="M540 84v130h7V89z" fill="#1d110a" opacity=".45"/></g></g></svg>
+<div class="box">
+<div class="board mark"><svg width="712" height="50" viewBox="0 0 712 50"><mask id="k1"><path d="M0 0h712v90H0z" fill="#fff"/><path d="M99.9 3h3.3v53h-3.3zM176.5 3h3.3v53h-3.3zM202.1 3h3.3v53h-3.3zM239.4 3h3.3v53h-3.3zM263.8 3h3.3v53h-3.3zM288.2 3h3.3v53h-3.3zM312.6 3h3.3v53h-3.3zM337.0 3h3.3v53h-3.3zM361.3 3h3.3v53h-3.3zM385.7 3h3.3v53h-3.3z" fill="#000"/></mask><g transform="translate(-21 -2) scale(.8)" mask="url(#k1)"><text x="77.1 101.5 119.5 131.8 152.1 178.1 203.7 223.0 241.0 265.4 289.8 314.2 338.6 362.9 387.3" y="47" font-size="44" text-anchor="middle" fill="#3a2114">12 INCH RECORDS</text></g><mask id="k2"><path d="M0 0h712v90H0z" fill="#fff"/><path d="M515.3 18h1.9v30h-1.9zM537.2 18h1.9v30h-1.9zM557.7 18h1.9v30h-1.9zM578.9 18h1.9v30h-1.9zM592.8 18h1.9v30h-1.9zM613.3 18h1.9v30h-1.9zM627.1 18h1.9v30h-1.9z" fill="#000"/></mask><g transform="translate(137 1) scale(.8)"><g mask="url(#k2)"><text x="502.3 516.9 528.2 538.8 549.1 559.3 569.9 580.5 594.4 604.6 614.9 628.7" y="43" font-size="25" text-anchor="middle" fill="#3a2114">THIS SIDE UP</text></g><path d="M454 12l14 17h-8v16h-12V29h-8z" fill="#3a2114"/><path d="M662 12l14 17h-8v16h-12V29h-8z" fill="#3a2114"/></g><path d="M34 43h644" stroke="#3a2114" stroke-width="2.500" stroke-dasharray="58 5"/></svg></div>
+<header class="board name nail">
+<h1>{{title}}</h1>
+<div class="tag">
+<svg viewBox="0 0 236 120" preserveAspectRatio="none"><path d="M26 0H236V120H26L0 92V28z" fill="#f3e3bf"/><path d="M26 1H235V119H26" fill="none" stroke="#c9ac78" stroke-width="2"/></svg>
+<svg class="string" viewBox="0 0 90 120"><path d="M20 16c-8 18 12 34 36 32M20 16c16-4 30 10 36 32" fill="none" stroke="#5b3a22" stroke-width="4"/><path d="M20 16c-8 18 12 34 36 32M20 16c16-4 30 10 36 32" fill="none" stroke="#f4e9d2" stroke-width="2.500" stroke-dasharray="4 1.500"/><circle cx="59" cy="51" r="11" fill="#b0483a"/><circle cx="59" cy="51" r="5" fill="#5b3a22"/><path d="M50 46q6 0 9 5" stroke="#f4e9d2" stroke-width="3" fill="none"/><circle cx="20" cy="16" r="6" fill="#84807a" stroke="#3a2114" stroke-width="1.500"/></svg>
+<p>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></p><p class="dj">{{dj}}</p><p class="cnt">{{track_count}} tracks</p>
+</div>
+</header>
+<main class="list">
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><span class="off" data-col="offset">{{offset}}</span><span class="side start" data-col="start">{{start}}</span><span class="art" data-col="artwork"><img src="{{artwork}}" alt=""></span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="side bpm" data-col="bpm">{{bpm}}</span><span class="side key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</main>
+<div class="board foot nail"></div>
+<svg class="grain"><filter id="g" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".005 .3" numOctaves="3" seed="8"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .3 0 0 0 0 .13 0 3.2 0 0 -1.400"/></filter><rect width="100%" height="100%" filter="url(#g)" opacity=".4"/></svg>
+</div>
+</body>
+</html>

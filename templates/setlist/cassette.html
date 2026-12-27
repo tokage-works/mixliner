@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="mixliner:played-time" content="{{played_time_sec}}">
 <meta name="mixliner:width" content="760">
-<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;start=曲ごとの開始時刻;offset=経過;label=レーベル;comment=コメント">
-<meta name="mixliner:hidden" content="album genre bpm key label comment">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=曲ごとの開始時刻;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre bpm key start label comment">
 <meta name="mixliner:group" content="印刷物">
 <title>{{title}}</title>
 <style>
@@ -50,8 +50,8 @@ header { padding: 14px 28px 0; }
 /* 時刻の欄は、刷ってある縦線で区切る */
 .time { flex: none; justify-content: flex-end; border-left: 1px solid #c2421d; font-variant-numeric: tabular-nums; }
 /* 手書きの数字は幅がそろわないので、欄の幅を決めて右に寄せる */
-.off { min-width: 70px; padding-left: 8px; text-align: right; font-size: 13px; }
-.start { min-width: 58px; padding-left: 8px; text-align: right; }
+.off { min-width: 74px; padding-left: 8px; text-align: right; }
+.start { min-width: 54px; padding-left: 8px; text-align: right; font-size: 13px; }
 .kn:empty { display: none; }
 </style>
 </head>
@@ -63,7 +63,7 @@ header { padding: 14px 28px 0; }
 </header>
 <div class="list">
 <!--tracks-->
-<div class="row"><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span><span class="kl">{{key_letter}}</span></span></div><div class="time"><span class="off" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<div class="row"><div class="no">{{index}}</div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span class="key" data-col="key"><span class="kn">{{key_num}}</span><span class="kl">{{key_letter}}</span></span></div><div class="time"><span class="start" data-col="start">{{start}}</span><span class="off" data-col="offset">{{offset}}</span></div></div>
 <!--/tracks-->
 </div>
 </body>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="ハードコア / トランス">
+<title>{{title}}</title>
+<style>
+/* 2000 年前後のトランスのコンピレーション CD のジャケットに寄せる。銀の金属の輪と、水色の透明な樹脂の部品、横に広い細い英字。
+   曲は、輪から下りる銀の軸に差し込んだ樹脂の部品にする。紫は使わない */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #e6eef2; }
+body { position: relative; width: 760px; margin: 0; padding: 0 30px 26px; color: #16323f; overflow-x: hidden;
+  background: linear-gradient(#f8fbfc, #dfe9ee 300px, #e6eef2 580px);
+  font-family: "Verdana", "Meiryo", "Yu Gothic UI", sans-serif; font-size: 14px; line-height: 1.25; }
+/* 題名の札は絵の下に続ける。題名が長いと札が下へ伸び、絵は隠さない */
+header { position: relative; margin: 0 -30px; padding: 190px 0 14px; }
+header > svg { position: absolute; left: 0; top: 0; }
+/* 金属の輪。角度で明るさが変わる銀（ヘアラインの反射） */
+.ring { position: absolute; left: 376px; top: -60px; width: 328px; height: 328px; border-radius: 50%; }
+.ring i { position: absolute; border-radius: 50%; }
+.r1 { inset: 0; background: conic-gradient(from 20deg, #fdfefe, #a9bcc7 28deg, #eef4f7 52deg, #7f97a5 88deg, #dfe9ee 120deg, #fff 150deg, #8fa6b3 188deg, #e9f1f5 216deg, #b4c5cf 250deg, #fff 282deg, #8ca3b0 318deg, #fdfefe); box-shadow: 0 0 0 1px #6f8794; }
+.r2 { inset: 15px; background: #5f7886; }
+.r3 { inset: 17px; background: conic-gradient(from 200deg, #f4f9fb, #9db3bf 34deg, #fff 70deg, #8199a7 110deg, #e4edf2 150deg, #b7c8d1 190deg, #fff 226deg, #90a7b4 270deg, #edf4f7 310deg, #f4f9fb); }
+/* slop-ok: 当時のジャケットの透明な水色の樹脂の輪（部品の材質。ぼかしは使わない） */
+.r4 { inset: 43px; background: linear-gradient(160deg, #d9f6fc 0 18%, #7fd3e6 46%, #35a9c6 74%, #9fe6f3); box-shadow: 0 0 0 2px #fff, 0 0 0 3px #4f9db2, inset 0 0 0 5px rgba(255,255,255,.55), inset 0 0 0 6px rgba(20,110,135,.45); }
+.r5 { inset: 87px; background: conic-gradient(from 90deg, #fff, #93aab7 40deg, #f2f7f9 80deg, #7c94a2 130deg, #fff 175deg, #a3b7c2 220deg, #f8fbfc 260deg, #869eab 310deg, #fff); box-shadow: 0 0 0 1px #4f7484, 0 0 0 5px #e8f8fc, 0 0 0 6px #4f9db2; }
+.r6 { inset: 116px; background: linear-gradient(#f8fbfc, #e9f1f4); box-shadow: inset 0 0 0 1px #6f8794, inset 0 5px 7px rgba(40,72,90,.4); }
+.cap { position: absolute; left: 34px; top: 20px; }
+.cap b, .cap span { display: block; transform: scaleX(1.5); transform-origin: left; white-space: nowrap; }
+.cap b { font-size: 30px; font-weight: 400; letter-spacing: .04em; line-height: 1.1; color: #16323f; }
+.cap span { margin-top: 4px; font-size: 12px; letter-spacing: .12em; color: #2f5a6b; }
+/* 題名は樹脂の札の上。横に 1.22 倍に広げた細い字 */
+.tag { position: relative; min-height: 98px; display: flex; flex-direction: column; justify-content: center; padding: 11px 34px 12px; background: linear-gradient(#ffffff, #eef8fb calc(100% - 47px), #cdeaf2 calc(100% - 46px), #eafafd); border-top: 1px solid #4f9db2; border-bottom: 1px solid #4f9db2; box-shadow: inset 0 3px 0 #fff, inset 0 -3px 0 #fff, 0 5px 0 -1px rgba(60,120,140,.22); }
+h1 { width: 82%; margin: 0; transform: scaleX(1.2); transform-origin: left; font-size: 30px; font-weight: 400; line-height: 1.24; overflow-wrap: anywhere; word-break: keep-all; }
+.meta { margin: 13px 0 0; font-size: 14px; letter-spacing: .05em; color: #1f4a5b; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: ""; display: inline-block; width: 22px; height: 1px; margin: 0 10px; vertical-align: .3em; background: #2f7f96; }
+/* 銀の軸。輪から下りて、曲の番号の輪を通る */
+.list { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0 0 14px; }
+.list::before { content: ""; position: absolute; left: 14px; top: -14px; bottom: 0; width: 10px; border-radius: 0 0 5px 5px; background: linear-gradient(90deg, #6f8794, #fff 35%, #a9bcc7 65%, #6f8794); }
+.row { position: relative; display: flex; align-items: center; height: 32px; white-space: nowrap; }
+.no { flex: none; width: 38px; height: 30px; border-radius: 15px; background: linear-gradient(#fff, #c3d2da 48%, #93a9b5 52%, #e6eff3); box-shadow: inset 0 0 0 1px #6f8794; padding: 4px; }
+.no b { display: block; height: 22px; border-radius: 11px; background: #f6fafb; box-shadow: inset 0 0 0 1px #8ca3b0; text-align: center; font-size: 12px; line-height: 22px; font-weight: 400; }
+/* 差し込んだ樹脂の部品 */
+.cell { flex: 1; min-width: 0; display: flex; align-items: center; height: 30px; margin-left: 8px; padding: 0 16px 0 12px; border-radius: 4px 15px 15px 4px; background: linear-gradient(#ffffff, #f3fafc 50%, #dff1f6 52%, #effafc); box-shadow: inset 0 0 0 1px #7fb4c4, inset 0 0 0 2px #fff; }
+.row::before { content: ""; position: absolute; left: 36px; top: 13px; width: 14px; height: 6px; background: linear-gradient(#fff, #8ca3b0); }
+.time { flex: none; width: 74px; margin-right: 14px; text-align: right; font-size: 17px; letter-spacing: .02em; color: #0b6580; font-variant-numeric: tabular-nums; }
+.start { flex: none; width: 40px; margin-right: 14px; text-align: right; font-size: 13px; color: #2f5363; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.more span { margin-right: 10px; }
+.title { flex: 0 1 auto; font-size: 15px; font-weight: 700; line-height: 1.45; }
+.artist { flex: 0 2 auto; font-size: 13px; color: #2f5363; }
+/* 足した項目は、曲名とアーティストの残りの幅に 1 続きで入れる */
+.more { flex: 1 1 0; line-height: 1.5; text-overflow: ellipsis; font-size: 12px; color: #2f5363; }
+.main span:empty, .side span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 12px; margin-left: 12px; font-size: 13px; color: #1f4a5b; font-variant-numeric: tabular-nums; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+<svg width="760" height="240" viewBox="0 0 760 240" fill="none" aria-hidden="true">
+<g stroke="#8fb3c1"><path d="M0 104H760M540 0V240M34 87H336M34 91H300"/><circle cx="540" cy="104" r="179"/><circle cx="540" cy="104" r="205" stroke-dasharray="2 7" stroke-width="7"/><circle cx="540" cy="104" r="226"/></g>
+<path d="M300 91 313 104H386" stroke="#2f7f96" stroke-width="2"/><path d="M34 113h9v9h-9zM47 113h9v9h-9zM60 113h9v9h-9z" fill="#35a9c6"/><path d="M73 113h9v9h-9zM86 113h9v9h-9z" stroke="#2f7f96"/>
+<path d="M49 240V176a24 24 0 0 1 24-24H410" stroke="#6f8794" stroke-width="15"/><path d="M49 240V176a24 24 0 0 1 24-24H410" stroke="#dfe9ee" stroke-width="12"/><path d="M46 240V176a27 27 0 0 1 27-27H410" stroke="#fff" stroke-width="4"/>
+<path d="M262 141h32v22h-32z" fill="#7fd3e6" stroke="#2f7f96"/><path d="M265 144h26v6h-26z" fill="#e2f9fd"/>
+</svg>
+<div class="ring"><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i><i class="r6"></i></div>
+<div class="cap"><b>trance</b><span>compilation</span></div>
+<div class="tag"><h1>{{title}}</h1><p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} tracks</span></p></div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><div class="no"><b>{{index}}</b></div><div class="cell"><span class="time" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div></div>
+<!--/tracks-->
+</div>
+</body>
+</html>

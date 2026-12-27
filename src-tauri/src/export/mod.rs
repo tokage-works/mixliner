@@ -6,6 +6,7 @@ pub mod html;
 pub mod mixcloud;
 pub mod ranking;
 pub mod tabular;
+pub mod template_ai;
 pub mod tracklist;
 pub mod youtube;
 

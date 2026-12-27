@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="760">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm key label comment">
+<meta name="mixliner:group" content="シティポップ / フューチャーファンク">
+<title>{{title}}</title>
+<style>
+/* プールサイドを平塗りで描いた絵に寄せる。上は横から見た庭、下は真上から見たプール。
+   椰子は題名の右の空まで伸ばし、題名はその手前で折り返す。
+   1 曲が 1 本のコースで、経過は白い縁に貼った水深のタイルの位置に入る */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f7f4ee; }
+body { width: 760px; margin: 0; background: #f7f4ee; color: #0b3350; font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+header { padding: 20px 174px 0 34px; background: #62ccd6; }
+h1 { margin: 0; font-family: "Trebuchet MS", "Yu Gothic UI", sans-serif; font-size: 46px; font-weight: 700; line-height: 1.14; letter-spacing: .01em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.meta { margin: 4px 0 0; font-size: 17px; font-weight: 600; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "　"; }
+.scene { display: block; position: relative; overflow: visible; width: 760px; height: 185px; background: #62ccd6; }
+/* 白い縁と水 */
+.pool { position: relative; margin: 0 22px; padding: 18px 26px 48px 0; background: #8ce0de; box-shadow: 0 0 0 2px #0f7f8c, 0 0 0 22px #ffffff; }
+.net { position: absolute; inset: 0; width: 100%; height: 100%; }
+.list { position: relative; }
+.row { display: flex; align-items: center; height: 34px; white-space: nowrap; }
+.tile { flex: none; align-self: stretch; width: 98px; padding-right: 11px; display: flex; align-items: center; justify-content: flex-end; background: #ffffff; border-right: 6px solid #0f7f8c; box-shadow: inset 0 -1px 0 #b9dcdc; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 20px; font-weight: 600; color: #0b3350; font-variant-numeric: tabular-nums; }
+.lane { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 14px 0 14px; background: #a6e9e5; border-bottom: 2px solid #e9fffc; }
+.row:nth-child(even) .lane { background: #97e3e0; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 16px; font-weight: 700; }
+.artist { flex: 0 2 auto; font-size: 14px; color: #0b4a5e; }
+.more { flex: 1 1 0; white-space: nowrap; font-size: 12px; color: #0b4a5e; }
+.more span:not(:empty) { margin-right: 10px; }
+.main span:empty { display: none; }
+.side { flex: none; display: flex; gap: 10px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 14px; color: #0b4a5e; font-variant-numeric: tabular-nums; }
+.side span:empty { display: none; }
+.no { flex: none; width: 22px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 14px; color: #0b4a5e; font-variant-numeric: tabular-nums; }
+.at { flex: none; width: 38px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 14px; color: #0b4a5e; font-variant-numeric: tabular-nums; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.deck { display: block; width: 760px; height: 106px; margin-top: -44px; position: relative; }
+</style>
+</head>
+<body>
+<header>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} 曲</span></p>
+</header>
+<svg class="scene" viewBox="0 0 760 185" aria-hidden="true">
+<g fill="#fff"><g transform="translate(0 -30.8) scale(.6)"><path d="M0 128V92q18-14 36-2 10-30 42-24 30 4 34 28 26-8 36 14 24-4 30 20Z"/></g><g transform="translate(-20 -30.8) scale(.6)"><path d="M300 128q4-20 26-16 12-26 40-16 14-20 38-6 16 10 12 24 22-2 26 14Z"/></g></g>
+<path fill="#1f97a8" d="M0 45h460v40H0z"/><path fill="#d9fbf6" d="M104 53h50v2h-50zM196 58h44v2h-44zM400 52h34v2h-34z"/>
+<g transform="translate(18.5 -34.2) scale(.9756 .7)"><path fill="#fff" d="M452 74h308v112H452z"/><path fill="#cfe3e6" d="M452 88h308v9H452z"/><path fill="#fff" d="M432 66h328v16H432z"/><path fill="#0f7f8c" d="M480 106h118v80H480zM630 106h130v80H630z"/><path fill="#62ccd6" d="M480 106h118l-60 80h-58zM630 106h80l-50 80h-30z"/><path fill="#fff" d="M536 106h5v80h-5zM690 106h5v80h-5z"/><path fill="#ff7f66" d="M598 118h32v68h-32z"/><path fill="#ffd27a" d="M622 150h4v8h-4z"/></g>
+<g transform="translate(-28 -90)"><path fill="#0a5a5c" d="M0 160q14-14 30-6 16-14 34-2 18-12 34 0 18-14 36 0 16-10 32 2 18-12 34 0 18-10 32 2 18-12 34 2 18-10 34 2 18-10 34 2 18-8 34 2 20-10 34 2 16-8 34 4h50v26H0z"/></g>
+<path fill="#fffdf8" d="M0 95h760v68H0z"/><path stroke="#dfe6e4" stroke-width="2" d="M0 110h760M0 132h760M150 96 106 160M300 96l-22 64M452 96l4 64M600 96l26 64"/>
+<g fill="#9fc6cb"><path d="M684 160l-104-32 8-3 104 30Z"/><path d="M490 126q50-15 140-5l10 6q-70 11-150-1Z"/><g transform="translate(-77 -50) scale(.78)"><path d="M420 258q60-20 158-2-70 16-158 2Z"/><path d="M536 262q54-12 116-4l14 8q-66 10-130-4Z"/></g></g>
+<g transform="translate(37 -28) scale(.66)"><path fill="#0b3350" d="M60 200q-2-60-14-116l8-1q14 56 16 117Z"/><path fill="#0f7f8c" d="M50 81L44 79L37 78L31 79L24 82L17 86L11 91L4 98L-3 106L-10 115L-10 115L-3 109L3 107L10 98L16 100L23 90L29 93L36 85L43 87L50 83ZM51 81L46 76L40 73L35 71L29 69L23 69L17 71L11 73L4 76L-2 81L-2 81L3 79L7 81L14 77L17 83L25 77L29 84L37 79L42 84L50 83ZM51 81L49 76L47 71L44 67L41 63L37 61L33 59L29 58L25 57L20 58L20 58L23 59L23 65L28 64L28 73L35 69L34 78L42 76L43 82L49 83ZM51 82L51 76L51 72L51 67L50 63L49 60L47 57L44 54L42 52L39 50L39 50L40 53L37 61L41 60L37 70L43 68L40 77L46 75L45 82L49 83ZM49 82L50 76L51 71L53 66L55 62L57 59L60 56L63 54L67 53L71 52L71 52L69 54L70 61L66 60L68 70L62 67L63 77L56 75L56 82L51 83ZM49 81L54 76L59 72L64 69L69 67L75 66L81 67L87 68L94 70L100 74L100 74L95 73L92 76L85 73L82 79L74 74L71 82L62 78L58 83L50 83ZM50 81L56 78L62 77L69 77L76 79L82 83L89 87L96 94L103 101L110 110L110 110L104 104L98 102L91 94L85 96L77 87L72 91L64 83L58 86L50 83ZM50 81L55 81L60 83L65 86L69 91L74 98L78 105L82 115L86 125L90 137L90 137L85 128L80 123L76 112L70 111L67 99L61 100L58 89L53 89L50 83ZM50 81L45 81L40 83L35 86L31 91L26 97L22 105L18 114L14 125L10 137L10 137L15 127L20 123L24 112L30 111L33 99L39 100L42 89L47 89L50 83Z"/></g>
+<g transform="translate(-77 -50) scale(.78)"><path fill="#0b3350" d="M497 138h5v118h-5z"/><path fill="#ff7f66" d="M400 166q22-56 100-60 78 4 100 60-16-8-33 0-17-8-34 0-16-8-33 0-17-8-34 0-16-8-33 0-17-8-33 0Z"/><path fill="#fff" d="M433 166q14-46 67-60-32 24-33 60-17-8-34 0ZM533 166q-2-38-33-60 52 14 67 60-17-8-34 0Z"/><path fill="#ff7f66" d="M498 98h4v10h-4z"/>
+<path fill="#ff7f66" d="M536 236l64-4 34-40 10 6-34 46-74 4Z"/><path fill="#fff" d="M536 240l74-4 34-40 5 3-36 47-77 4Z"/><path stroke="#0b3350" stroke-width="4" d="M548 248v18M606 246v20M632 212v54"/><path fill="#0b3350" d="M446 230h34v5h-34zM461 235h4v24h-4z"/><path fill="#ffd27a" d="M456 214h14l-3 16h-8Z"/><path stroke="#ff7f66" stroke-width="2" d="M464 214l6-12"/></g>
+<g transform="translate(815.6 -83.8) scale(-.9 .9)"><path fill="#0b3350" d="M144 272q-6-110 14-196l10 1q-14 90-4 195Z"/><path fill="#0a5a5c" d="M163 72L153 69L143 68L133 70L123 74L112 80L102 88L91 99L80 112L70 126L70 126L80 116L90 112L100 99L110 102L121 86L130 91L142 79L152 82L163 75ZM164 72L157 65L149 59L141 55L133 53L124 52L115 53L105 56L95 61L85 67L85 67L93 65L98 69L109 63L113 73L126 64L131 75L144 68L151 77L162 75ZM165 73L161 64L157 57L153 50L148 45L142 41L136 39L129 37L122 37L114 38L114 38L119 40L119 49L128 47L127 60L138 55L138 69L150 64L153 75L162 75ZM165 74L165 65L165 58L165 51L163 45L161 39L159 34L155 30L151 27L147 24L147 24L148 29L144 41L149 40L144 55L152 52L147 67L156 63L155 75L162 75ZM161 73L162 64L163 56L165 49L168 42L171 37L175 33L179 29L184 26L190 25L190 25L188 29L190 40L184 39L188 54L179 50L182 65L172 62L172 74L164 75ZM162 72L169 65L177 59L185 54L194 51L203 50L212 51L222 54L232 58L243 63L243 63L235 61L229 67L218 61L214 71L201 63L196 74L183 68L175 76L164 75ZM163 72L173 70L184 69L194 71L205 75L215 82L226 91L237 102L248 116L259 131L259 131L248 120L238 116L227 102L217 104L206 88L196 92L185 79L174 82L163 75ZM163 72L171 72L178 74L186 79L193 86L200 95L207 107L213 120L220 136L227 154L227 154L219 140L211 134L205 117L196 117L190 98L182 100L177 84L169 85L163 75ZM163 72L155 72L148 75L140 79L133 86L126 96L119 107L113 121L106 138L100 156L100 156L107 142L115 135L122 118L130 117L136 99L144 101L150 85L157 85L163 75Z"/><g fill="#ff7f66"><circle cx="157" cy="82" r="7"/><circle cx="171" cy="84" r="7"/><circle cx="164" cy="91" r="7"/></g></g>
+<path fill="#fff" d="M0 161h760v24H0z"/><path fill="#0f7f8c" d="M0 159h760v2H0z"/></svg>
+<div class="pool">
+<svg class="net" aria-hidden="true"><defs><pattern id="net" width="150" height="110" patternUnits="userSpaceOnUse"><path fill="#e6fffb" d="M0 0h150v110H0z"/><path fill="#5fcdd1" stroke="#5fcdd1" stroke-width="2.200" stroke-linejoin="round" d="M114 68Q116 79 105 92Q95 104 84 93Q74 83 94 70Q113 58 114 68ZM129 13Q112 32 104 21Q96 10 96 3Q96 -3 107 -16Q118 -28 132 -17Q146 -5 129 13ZM129 123Q112 142 104 131Q96 120 96 113Q96 107 107 94Q118 82 132 93Q146 105 129 123ZM65 -28Q71 -26 82 -15Q93 -3 93 3Q93 8 74 9Q54 9 53 -6Q51 -21 52 -24Q53 -28 56 -29Q58 -30 65 -28ZM65 82Q71 84 82 95Q93 107 93 113Q93 118 74 119Q54 119 53 104Q51 89 52 86Q53 82 56 81Q58 80 65 82ZM49 19Q54 12 74 12Q94 12 101 22Q109 33 88 40Q68 46 56 35Q44 25 49 19ZM114 50Q113 54 92 67Q72 81 66 79Q60 77 65 63Q69 49 90 43Q111 36 113 40Q115 43 115 44Q115 45 114 50ZM-4 38Q-33 41 -35 38Q-36 35 -18 15Q-1 -4 2 -3Q4 -2 17 13Q29 28 27 32Q25 35 -4 38ZM-4 148Q-33 151 -35 148Q-36 145 -18 125Q-1 106 2 107Q4 108 17 123Q29 138 27 142Q25 145 -4 148ZM146 38Q117 41 115 38Q114 35 132 15Q149 -4 152 -3Q154 -2 167 13Q179 28 177 32Q175 35 146 38ZM146 148Q117 151 115 148Q114 145 132 125Q149 106 152 107Q154 108 167 123Q179 138 177 142Q175 145 146 148ZM38 74Q50 82 49 85Q48 88 27 97Q6 105 4 104Q1 104 7 89Q12 74 19 70Q26 66 38 74ZM28 -10Q48 -18 49 -4Q51 10 46 17Q41 24 36 25Q32 26 20 12Q8 -2 28 -10ZM28 100Q48 92 49 106Q51 120 46 127Q41 134 36 135Q32 136 20 122Q8 108 28 100ZM-16 91Q-31 79 -32 67Q-34 55 -33 51Q-32 48 -12 61Q9 74 4 88Q-1 102 -16 91ZM134 91Q119 79 118 67Q116 55 117 51Q118 48 138 61Q159 74 154 88Q149 102 134 91ZM37 28Q42 27 54 37Q66 48 61 63Q57 77 55 78Q52 79 40 71Q28 63 28 50Q27 37 30 33Q32 29 37 28ZM-11 58Q-32 44 -32 44Q-32 44 -4 41Q24 39 24 51Q25 63 18 67Q11 71 -11 58ZM139 58Q118 44 118 44Q118 44 146 41Q174 39 174 51Q175 63 168 67Q161 71 139 58Z"/></pattern></defs><rect width="100%" height="100%" fill="url(#net)"/></svg>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="tile" data-col="offset">{{offset}}</span><div class="lane"><span class="at" data-col="start">{{start}}</span><span class="no">{{index}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div></div>
+<!--/tracks-->
+</div>
+</div>
+<svg class="deck" viewBox="0 0 760 106" aria-hidden="true"><path fill="#f7f4ee" d="M0 44h760v74H0z"/><path fill="#fff" d="M0 40h760v26H0z"/><path fill="#dcd9d0" d="M0 66h760v2H0z"/><path fill="#0f7f8c" d="M20 42h718v3H20z"/><path stroke="#dcd9d0" stroke-width="2" d="M0 88h760M120 60v58M250 60v58M380 60v58M510 60v58M640 60v58"/><g fill="none"><circle cx="196" cy="34" r="25" stroke="#4db9bf" stroke-width="16" transform="translate(6 7)"/><circle cx="196" cy="34" r="25" stroke="#fff" stroke-width="16"/><circle cx="196" cy="34" r="25" stroke="#ff7f66" stroke-width="16" stroke-dasharray="19.63 19.63"/><circle cx="196" cy="34" r="33" stroke="#0b3350" stroke-width="2"/><circle cx="196" cy="34" r="17" stroke="#0b3350" stroke-width="2"/></g><g fill="none" stroke-linecap="round"><path stroke="#2fa3ae" stroke-width="7" d="M604 16h54M604 32h54"/><path stroke="#c9d6d6" stroke-width="8" d="M612 90V50M668 90V50"/><path stroke="#d9fbf6" stroke-width="7" d="M600 10h56M600 26h56"/><path stroke="#0b3350" stroke-width="11" d="M600 84V4M656 84V4"/><path stroke="#fff" stroke-width="6" d="M600 84V4M656 84V4"/></g></svg>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="テクノ">
+<title>{{title}}</title>
+<style>
+/* 駅のつり下げ式の発車標（1 文字ずつ板がめくれる反転フラップ式）に寄せる。
+   曲が列車になり、曲名が行先、アーティストが経由、曲の番号が番線（英語では番線も TRACK）。
+   板の割れ目は、半角の幅が全角のちょうど半分の書体に合わせて、地の模様で 1 文字ずつ引く */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #3b3e40; }
+body { width: max-content; min-width: 1080px; margin: 0; padding: 0 22px 24px; background: #3b3e40; color: #f3f1ea;
+  font-family: "BIZ UDGothic", "MS Gothic", monospace; font-size: 18px; line-height: 1; }
+/* 天井からつる 2 本の管 */
+.rods { display: flex; justify-content: space-between; width: 0; min-width: 100%; padding: 0 150px; }
+.rods i { width: 22px; height: 30px; background: linear-gradient(90deg, #17181a, #8b9094 35%, #6a6f73 60%, #17181a); }
+.board { padding: 0 15px 16px; background: #121314; border: solid #1f2123; border-width: 4px 6px 8px; border-radius: 5px; outline: 1px solid #0a0a0b; box-shadow: inset 0 2px 0 #5a5e61; }
+.top { display: flex; align-items: center; gap: 14px; width: 0; min-width: 100%; height: 66px; font-family: "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; }
+.top svg { flex: none; }
+.top b { font-size: 34px; font-weight: 700; letter-spacing: .08em; }
+.top em { font-style: normal; font-size: 27px; font-weight: 400; color: #ffcf2e; }
+.top .cnt { margin-left: auto; font-size: 18px; color: #d4d2ca; }
+/* 板 1 枚ぶんの模様。--w は板の幅。縦の割れ目、まん中の割れ目、上半分の照り */
+.f { --w: 10px; display: block; overflow: hidden; background-color: #26282a;
+  background-image: linear-gradient(90deg, #0b0b0c 0 1px, transparent 1px), linear-gradient(180deg, transparent calc(50% - .5px), #08080a calc(50% - .5px) calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(180deg, #34373a 0, #2b2d2f 50%, #1f2122 50%, #242628 100%);
+  background-size: var(--w) 100%, 100% var(--h, 100%), 100% var(--h, 100%); white-space: nowrap; }
+/* 板の割れ目は文字の上も通る */
+.f { position: relative; }
+.f:not(:empty)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent calc(50% - .5px), rgba(8,8,10,.8) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)) 0 0 / 100% var(--h, 100%); }
+.head { width: 0; min-width: 100%; padding-bottom: 14px; }
+h1.f { --w: 21px; --h: 58px; margin: 0; font-size: 42px; font-weight: 700; line-height: 58px; white-space: normal; overflow-wrap: anywhere; word-break: normal; box-shadow: inset 0 0 0 1px #08080a; }
+.info { display: flex; gap: 26px; margin-top: 10px; align-items: center; }
+.info > div { display: flex; align-items: center; gap: 10px; }
+.info > div:has(.f:empty) { display: none; }
+.k { font: 400 15px "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; color: #ffcf2e; }
+.info .f { --w: 13px; font-size: 26px; line-height: 36px; font-weight: 700; }
+table { width: 1px; min-width: 100%; table-layout: fixed; border-collapse: collapse; }
+th { height: 36px; vertical-align: baseline; padding-top: 8px !important; line-height: 16px; padding: 0 6px 0 8px; border-top: 2px solid #55595c; font: 400 14px "Bahnschrift", "Yu Gothic UI", "Meiryo", sans-serif; color: #ffcf2e; text-align: left; white-space: nowrap; overflow: hidden; }
+td { height: 35px; padding: 2px 6px 3px 8px; overflow: hidden; }
+td .f { height: 30px; line-height: 30px; }
+/* 曲名 20px（半角 10px）、ほかの文字 18px（半角 9px）。数字だけの欄は板を広くとる */
+td[data-col="title"] { padding-right: 5px; }
+td[data-col="title"] .f { font-size: 20px; font-weight: 700; text-overflow: ellipsis; }
+.s { --w: 9px; font-size: 18px; text-overflow: ellipsis; }
+.n { --w: 16px; padding-left: 2.5px; font-size: 22px; font-weight: 700; letter-spacing: 5px; font-variant-numeric: tabular-nums; }
+.n .kn { min-width: 32px; }
+/* 経過は 1:02:33 の 7 枚。短いときは左の板が空く。文字の位置は板の割れ目に合わせて右へずらす */
+td[data-col="offset"] .n { padding-left: 0; text-align: right; color: #ffe27a; }
+td[data-col="offset"] i { position: relative; left: 2.5px; font-style: normal; }
+td[data-col="start"] .n { font-weight: 400; color: #d4d2ca; }
+th[data-col="offset"] { width: 126px; } th[data-col="start"] { width: 94px; } th[data-col="index"] { width: 62px; }
+th[data-col="title"] { width: 443px; } th[data-col="artist"] { width: 239px; }
+th[data-col="bpm"] { width: 62px; } th[data-col="key"] { width: 62px; }
+th[data-col="album"] { width: 212px; } th[data-col="genre"] { width: 158px; } th[data-col="label"] { width: 176px; } th[data-col="comment"] { width: 212px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<div class="rods"><i></i><i></i></div>
+<div class="board">
+<div class="top"><svg width="44" height="44" viewBox="0 0 44 44"><rect width="44" height="44" rx="4" fill="#ffcf2e"/><path fill="#121314" fill-rule="evenodd" d="M14 6h16q5 0 5 5v17q0 5-5 5H14q-5 0-5-5V11q0-5 5-5Zm-1 6v9h18v-9ZM15 25a2.3 2.3 0 1 0 .01 0ZM29 25a2.3 2.3 0 1 0 .01 0ZM14 34h4l-5 6H9ZM30 34h-4l5 6h4Z"/></svg><b>出発</b><em>Departures</em><span class="cnt">本日の列車 {{track_count}} 本</span></div>
+<div class="head">
+<h1 class="f">{{title}}</h1>
+<div class="info"><div><span class="k">運転日 Date</span><span class="f">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></div><div><span class="k">乗務員 Crew</span><span class="f">{{dj}}</span></div></div>
+</div>
+<table>
+<thead>
+<tr><th data-col="offset">経過 Elapsed</th><th data-col="start">時刻 Time</th><th data-col="index">番線</th><th data-col="title">行先 Destination</th><th data-col="artist">経由 Via</th><th data-col="album">列車名 Album</th><th data-col="genre">種別 Genre</th><th data-col="bpm">BPM</th><th data-col="key">Key</th><th data-col="label">運行 Label</th><th data-col="comment">備考 Remarks</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="offset"><span class="f n"><i>{{offset}}</i></span></td><td data-col="start"><span class="f n">{{start}}</span></td><td data-col="index"><span class="f n">{{index}}</span></td><td data-col="title"><span class="f">{{title}}</span></td><td data-col="artist"><span class="f s">{{artist}}</span></td><td data-col="album"><span class="f s">{{album}}</span></td><td data-col="genre"><span class="f s">{{genre}}</span></td><td data-col="bpm"><span class="f n">{{bpm}}</span></td><td data-col="key"><span class="f n"><span class="kn">{{key_num}}</span>{{key_letter}}</span></td><td data-col="label"><span class="f s">{{label}}</span></td><td data-col="comment"><span class="f s">{{comment}}</span></td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div>
+</body>
+</html>

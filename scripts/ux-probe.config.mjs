@@ -9,7 +9,7 @@
 // - 課題ごとにアプリを起動し直す（admin stop → admin start）。子ウィンドウはページの中から閉じられないため。
 // - インストール版が動いていると、単一起動の判定で debug 版がすぐ終わる。先に閉じる。
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { existsSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -25,7 +25,7 @@ const DEMO_DB = join(DEBUG, "examples", "demo_db.exe");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 開いている画面のうち、被験者に見せる 1 つ。子ウィンドウ（セトリ編集・画像化、よく掛けた曲）が開いていればそれ。
+// 開いている画面のうち、被験者に見せる 1 つ。子ウィンドウ（セトリ編集・画像化、テンプレートの管理、よく掛けた曲）が開いていればそれ。
 // pick は 1 つずつ判定する関数なので、一覧は同期で読み、少しのあいだ覚える。
 let listed = { at: 0, best: null };
 function bestTarget() {
@@ -37,7 +37,9 @@ function bestTarget() {
     // まだ待ち受けていない
   }
   const pages = list.filter((t) => t.type === "page" && t.url.startsWith("http://tauri.localhost"));
-  const rank = (t) => (t.url.includes("preview.html") ? 0 : t.url.includes("ranking.html") ? 1 : 2);
+  // 管理の画面はセトリ編集・画像化からも開くので、いちばん手前に見せる
+  const order = ["templates.html", "preview.html", "ranking.html"];
+  const rank = (t) => (order.findIndex((name) => t.url.includes(name)) + order.length + 1) % (order.length + 1);
   pages.sort((a, b) => rank(a) - rank(b));
   listed = { at: Date.now(), best: pages[0]?.id ?? null };
   return listed.best;
@@ -93,7 +95,7 @@ export default {
   // 課題の前：メインの画面を読み直す（アプリは課題ごとに起動し直す）
   async reset({ page }) {
     rmSync(CLIPBOARD, { recursive: true, force: true });
-    if (page.url.includes("tauri.localhost/") && !page.url.includes("preview") && !page.url.includes("ranking")) {
+    if (page.url.includes("tauri.localhost/") && !/preview|ranking|templates/.test(page.url)) {
       await page.run("location.reload()").catch(() => {});
       await sleep(1500);
     }
@@ -101,7 +103,7 @@ export default {
 
   // 判定：開いている画面の状態と、コピーの結果
   async status({ page }) {
-    const where = page.url.includes("preview") ? "preview" : page.url.includes("ranking") ? "ranking" : "main";
+    const where = page.url.includes("preview") ? "preview" : page.url.includes("ranking") ? "ranking" : page.url.includes("templates") ? "templates" : "main";
     const view =
       where === "main"
         ? await page.run(`(() => {
@@ -117,12 +119,20 @@ export default {
               template: document.getElementById("template")?.value ?? null,
               rows: state.rows.map((r) => ({ n: r.index + 1, offset: r.offset, base: r.isBase, shifted: r.shifted, edited: r.edited, title: r.values.title })),
             })`)
-          : await page.run("({ title: document.title })");
+          : where === "templates"
+            ? await page.run(`({
+                selected: state.selected,
+                request: document.getElementById("request").value,
+                dialog: document.querySelector("dialog[open]")?.id ?? null,
+              })`)
+            : await page.run("({ title: document.title })");
     const clip = {};
     const txt = join(CLIPBOARD, "clipboard.txt");
     const png = join(CLIPBOARD, "clipboard.png");
     if (existsSync(txt)) clip.text = readFileSync(txt, "utf8");
     if (existsSync(png)) clip.image = { bytes: statSync(png).size, at: statSync(png).mtime.toISOString() };
-    return JSON.stringify({ window: where, view, clipboard: clip }, null, 1);
+    const folder = join(USER_DATA, "templates");
+    const templates = existsSync(folder) ? readdirSync(folder) : [];
+    return JSON.stringify({ window: where, templates, view, clipboard: clip }, null, 1);
   },
 };

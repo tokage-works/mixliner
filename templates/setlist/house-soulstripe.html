@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="ハウス / ディスコ">
+<title>{{title}}</title>
+<style>
+/* 1970 年代のソウル／ディスコの公演ポスター。4 色の太い帯が左上から入り、マイクのまわりを同心で曲がって、
+   右の縁を下り、足元を回って左へ抜ける。曲ごとの経過も、左の縁から入ってくる短い帯に刷る */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #f7e8c6; }
+body { position: relative; z-index: 0; width: 1080px; margin: 0; padding: 0 0 130px; background: #f7e8c6; color: #3b1a0d;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+.top, .bot, .run { position: absolute; z-index: -1; display: block; }
+.top { left: 0; top: 0; } .bot { left: 0; bottom: 0; }
+.run { left: 962px; width: 96px; top: 224px; bottom: 176px; background: linear-gradient(90deg, #f2b233 0 24px, #e8791f 24px 48px, #b03a17 48px 72px, #4a2313 72px); }
+header { width: 690px; min-height: 356px; padding: 120px 0 18px 44px; }
+/* 丸く太ったセリフ。Georgia の太字を同じ色の影で全周 2px 太らせて、角を丸くする */
+h1 { margin: 0; font-family: Georgia, "Yu Mincho", serif; font-weight: 700; font-size: 61px; line-height: 1.06; letter-spacing: -.02em; overflow-wrap: anywhere; word-break: auto-phrase; text-wrap: balance;
+  text-shadow: 2px 0 currentColor, -2px 0 currentColor, 0 2px currentColor, 0 -2px currentColor, 1.4px 1.4px currentColor, -1.4px 1.4px currentColor, 1.4px -1.4px currentColor, -1.4px -1.4px currentColor; }
+.dj { margin: 11px 0 0; font-family: Georgia, "Yu Mincho", serif; font-weight: 700; font-size: 34px; line-height: 1.1; color: #a83412; text-shadow: 1px 0 currentColor, -1px 0 currentColor, 0 1px currentColor, 0 -1px currentColor; }
+.dj:empty { display: none; }
+.meta { display: inline-block; margin: 11px 0 0; padding: 4px 18px 5px; border-radius: 20px; background: #3b1a0d; color: #f7e8c6; font-size: 18px; font-weight: 700; }
+.meta span + span:not(.st)::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 11px 1px; border-radius: 50%; background: #f2b233; }
+.row { display: flex; align-items: center; gap: 12px; width: 938px; height: 34px; white-space: nowrap; }
+/* 経過の帯は 4 色を順に使う。隣とすき間を空けないので、縁に縞が続いて見える */
+.tab { flex: none; display: flex; align-items: center; justify-content: space-between; min-width: 52px; height: 34px; padding: 0 18px 1px 14px; border-radius: 0 17px 17px 0; background: #4a2313; color: #f7e8c6; font-variant-numeric: tabular-nums; }
+.row:nth-child(4n+2) .tab { background: #a83412; }
+.row:nth-child(4n+3) .tab { background: #e8791f; color: #2b1008; }
+.row:nth-child(4n) .tab { background: #f2b233; color: #2b1008; }
+.no { width: 20px; font-size: 13px; font-weight: 700; text-align: right; }
+.off { width: 80px; margin-left: 12px; text-align: right; font-family: "Trebuchet MS", "Yu Gothic UI", sans-serif; font-size: 21px; font-weight: 700; line-height: 1; }
+.title { font-size: 18px; font-weight: 700; }
+.artist { font-size: 14px; font-weight: 600; color: #97300f; }
+.more { font-size: 13px; color: #6b4028; }
+.side { flex: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.start { font-weight: 400; font-size: 14px; }
+.bpm { width: 32px; text-align: right; }
+.key { width: 40px; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; }
+.artist { flex: 0 1 auto; }
+.more { flex: 0 9 auto; }
+.more span { margin-right: 10px; }
+.main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="top" width="1080" height="360" viewBox="0 0 1080 360">
+<g fill="none" stroke-width="24.6"><path stroke="#f2b233" d="M0 94H844A130 130 0 0 1 974 224"/><path stroke="#e8791f" d="M0 70H844A154 154 0 0 1 998 224"/><path stroke="#b03a17" d="M0 46H844A178 178 0 0 1 1022 224"/><path stroke="#4a2313" d="M0 22H844A202 202 0 0 1 1046 224"/></g>
+<g transform="translate(264.500 7) scale(.743)">
+<circle cx="780" cy="292" r="140" fill="#e8791f"/><circle cx="780" cy="292" r="122" fill="#f2b233"/>
+<path d="M664 462c-60-6-86-44-60-70s64 8 96-14" fill="none" stroke="#3b1a0d" stroke-width="7" stroke-linecap="round"/>
+<g transform="translate(796 258) rotate(38)">
+<path d="M-31 74h62l-13 150q-1 10-18 10t-18-10z" fill="#3b1a0d"/><path d="M-20 80h11l-4 146q-5-1-5-6z" fill="#7a4327"/><path d="M-9 128h18v30H-9z" fill="#f7e8c6"/><path d="M-6 131H6v12H-6z" fill="#b03a17"/><path d="M-7 232H7v16H-7z" fill="#3b1a0d"/>
+<clipPath id="m"><path d="M-54-4a54 54 0 0 1 108 0q0 34-22 58h-64Q-54 30-54-4z"/></clipPath>
+<path d="M-54-4a54 54 0 0 1 108 0q0 34-22 58h-64Q-54 30-54-4z" fill="#f7e8c6"/>
+<g clip-path="url(#m)"><path transform="rotate(45)" d="M-60 -52H60M-60 -39H60M-60 -26H60M-60 -13H60M-60 0H60M-60 13H60M-60 26H60M-60 39H60M-60 52H60M-52 -60V60M-39 -60V60M-26 -60V60M-13 -60V60M0 -60V60M13 -60V60M26 -60V60M39 -60V60M52 -60V60" stroke="#3b1a0d" stroke-width="3.4" fill="none"/><path d="M20-70q50 60 0 130h50V-70z" fill="#3b1a0d" opacity=".35"/></g>
+<path d="M-54-4a54 54 0 0 1 108 0q0 34-22 58h-64Q-54 30-54-4z" fill="none" stroke="#3b1a0d" stroke-width="5"/>
+<path d="M-58-10H58v15H-58z" fill="#3b1a0d"/><path d="M-52-6H30v4h-82z" fill="#f2b233"/><path d="M-37 54h74l-5 22h-64z" fill="#b03a17" stroke="#3b1a0d" stroke-width="5"/>
+</g>
+</g>
+</svg>
+<div class="run"></div>
+<svg class="bot" width="1080" height="177" viewBox="0 0 1080 177"><g fill="none" stroke-width="24.6"><path stroke="#f2b233" d="M0 73H902A72 72 0 0 0 974 1"/><path stroke="#e8791f" d="M0 97H902A96 96 0 0 0 998 1"/><path stroke="#b03a17" d="M0 121H902A120 120 0 0 0 1022 1"/><path stroke="#4a2313" d="M0 145H902A144 144 0 0 0 1046 1"/></g></svg>
+<header>
+<h1>{{title}}</h1>
+<p class="dj">{{dj}}</p>
+<p class="meta"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} tracks</span></p>
+</header>
+<main>
+<!--tracks-->
+<div class="row"><div class="tab"><span class="no">{{index}}</span><span class="off" data-col="offset">{{offset}}</span></div><span class="side start" data-col="start">{{start}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="side bpm" data-col="bpm">{{bpm}}</span><span class="side key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div>
+<!--/tracks-->
+</main>
+</body>
+</html>

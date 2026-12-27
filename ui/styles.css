@@ -23,6 +23,11 @@
   --track: #dbe0e8;
   --thumb: #8b93a1;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%23545b67' stroke-width='1.2'/%3E%3C/svg%3E");
+  --plate: #16171a;
+  --plate-fg: #e9edf3;
+  --plate-muted: #98a1b0;
+  --plate-wave: #7ea6f5;
+  --plate-cue: #e8a84a;
   --radius: 4px;
   --radius-large: 8px;
   --shadow: 0 8px 16px rgb(0 0 0 / 0.22);
@@ -93,6 +98,16 @@ textarea,
   user-select: text;
 }
 
+/* WebView は開いた <dialog> の文字を既定で選べるようにする。body の指定が効かないので、ここで止める */
+dialog {
+  user-select: none;
+}
+
+/* パスワードの欄に WebView が足す「表示」のボタン（目の印）を出さない。鍵が画面に見えてしまう */
+input[type="password"]::-ms-reveal {
+  display: none;
+}
+
 button,
 input,
 select {
@@ -136,7 +151,6 @@ button.has-menu::after {
 
 input[type="text"],
 input[type="password"],
-input[type="number"],
 select {
   padding: 4px 8px;
   border: 1px solid var(--stroke);
@@ -760,9 +774,11 @@ td.title.dim {
   background: var(--menu-active);
 }
 
+/* 押せない項目を押しても、フォーカスを動かさない（押下は枠が受ける） */
 .menu button:disabled {
   color: var(--muted);
   opacity: 1;
+  pointer-events: none;
 }
 
 /* 選んでいるもの（表示 › 一覧に出すデータ）に印を付ける */
@@ -780,46 +796,93 @@ td.title.dim {
 
 /* ---- Mixliner について（About） ---- */
 #about-dialog {
-  width: min(420px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden auto;
+}
+
+/* アプリのアイコンと同じ図柄（キューの印で区切った 1 本のミックス）。色は OS のテーマで変えない */
+.about-plate {
+  padding: 20px 0;
+  background: var(--plate);
+  color: var(--plate-fg);
+}
+
+.about-plate svg {
+  display: block;
+  width: 100%;
+}
+
+.about-wave {
+  fill: none;
+  stroke: var(--plate-wave);
+  stroke-width: 3;
+}
+
+.about-cue {
+  fill: var(--plate-cue);
 }
 
 #about-dialog h2 {
-  margin-bottom: 2px;
+  margin: 12px 20px 0;
+  font-size: 32px;
+  line-height: 1.25;
+}
+
+.about-lead {
+  margin: 0 20px;
 }
 
 /* 版、ビルドの記号、コミットの 1 行。問い合わせで写せるように選べる */
 .about-build {
-  margin: 0 0 20px;
-  color: var(--muted);
+  margin: 8px 20px 0;
+  color: var(--plate-muted);
   font-family: var(--font-code);
   font-size: 13px;
-}
-
-.about-author {
-  margin: 0 0 6px;
+  cursor: text;
 }
 
 .about-links {
-  display: flex;
-  gap: 16px;
-  margin: 0 0 6px;
-}
-
-.about-note {
-  margin: 0 0 20px;
-  color: var(--muted);
-  font-size: 13px;
+  padding: 12px 8px 0;
 }
 
 /* 既定のブラウザで開くもの。ページの移動ではないので a ではなく button にする */
-button.link,
-button.link:not(:disabled):hover {
-  padding: 0;
+button.about-link {
+  display: grid;
+  grid-template-columns: 112px 1fr auto;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
   border: 0;
   background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.about-link:not(:disabled):hover {
+  background: var(--menu-active);
+}
+
+.about-link-name {
   color: var(--accent);
+  font-weight: 600;
+}
+
+.about-link:hover .about-link-name {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* 外で開く印 */
+.about-link::after {
+  content: "\e8a7";
+  color: var(--accent);
+  font: 14px/1 var(--font-icon);
+}
+
+#about-dialog .dialog-actions {
+  padding: 12px 20px 20px;
 }
 
 /* ---- 結果の表示 ---- */
@@ -877,14 +940,16 @@ button.link:not(:disabled):hover {
   border-radius: var(--radius);
 }
 
+/* 押せるのはボタンと文字の上だけにする（右の空いている所では切り替わらない） */
 .choice {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: fit-content;
   padding: 2px 0;
 }
 
-.choice input[type="number"] {
+.choice input[type="text"] {
   width: 6em;
 }
 

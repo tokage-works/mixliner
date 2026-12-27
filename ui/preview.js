@@ -15,7 +15,7 @@ const REASONS = {
   bad_offset: "経過は M:SS か H:MM:SS（ずらすなら +0:30 や -15）で、前の曲より後の時間にしてください。",
   bad_value: "BPM は 0 より大きい数で入力してください。",
   bad_format: "書き出しの形式が正しくありません。",
-  open_failed: "テンプレートのフォルダを開けませんでした。",
+  open_failed: "ウィンドウを開けませんでした。",
 };
 
 // 編集表の列（Rust の edits.rs の EDIT_FIELDS と同じ並び）
@@ -939,25 +939,18 @@ function exportText(action, format) {
   });
 }
 
-// ---- テンプレートのフォルダ ----
+// ---- テンプレートの管理 ----
 
-// フォルダを開いたら、ウィンドウへ戻ってきたときに 1 回だけ一覧を読み直す（置いたファイルを出すため）
-let refreshTemplatesOnFocus = false;
-
-async function openTemplatesFolder() {
-  const result = await call("open_templates_folder");
-  if (!result.ok) {
-    showToast(reasonText(result.reason), [], true);
-    return;
-  }
-  refreshTemplatesOnFocus = true;
+// 今のテンプレートを選んだ状態で、管理のウィンドウを開く
+async function manageTemplate() {
+  const result = await call("manage_template", $("template").value);
+  if (!result.ok) showToast(reasonText(result.reason), [], true);
 }
 
-// フォルダを開いた（openTemplatesFolder）後、ウィンドウへ戻ってきたときに 1 回だけ一覧を読み直す（置いたファイルを出すため）
-function refreshTemplates() {
-  if (!refreshTemplatesOnFocus) return;
-  refreshTemplatesOnFocus = false;
-  load({});
+// ウィンドウへ戻ってきたとき、テンプレートが足されたり変わったりしていれば読み直す
+async function refreshTemplates() {
+  const result = await call("templates_changed");
+  if (result.ok && result.changed) load({});
 }
 
 // ---- 起動 ----
@@ -1034,7 +1027,7 @@ function start() {
   $("save-image").addEventListener("click", saveImage);
   $("copy-image").addEventListener("click", copyImage);
   $("reset-widths").addEventListener("click", resetWidths);
-  $("open-templates").addEventListener("click", openTemplatesFolder);
+  $("manage-template").addEventListener("click", manageTemplate);
   window.addEventListener("focus", refreshTemplates);
   bindToast();
   load({});

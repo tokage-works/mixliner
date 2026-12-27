@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>テンプレートの管理</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="templates.css" />
+  </head>
+  <body class="templates">
+    <nav class="tm-side" aria-label="テンプレートの一覧">
+      <input type="text" id="filter" class="tm-filter" placeholder="名前・種類で絞り込む" aria-label="名前・種類で絞り込む" spellcheck="false" />
+      <div id="list" class="tm-list" role="listbox" tabindex="0" aria-label="テンプレート"></div>
+      <div class="tm-side-foot">
+        <button type="button" id="open-folder" title="自分のテンプレート（.html）が入っているフォルダを開く">フォルダを開く</button>
+      </div>
+    </nav>
+
+    <main class="tm-main">
+      <section class="tm-view" aria-labelledby="name">
+        <header class="tm-head">
+          <div class="tm-title">
+            <h1 id="name"></h1>
+            <p id="kind" class="note"></p>
+          </div>
+          <div class="tm-actions">
+            <button type="button" id="zoom" aria-pressed="false">実際の大きさ</button>
+            <button type="button" id="rename" hidden>名前を変更…</button>
+            <button type="button" id="delete" hidden>削除…</button>
+            <div class="tm-drop">
+              <button type="button" id="html-button" class="has-menu" aria-haspopup="true" aria-expanded="false" title="テンプレートの HTML を、自分で直すときに使う">HTML を書き出す</button>
+              <div id="html-menu" class="menu tm-drop-panel" role="menu" tabindex="-1" hidden></div>
+            </div>
+          </div>
+        </header>
+        <div id="sample-box" class="tm-sample">
+          <!-- テンプレートのスクリプトは動かさない。曲は架空のもの（Rust 側の sample.rs） -->
+          <iframe id="sample" sandbox="allow-same-origin" tabindex="-1" title="見本"></iframe>
+        </div>
+      </section>
+
+      <section class="tm-ai" aria-labelledby="ai-title">
+        <h2 id="ai-title">AI に頼んで作り変える</h2>
+        <p class="note">左で選んだテンプレートを元に、ChatGPT などの AI に自分用のものを作ってもらえます。色や雰囲気は大きく変えられるので、並べ方が近いものを選んでください。</p>
+        <ol class="tm-steps">
+          <li>
+            <label for="request" class="tm-step">変えたいことを書く</label>
+            <textarea id="request" rows="6" maxlength="4000" spellcheck="false" placeholder="例：全体を青と白の夏らしい色にして、曲名を大きくしてください。"></textarea>
+            <p class="tm-examples-label">押すと、例の文を足します</p>
+            <div id="examples" class="tm-examples"></div>
+          </li>
+          <li>
+            <span class="tm-step">依頼文をコピーして、AI に送る</span>
+            <div class="tm-buttons">
+              <button type="button" id="copy-prompt" class="primary">依頼文をコピー</button>
+              <button type="button" id="save-prompt">ファイルに保存…</button>
+            </div>
+            <p class="note">依頼文には、テンプレートの HTML と書き方の説明が入っています。曲や履歴の情報は入りません。</p>
+          </li>
+          <li>
+            <span class="tm-step">返ってきた答えを取り込む</span>
+            <div class="tm-buttons">
+              <button type="button" id="import">答えを貼り付けて取り込む…</button>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <dialog id="import-dialog" class="dialog tm-import">
+      <form method="dialog">
+        <h2>テンプレートを取り込む</h2>
+        <div class="tm-import-body">
+          <div class="tm-import-left">
+            <label for="answer">AI の答えを、ここに貼り付けてください（Ctrl+V）。説明の文が混ざっていても構いません。</label>
+            <textarea id="answer" spellcheck="false"></textarea>
+            <div class="tm-buttons">
+              <button type="button" id="pick-file">ファイルから選ぶ…</button>
+              <button type="button" id="clear-answer" disabled>欄を空にする</button>
+            </div>
+            <div id="review" class="tm-review" role="status" hidden>
+              <p id="review-title"></p>
+              <ul id="review-list"></ul>
+              <button type="button" id="copy-fix">AI に直してもらう文をコピー</button>
+            </div>
+          </div>
+          <div class="tm-import-right">
+            <p id="import-empty" class="note">貼り付けると、ここに見本が出ます。</p>
+            <div id="import-box" class="tm-sample" hidden>
+              <iframe id="import-sample" sandbox="allow-same-origin" tabindex="-1" title="取り込むテンプレートの見本"></iframe>
+            </div>
+            <button type="button" id="import-zoom" aria-pressed="false" hidden>実際の大きさ</button>
+          </div>
+        </div>
+        <div class="tm-import-foot">
+          <label class="tm-name">
+            一覧に出す名前
+            <input type="text" id="import-name" maxlength="64" spellcheck="false" />
+          </label>
+          <p id="import-error" class="error" role="alert"></p>
+          <div class="dialog-actions">
+            <button type="button" id="import-cancel">キャンセル</button>
+            <button type="submit" id="import-save" class="primary" disabled>保存</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="overwrite-dialog" class="dialog">
+      <form method="dialog">
+        <h2>上書きしますか？</h2>
+        <p>「<span id="overwrite-name"></span>」はもうあります。上書きすると、前の内容には戻せません。</p>
+        <div class="dialog-actions">
+          <button type="button" id="overwrite-cancel">キャンセル</button>
+          <button type="submit" class="primary" value="overwrite">上書きする</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="rename-dialog" class="dialog">
+      <form method="dialog">
+        <h2>名前を変更</h2>
+        <label class="field">
+          新しい名前
+          <input type="text" id="rename-name" maxlength="64" spellcheck="false" />
+        </label>
+        <p id="rename-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="button" id="rename-cancel">キャンセル</button>
+          <button type="submit" class="primary">変更する</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" class="dialog">
+      <form method="dialog">
+        <h2>テンプレートを削除</h2>
+        <p>「<span id="delete-name"></span>」を削除します。この操作は取り消せません。</p>
+        <p id="delete-note" class="note" hidden>同じ名前の同梱のテンプレートが、また使われるようになります。</p>
+        <div class="dialog-actions">
+          <button type="button" id="delete-cancel">キャンセル</button>
+          <button type="submit" class="primary" value="delete">削除する</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+    <script src="common.js"></script>
+    <script src="templates.js"></script>
+  </body>
+</html>

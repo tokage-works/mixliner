@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="シティポップ / フューチャーファンク">
+<title>{{title}}</title>
+<style>
+/* 都市高速の案内標識に寄せる。緑の板、白い内枠、黄の「出口」の札、門型の柱。
+   左の太い線が本線で、1 曲ごとに出口へ分かれる。右端の距離の位置に経過を置く */
+:root { color-scheme: light; --post: linear-gradient(90deg, transparent 96px, #7f8b93 96px 104px, #a9b4ba 104px 116px, #69757d 116px 122px, transparent 122px, transparent calc(100% - 122px), #7f8b93 calc(100% - 122px) calc(100% - 114px), #a9b4ba calc(100% - 114px) calc(100% - 102px), #69757d calc(100% - 102px) calc(100% - 96px), transparent calc(100% - 96px)); }
+* { box-sizing: border-box; }
+html { background: #c9dbe6; }
+body { width: max-content; min-width: 1080px; margin: 0; padding: 26px 30px 0; color: #ffffff;
+  position: relative; background: var(--post) #c9dbe6;
+  font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.2; }
+.board { background: #00663f; border: 4px solid #ffffff; border-radius: 16px; box-shadow: 0 0 0 5px #00663f, 0 0 0 6px #004229; }
+/* 板を留める金具 */
+.board { position: relative; }
+header::before, header::after { content: ""; position: absolute; top: 8px; bottom: 8px; width: 8px; background: radial-gradient(circle at 4px 4px, #b9c9c1 0 2.5px, transparent 3px) top / 8px 8px no-repeat, radial-gradient(circle at 4px 4px, #b9c9c1 0 2.5px, transparent 3px) bottom / 8px 8px no-repeat; }
+header::before { left: 74px; }
+header::after { right: 74px; }
+header { display: flex; align-items: center; gap: 26px; min-height: 176px; padding: 20px 30px; }
+.shield { flex: none; position: relative; width: 116px; height: 124px; text-align: center; }
+.shield svg { position: absolute; inset: 0; }
+.shield b { position: absolute; left: 0; right: 0; top: 40px; font-family: "Bahnschrift", sans-serif; font-size: 56px; font-weight: 700; font-stretch: 87%; line-height: 1; color: #00663f; }
+.shield i { position: absolute; left: 0; right: 0; top: 11px; font-style: normal; font-size: 16px; font-weight: 700; color: #ffffff; }
+.dest { flex: 1; min-width: 0; }
+h1 { width: 0; min-width: 100%; margin: 0; font-size: 60px; font-weight: 700; line-height: 1.14; letter-spacing: .03em; overflow-wrap: anywhere; text-wrap: balance; word-break: auto-phrase; }
+.meta { margin: 12px 0 0; font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; font-size: 23px; font-weight: 600; letter-spacing: .02em; }
+.meta span:empty { display: none; }
+.meta span:not(:empty) ~ span:not(:empty)::before { content: "　"; }
+.up { flex: none; width: 140px; height: 136px; }
+/* 門型の横の梁（トラス） */
+.beam { display: block; width: 100%; height: 34px; margin: 6px 0; }
+.wrap { padding: 0; }
+table { width: 1px; min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+th { height: 34px; padding: 0 8px; font-size: 13px; font-weight: 700; color: #ffffff; text-align: left; white-space: nowrap; overflow: hidden; border-bottom: 3px solid #ffffff; }
+td { height: 35px; padding: 0 8px; border-bottom: 1px solid #4d9a7b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+th[data-col="start"] { width: 74px; text-align: right; }
+th[data-col="index"] { width: 146px; padding-left: 58px; }
+th[data-col="title"] { width: 604px; }
+th[data-col="album"] { width: 200px; }
+th[data-col="genre"] { width: 110px; }
+th[data-col="bpm"] { width: 58px; text-align: right; }
+th[data-col="key"] { width: 60px; }
+th[data-col="label"] { width: 130px; }
+th[data-col="comment"] { width: 190px; }
+th[data-col="offset"] { width: 144px; padding-right: 22px; text-align: right; }
+.exit { display: inline-block; padding: 3px 9px 2px; border-radius: 3px; background: #ffd400; color: #17301f; font-size: 14px; }
+td[data-col="start"], td[data-col="offset"], td.num { font-family: "Bahnschrift", "BIZ UDPGothic", sans-serif; }
+td[data-col="start"] { text-align: right; font-size: 16px; color: #d9efe4; }
+td[data-col="offset"] { padding-right: 22px; text-align: right; font-size: 25px; font-weight: 600; }
+td.num { font-size: 16px; color: #d9efe4; }
+td[data-col="bpm"] { text-align: right; }
+td.rt { position: relative; padding: 0; overflow: hidden; border-bottom-color: transparent; background: linear-gradient(#ffffff, #ffffff) 22px 0 / 12px 100% no-repeat; background-origin: border-box; }
+.rt svg { position: absolute; left: 0; top: 0; width: 100px; height: 36px; }
+.ex { position: absolute; left: 92px; top: 6px; width: 40px; height: 23px; border-radius: 4px; background: #ffffff; color: #00663f; font-family: "Bahnschrift", sans-serif; font-size: 18px; font-weight: 700; line-height: 24px; text-align: center; }
+/* 長い曲名でもアーティストが消えないよう、2 つを同じ割合で縮める */
+.tt { display: flex; align-items: baseline; }
+.tt > div { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name { font-size: 17px; font-weight: 700; }
+.artist { margin-left: 14px; font-size: 14px; color: #d9efe4; }
+.artist:empty { display: none; }
+td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #d9efe4; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+/* 門型の柱は街の手前を通り、高架の壁まで下りる */
+body::after { content: ""; position: absolute; left: 0; right: 0; bottom: 40px; height: 70px; background: var(--post); }
+.town { display: block; width: calc(100% + 60px); height: 104px; margin: 6px -30px 0; }
+</style>
+</head>
+<body>
+<header class="board">
+<div class="shield"><svg viewBox="0 0 116 124" aria-hidden="true"><path d="M58 2 112 18q2 60-14 80-16 18-40 24-24-6-40-24Q2 78 4 18Z" fill="#fff"/><path d="M58 8 106 22v12H10V22Z" fill="#00663f"/></svg><i>曲数</i><b>{{track_count}}</b></div>
+<div class="dest"><h1>{{title}}</h1><p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></p></div>
+<svg class="up" viewBox="0 0 140 136" aria-hidden="true"><path fill="#fff" d="M28 136V44H8L39 0l31 44H50v92Z"/><path fill="none" stroke="#fff" stroke-width="15" d="M42 136q0-36 34-50l28-12"/><path fill="#fff" d="M92 56l46 4-28 36Z"/></svg>
+</header>
+<svg class="beam" aria-hidden="true"><defs><pattern id="truss" width="44" height="34" patternUnits="userSpaceOnUse"><path fill="none" stroke="#69757d" stroke-width="4" d="M0 29 22 5 44 29"/><path fill="#a9b4ba" d="M0 0h44v7H0zM0 27h44v7H0z"/><path fill="#69757d" d="M0 6h44v2H0zM0 32h44v2H0z"/></pattern></defs><rect width="100%" height="34" fill="url(#truss)"/></svg>
+<div class="board wrap">
+<table>
+<thead>
+<tr><th data-col="index"><span class="exit">出口 EXIT</span></th><th data-col="title">曲名</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="label">レーベル</th><th data-col="comment">コメント</th><th data-col="bpm">BPM</th><th data-col="key">キー</th><th data-col="start">開始</th><th data-col="offset">経過</th></tr>
+</thead>
+<tbody>
+<!--tracks-->
+<tr><td class="rt" data-col="index"><svg viewBox="0 0 100 36" aria-hidden="true"><path fill="#fff" d="M22 0h12v36H22z"/><path fill="none" stroke="#fff" stroke-width="6" d="M31 0q2 18 22 18h16"/><path fill="#fff" d="M66 8 84 18 66 28Z"/></svg><span class="ex">{{index}}</span></td><td data-col="title"><div class="tt"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="start">{{start}}</td><td data-col="offset">{{offset}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div>
+<svg class="town" aria-hidden="true"><defs><pattern id="town" width="360" height="104" patternUnits="userSpaceOnUse"><path fill="#a7bfce" d="M0 104V52h34V30h30v22h22V18h38v34h30V38h44v20h26V10h8V2h3v8h23v46h36V34h34v24h32v46Z"/><path fill="#8aa6b8" d="M20 104V62h40v-8h30v26h40V60h34v14h50V48h28v30h46V62h44v42Z"/></pattern><pattern id="road" width="60" height="40" patternUnits="userSpaceOnUse"><path fill="#dfe5e6" d="M0 6h60v14H0z"/><path fill="#5f6b73" d="M0 0h60v3H0zM8 0h4v8H8zM38 0h4v8h-4z"/><path fill="#8d989e" d="M0 20h60v20H0z"/><path fill="#7a868d" d="M0 20h60v4H0zM28 24h3v16h-3z"/></pattern></defs><rect width="100%" height="70" fill="url(#town)"/><g transform="translate(0 64)"><rect width="100%" height="40" fill="url(#road)"/></g></svg>
+</body>
+</html>

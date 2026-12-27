@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="mixliner:played-time" content="{{played_time_sec}}">
 <meta name="mixliner:width" content="1080">
-<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;start=曲ごとの開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
-<meta name="mixliner:hidden" content="album genre label comment">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre start label comment">
 <meta name="mixliner:group" content="Electro Swing">
 <title>{{title}}</title>
 <style>
 /* アール・デコの劇場のプログラムに寄せる。青黒い地に金の細い線、扇形の日の出の飾り、字間を空けた細い書体。
-   金は飾りの線、欄の名前、開始時刻に使う */
+   金は飾りの線、欄の名前、経過に使う */
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
 html { background: #0f1418; }
@@ -34,11 +34,11 @@ table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th { height: 26px; padding: 0 8px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 12px; font-weight: 400; letter-spacing: .22em; color: #d8b56a; text-align: left; white-space: nowrap; overflow: hidden; border-top: 1px solid #d8b56a; border-bottom: 1px solid #d8b56a; }
 /* 1 曲の高さは 30px（rekordbox の 24px の 1.5 倍以内。決定 2026-11-26） */
 td { height: 30px; padding: 0 8px; border-bottom: 1px solid #262c31; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-th[data-col="start"] { width: 76px; }
-th[data-col="offset"] { width: 84px; }
+th[data-col="offset"] { width: 92px; text-align: right; }
+th[data-col="start"] { width: 68px; }
 th[data-col="index"] { width: 40px; text-align: right; }
 /* 曲名の幅は、最初から出す列の合計が本文の幅になるように決める */
-th[data-col="title"] { width: 688px; }
+th[data-col="title"] { width: 756px; }
 th[data-col="album"] { width: 200px; }
 th[data-col="genre"] { width: 130px; }
 th[data-col="bpm"] { width: 58px; text-align: right; }
@@ -46,8 +46,8 @@ th[data-col="key"] { width: 62px; }
 th[data-col="label"] { width: 140px; }
 th[data-col="comment"] { width: 200px; }
 td[data-col="start"], td[data-col="offset"], td[data-col="index"], td.num { font-family: "Bahnschrift", "Segoe UI", sans-serif; }
-td[data-col="start"] { font-size: 17px; font-weight: 600; letter-spacing: .04em; color: #d8b56a; }
-td[data-col="offset"] { color: #b9ae95; }
+td[data-col="offset"] { text-align: right; font-size: 17px; font-weight: 600; letter-spacing: .04em; color: #d8b56a; }
+td[data-col="start"] { color: #b9ae95; }
 td[data-col="index"] { text-align: right; color: #b9ae95; }
 td[data-col="bpm"] { text-align: right; }
 td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="comment"] { font-size: 13px; color: #b9ae95; }
@@ -68,11 +68,11 @@ td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="c
 </header>
 <table>
 <thead>
-<tr><th data-col="start">TIME</th><th data-col="offset">ELAPSED</th><th data-col="index">No.</th><th data-col="title">TITLE</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
+<tr><th data-col="offset">ELAPSED</th><th data-col="start">TIME</th><th data-col="index">No.</th><th data-col="title">TITLE</th><th data-col="album">ALBUM</th><th data-col="genre">GENRE</th><th data-col="bpm">BPM</th><th data-col="key">KEY</th><th data-col="label">LABEL</th><th data-col="comment">NOTE</th></tr>
 </thead>
 <tbody>
 <!--tracks-->
-<tr><td data-col="start">{{start}}</td><td data-col="offset">{{offset}}</td><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<tr><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td><td data-col="index">{{index}}</td><td data-col="title"><div class="name">{{title}}</div><div class="artist" data-col="artist">{{artist}}</div></td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td class="num" data-col="bpm">{{bpm}}</td><td class="num" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
 <!--/tracks-->
 </tbody>
 </table>

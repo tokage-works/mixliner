@@ -99,20 +99,6 @@ body.capturing .toast {
   margin-left: 8px;
 }
 
-.pv-icon {
-  width: 32px;
-  height: 31px;
-  padding: 0;
-}
-
-.pv-icon::before {
-  font: 14px/1 var(--font-icon);
-}
-
-.pv-icon.is-folder::before {
-  content: "\e838";
-}
-
 /* ボタンの下に開く面（ほかの形式のメニューと、表示する項目） */
 .pv-drop {
   position: relative;

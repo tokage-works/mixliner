@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre label comment">
+<meta name="mixliner:group" content="シティポップ / フューチャーファンク">
+<title>{{title}}</title>
+<style>
+/* 夜の車内と車載ステレオに寄せる。上はフロントガラス越しの街、下は黒い前面板。
+   曲は蛍光表示管の青緑の字で出し、橙は経過とセットの開始時刻、表示灯だけに使う */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { background: #1b1c20; }
+body { width: 1080px; margin: 0; background: #1b1c20; color: #7df3e1; font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+.glass { display: block; width: 1080px; height: 216px; }
+/* 前面板。金属の縁は濃淡の線で描く */
+.unit { position: relative; margin: 0 30px 26px; padding: 18px 124px 0; background: #0c0d0f; border: 2px solid #4a4d55; border-top-color: #8b9099; border-radius: 8px; box-shadow: 0 0 0 7px #141518, 0 0 0 8px #3a3c43; }
+.ctl { position: absolute; top: 18px; width: 100px; height: 420px; }
+.ctl.l { left: 12px; }
+.ctl.r { right: 12px; }
+.vfd { min-height: 420px; padding: 14px 20px 12px; background: #04100f; border: 3px solid #26282d; border-top-color: #000000; box-shadow: inset 0 0 0 1px #000000; }
+.lamps { display: flex; gap: 10px; align-items: center; height: 24px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 14px; font-weight: 600; letter-spacing: .06em; white-space: nowrap; }
+.lamps span { padding: 1px 7px 0; border: 1.5px solid #7df3e1; border-radius: 3px; line-height: 18px; }
+.lamps .on { background: #7df3e1; color: #04100f; }
+.lamps .red { border-color: #ff8a4c; color: #ff8a4c; }
+.lamps .cnt { margin-left: auto; border: 0; padding: 0; font-size: 18px; letter-spacing: .02em; }
+h1 { position: relative; margin: 8px 0 0; font-family: "Bahnschrift", "BIZ UDGothic", "Yu Gothic UI", sans-serif; font-size: 46px; font-weight: 700; line-height: 1.12; overflow-wrap: anywhere; word-break: auto-phrase; }
+/* 表示管の格子（点で字を作る） */
+h1::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #04100f70 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, #04100f70 0 1px, transparent 1px 4px); }
+.meta { margin: 4px 0 10px; font-family: "Bahnschrift", "Yu Gothic UI", sans-serif; font-size: 20px; font-weight: 600; }
+.meta .st { color: #ff8a4c; }
+.meta span:empty { display: none; }
+.meta > span:not(:empty) ~ span:not(:empty)::before { content: "　"; }
+/* 同調の目盛り */
+.scale { display: block; width: 100%; height: 14px; margin-bottom: 4px; }
+.row { display: flex; align-items: center; gap: 12px; height: 33px; border-bottom: 1px solid #17403c; white-space: nowrap; }
+.no { flex: none; width: 30px; height: 21px; border: 1.5px solid #3f9d91; border-radius: 3px; text-align: center; font-family: "Bahnschrift", sans-serif; font-size: 15px; font-weight: 600; line-height: 20px; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; color: #a9fff0; }
+.artist { flex: 0 2 auto; font-size: 14px; color: #63cfc0; }
+.more { flex: 1 1 0; white-space: nowrap; font-size: 12px; color: #63cfc0; }
+.more span:not(:empty) { margin-right: 10px; }
+.main span:empty { display: none; }
+.num { flex: none; width: 34px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 16px; color: #7df3e1; font-variant-numeric: tabular-nums; }
+.start { width: 44px; }
+.key { width: 38px; text-align: left; }
+.off { flex: none; width: 88px; text-align: right; font-family: "Bahnschrift", sans-serif; font-size: 23px; font-weight: 600; color: #ff8a4c; font-variant-numeric: tabular-nums; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.keys { display: block; width: calc(100% + 224px); height: 86px; margin: 0 -112px; }
+</style>
+</head>
+<body>
+<svg class="glass" viewBox="0 -26 1080 216" aria-hidden="true"><path fill="#101a33" d="M0-26h1080v216H0z"/><path fill="#18284a" d="M0 60h1080v70H0z"/><path fill="#24406a" d="M0 92h1080v40H0z"/><path fill="#0a1020" d="M0 132V88h34V88h26V108h42V88h60V88h34V74h42V88h34V62h34V88h42V62h34V98h26V98h34V120h60V120h60V120h60V124h26V116h26V108h60V98h50V46h34V88h60V88h34V46h50V62h50V74h26V88h26V98h16V132Z"/><path fill="#ffd27a" d="M5 95h4v4h-4zM23 95h4v4h-4zM5 104h4v4h-4zM23 113h4v4h-4zM23 122h4v4h-4zM39 95h4v4h-4zM48 113h4v4h-4zM92 115h4v4h-4zM65 124h4v4h-4zM107 95h4v4h-4zM152 95h4v4h-4zM134 104h4v4h-4zM143 104h4v4h-4zM107 113h4v4h-4zM107 122h4v4h-4zM125 122h4v4h-4zM167 104h4v4h-4zM176 122h4v4h-4zM201 81h4v4h-4zM219 81h4v4h-4zM210 99h4v4h-4zM219 108h4v4h-4zM219 117h4v4h-4zM261 113h4v4h-4zM252 122h4v4h-4zM261 122h4v4h-4zM286 69h4v4h-4zM295 69h4v4h-4zM286 78h4v4h-4zM277 87h4v4h-4zM277 105h4v4h-4zM295 105h4v4h-4zM286 114h4v4h-4zM295 123h4v4h-4zM311 95h4v4h-4zM320 95h4v4h-4zM329 95h4v4h-4zM311 104h4v4h-4zM320 104h4v4h-4zM338 122h4v4h-4zM362 105h4v4h-4zM371 114h4v4h-4zM362 123h4v4h-4zM413 105h4v4h-4zM431 105h4v4h-4zM431 123h4v4h-4zM706 115h4v4h-4zM688 124h4v4h-4zM715 124h4v4h-4zM757 105h4v4h-4zM739 114h4v4h-4zM748 114h4v4h-4zM766 123h4v4h-4zM798 62h4v4h-4zM789 71h4v4h-4zM798 71h4v4h-4zM798 89h4v4h-4zM798 107h4v4h-4zM807 107h4v4h-4zM850 104h4v4h-4zM832 122h4v4h-4zM868 122h4v4h-4zM883 104h4v4h-4zM892 104h4v4h-4zM892 122h4v4h-4zM953 53h4v4h-4zM935 80h4v4h-4zM935 98h4v4h-4zM944 98h4v4h-4zM917 116h4v4h-4zM926 116h4v4h-4zM935 125h4v4h-4zM944 125h4v4h-4zM953 125h4v4h-4zM976 69h4v4h-4zM985 69h4v4h-4zM967 78h4v4h-4zM985 87h4v4h-4zM994 87h4v4h-4zM1003 87h4v4h-4zM976 96h4v4h-4zM985 96h4v4h-4zM985 123h4v4h-4zM1017 81h4v4h-4zM1017 90h4v4h-4zM1026 117h4v4h-4zM1052 95h4v4h-4zM1043 104h4v4h-4zM1052 113h4v4h-4z"/><path fill="#ff8a6a" d="M14 122h4v4h-4zM39 122h4v4h-4zM74 124h4v4h-4zM116 95h4v4h-4zM134 95h4v4h-4zM116 104h4v4h-4zM176 104h4v4h-4zM176 113h4v4h-4zM201 90h4v4h-4zM219 90h4v4h-4zM228 90h4v4h-4zM201 99h4v4h-4zM210 117h4v4h-4zM362 96h4v4h-4zM748 105h4v4h-4zM789 53h4v4h-4zM807 89h4v4h-4zM868 113h4v4h-4zM892 95h4v4h-4zM901 95h4v4h-4zM917 71h4v4h-4zM926 80h4v4h-4zM944 80h4v4h-4zM917 98h4v4h-4zM926 125h4v4h-4zM994 69h4v4h-4zM967 87h4v4h-4zM967 96h4v4h-4zM1003 96h4v4h-4zM1017 108h4v4h-4z"/><g fill="none" stroke="#8fd3e6" stroke-width="2"><path d="M400 118q50-4 70-62 70 74 140 0 20 58 70 62"/><path stroke-width="1" d="M490 76v42M510 90v28M530 97v21M550 97v21M570 90v28M590 76v42M452 92v26M628 92v26"/></g><path fill="#c9e8f0" d="M467 50h6v82h-6zM607 50h6v82h-6zM390 117h300v5H390z"/><path fill="#1c2130" d="M0 190V146l430-14h220l430 14v44Z"/><path fill="#f2efe0" d="M536 132h8l3 12h-14ZM530 150h20l5 18h-30ZM0 160l430-28h8L60 190H0ZM1080 160 650 132h-8l378 58h60Z" /><path fill="#1c2130" d="M0 170l400-34L30 190H0ZM1080 170 680 136l370 54h30Z"/><g fill="#e8362c"><path d="M618 141h9v5h-9zM646 141h9v5h-9z"/><path d="M640 153h11v6h-11z" opacity="0"/></g><path fill="#0a0c12" d="M616 134q4-8 10-8h22q6 0 10 8l1 8h-44Z"/><g fill="#ff5a48"><path d="M616 136h9v5h-9zM649 136h9v5h-9z"/></g><g fill="#fff3cf"><path d="M440 138h6v5h-6zM456 138h6v5h-6zM392 142h8v6h-8zM414 142h8v6h-8z"/></g><path fill="#0c0d10" d="M0-26h80L22 190H0ZM1080-26h-80l58 216h22ZM0-26h1080v10H0z"/><path fill="#0c0d10" d="M534-20h12v12h-12z"/><rect x="452" y="-12" width="176" height="38" rx="10" fill="#0c0d10"/><rect x="458" y="-7" width="164" height="28" rx="6" fill="#2b3c58"/><path fill="#1c2130" d="M458 12h164v9H458z"/><path fill="#fff3cf" d="M520 6h6v5h-6zM538 6h6v5h-6zM574 8h4v4h-4zM586 8h4v4h-4z"/><path fill="#1b1c20" d="M0 190v-22q540-26 1080 0v22Z"/><path fill="none" stroke="#3a3c43" stroke-width="2" d="M0 169q540-26 1080 0"/><path fill="none" stroke="#08090b" stroke-width="20" d="M96 200q20-104 164-104t164 104"/><path fill="none" stroke="#3a3c43" stroke-width="2" d="M88 196q22-108 172-108t172 108"/><path fill="#08090b" d="M196 200l14-40h100l14 40Z"/></svg>
+<div class="unit">
+<svg class="ctl l" viewBox="0 0 100 420" aria-hidden="true"><circle cx="50" cy="56" r="48" fill="#000"/><circle cx="50" cy="56" r="44" fill="#3b3e46"/><path stroke="#15161a" stroke-width="2" d="M93 56L88 56M92 63L87 63M90 71L86 69M87 78L83 75M83 84L79 80M78 89L74 85M72 93L69 89M65 96L63 92M57 98L57 93M50 99L50 94M43 98L43 93M35 96L37 92M29 93L31 89M22 89L26 85M17 84L21 80M13 78L17 75M10 71L14 69M8 63L13 63M7 56L12 56M8 49L13 49M10 41L14 43M13 34L17 37M17 28L21 32M22 23L26 27M28 19L31 23M35 16L37 20M43 14L43 19M50 13L50 18M57 14L57 19M65 16L63 20M72 19L69 23M78 23L74 27M83 28L79 32M87 34L83 37M90 41L86 43M92 49L87 49"/><circle cx="50" cy="56" r="36" fill="#24262c"/><path fill="none" stroke="#8b9099" stroke-width="2" d="M15 56a35 35 0 0 1 70 0"/><path stroke="#ff8a4c" stroke-width="4" stroke-linecap="round" d="M60 39L66 28"/><path stroke="#8b9099" stroke-width="2" d="M15 91L11 95M2 71L-2 73M1 48L-4 47M10 27L6 24M27 11L25 7M50 6L50 1M73 11L75 7M90 27L94 24M99 48L104 47M98 71L102 73M85 91L89 95"/><g font-family="Bahnschrift, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#c9ccd2"><text x="50" y="132">VOLUME</text><path fill="#000" d="M6 154h88v48H6z"/><path fill="#2a2c32" d="M8 156h84v42H8z"/><path fill="#4a4d55" d="M8 156h84v3H8z"/><path fill="#4a4d55" d="M38 164h24v4H38z"/><text x="50" y="188">AM</text><path fill="#000" d="M6 218h88v48H6z"/><path fill="#2a2c32" d="M8 220h84v42H8z"/><path fill="#4a4d55" d="M8 220h84v3H8z"/><path fill="#4a4d55" d="M38 228h24v4H38z"/><text x="50" y="252">FM</text><path fill="#000" d="M6 282h88v48H6z"/><path fill="#2a2c32" d="M8 284h84v42H8z"/><path fill="#4a4d55" d="M8 284h84v3H8z"/><path fill="#7df3e1" d="M38 292h24v4H38z"/><text x="50" y="316">TAPE</text><path fill="#000" d="M6 346h88v48H6z"/><path fill="#2a2c32" d="M8 348h84v42H8z"/><path fill="#4a4d55" d="M8 348h84v3H8z"/><path fill="#7df3e1" d="M38 356h24v4H38z"/><text x="50" y="380">LOUD</text></g></svg>
+<svg class="ctl r" viewBox="0 0 100 420" aria-hidden="true"><circle cx="50" cy="56" r="48" fill="#000"/><circle cx="50" cy="56" r="44" fill="#3b3e46"/><path stroke="#15161a" stroke-width="2" d="M93 56L88 56M92 63L87 63M90 71L86 69M87 78L83 75M83 84L79 80M78 89L74 85M72 93L69 89M65 96L63 92M57 98L57 93M50 99L50 94M43 98L43 93M35 96L37 92M29 93L31 89M22 89L26 85M17 84L21 80M13 78L17 75M10 71L14 69M8 63L13 63M7 56L12 56M8 49L13 49M10 41L14 43M13 34L17 37M17 28L21 32M22 23L26 27M28 19L31 23M35 16L37 20M43 14L43 19M50 13L50 18M57 14L57 19M65 16L63 20M72 19L69 23M78 23L74 27M83 28L79 32M87 34L83 37M90 41L86 43M92 49L87 49"/><circle cx="50" cy="56" r="36" fill="#24262c"/><path fill="none" stroke="#8b9099" stroke-width="2" d="M15 56a35 35 0 0 1 70 0"/><path stroke="#ff8a4c" stroke-width="4" stroke-linecap="round" d="M37 41L29 31"/><path stroke="#8b9099" stroke-width="2" d="M15 91L11 95M2 71L-2 73M1 48L-4 47M10 27L6 24M27 11L25 7M50 6L50 1M73 11L75 7M90 27L94 24M99 48L104 47M98 71L102 73M85 91L89 95"/><g font-family="Bahnschrift, sans-serif" font-size="14" font-weight="600" text-anchor="middle" fill="#c9ccd2"><text x="50" y="132">TUNING</text><path fill="#000" d="M6 154h88v48H6z"/><path fill="#2a2c32" d="M8 156h84v42H8z"/><path fill="#4a4d55" d="M8 156h84v3H8z"/><path fill="#4a4d55" d="M38 164h24v4H38z"/><text x="50" y="188">SEEK</text><path fill="#000" d="M6 218h88v48H6z"/><path fill="#2a2c32" d="M8 220h84v42H8z"/><path fill="#4a4d55" d="M8 220h84v3H8z"/><path fill="#4a4d55" d="M38 228h24v4H38z"/><text x="50" y="252">SCAN</text><path fill="#000" d="M6 282h88v48H6z"/><path fill="#2a2c32" d="M8 284h84v42H8z"/><path fill="#4a4d55" d="M8 284h84v3H8z"/><path fill="#4a4d55" d="M38 292h24v4H38z"/><text x="50" y="316">METAL</text><path fill="#000" d="M6 346h88v48H6z"/><path fill="#2a2c32" d="M8 348h84v42H8z"/><path fill="#4a4d55" d="M8 348h84v3H8z"/><path fill="#4a4d55" d="M38 356h24v4H38z"/><text x="50" y="380">CLOCK</text></g></svg>
+<section class="vfd">
+<div class="lamps"><span class="on">TAPE</span><span>STEREO</span><span>LOUD</span><span class="red">PLAY</span><span class="cnt">{{track_count}} 曲</span></div>
+<h1>{{title}}</h1>
+<p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></p>
+<svg class="scale" aria-hidden="true"><defs><pattern id="sc" width="50" height="14" patternUnits="userSpaceOnUse"><path fill="#3f9d91" d="M0 0h2v12H0zM10 6h2v6h-2zM20 6h2v6h-2zM30 6h2v6h-2zM40 6h2v6h-2zM0 12h50v2H0z"/></pattern></defs><rect width="100%" height="14" fill="url(#sc)"/></svg>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="no">{{index}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><span class="num" data-col="bpm">{{bpm}}</span><span class="num key" data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span class="num start" data-col="start">{{start}}</span><span class="off" data-col="offset">{{offset}}</span></div>
+<!--/tracks-->
+</div>
+</section>
+<svg class="keys" viewBox="0 0 1016 86" aria-hidden="true"><g font-family="Bahnschrift, sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="#7df3e1"><path fill="#000" d="M114 18h92v50H114z"/><path fill="#1d1f24" d="M116 24h88v42H116z"/><path fill="#555962" d="M116 24h88v3H116z"/><text x="160" y="52">1</text><path fill="#000" d="M210 18h92v50H210z"/><path fill="#33363d" d="M212 20h88v44H212z"/><path fill="#555962" d="M212 20h88v3H212z"/><text x="256" y="49">2</text><path fill="#000" d="M306 18h92v50H306z"/><path fill="#33363d" d="M308 20h88v44H308z"/><path fill="#555962" d="M308 20h88v3H308z"/><text x="352" y="49">3</text><path fill="#000" d="M402 18h92v50H402z"/><path fill="#33363d" d="M404 20h88v44H404z"/><path fill="#555962" d="M404 20h88v3H404z"/><text x="448" y="49">4</text><path fill="#000" d="M498 18h92v50H498z"/><path fill="#33363d" d="M500 20h88v44H500z"/><path fill="#555962" d="M500 20h88v3H500z"/><text x="544" y="49">5</text><path fill="#000" d="M594 18h92v50H594z"/><path fill="#33363d" d="M596 20h88v44H596z"/><path fill="#555962" d="M596 20h88v3H596z"/><text x="640" y="49">6</text></g><path fill="#000" d="M706 16h196v54H706z"/><path fill="#26282d" d="M710 20h188v46H710z"/><path fill="#000" d="M722 36h164v14H722z"/><path fill="#4a4d55" d="M710 20h188v3H710zM722 50h164v2H722z"/><g fill="#8b9099"><circle cx="50" cy="43" r="9"/><circle cx="966" cy="43" r="9"/></g><path stroke="#15161a" stroke-width="3" d="M44 37l12 12M972 37l-12 12"/></svg>
+</div>
+</body>
+</html>

@@ -5,7 +5,7 @@
 <meta name="mixliner:played-time" content="{{played_time_sec}}">
 <meta name="mixliner:width" content="760">
 <meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;offset=経過;start=曲ごとの開始時刻;label=レーベル;comment=コメント">
-<meta name="mixliner:hidden" content="album genre bpm key offset label comment">
+<meta name="mixliner:hidden" content="album genre bpm key start label comment">
 <meta name="mixliner:group" content="Kawaii Future">
 <title>{{title}}</title>
 <style>
@@ -46,7 +46,7 @@ h1 { margin: 6px 0 2px; font-weight: 700; font-family: "UD デジタル 教科�
 .main span:empty { display: none; }
 .side { flex: none; display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: #6f7c86; font-variant-numeric: tabular-nums; }
 .side span:empty { display: none; }
-.start { min-width: 44px; text-align: right; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 15px; color: #44505a; }
+.off { min-width: 68px; text-align: right; font-weight: 700; font-family: "UD デジタル 教科書体 NK", "UD デジタル 教科書体 NK-B", sans-serif; font-size: 15px; color: #44505a; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
 </style>
@@ -59,7 +59,7 @@ h1 { margin: 6px 0 2px; font-weight: 700; font-family: "UD デジタル 教科�
 </header>
 <div class="list">
 <!--tracks-->
-<div class="row"><div class="no">{{index}}</div><div class="art" data-col="artwork"><img src="{{artwork}}" alt=""></div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span></div></div>
+<div class="row"><div class="no">{{index}}</div><div class="art" data-col="artwork"><img src="{{artwork}}" alt=""></div><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span><span data-col="start">{{start}}</span><span class="off" data-col="offset">{{offset}}</span></div></div>
 <!--/tracks-->
 </div>
 </body>

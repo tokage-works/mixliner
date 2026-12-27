@@ -16,6 +16,7 @@
     "allow-set-preview-typing",
     "allow-copy-preview-export",
     "allow-save-preview-export",
-    "allow-open-templates-folder"
+    "allow-manage-template",
+    "allow-templates-changed"
   ]
 }

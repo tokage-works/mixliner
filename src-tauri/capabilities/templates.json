@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "templates",
+  "description": "テンプレートの管理の画面から呼べる関数（app/mod.rs の TEMPLATES_COMMANDS と一致させる）",
+  "windows": [
+    "templates"
+  ],
+  "permissions": [
+    "allow-get-templates",
+    "allow-show-template",
+    "allow-copy-template-prompt",
+    "allow-save-template-prompt",
+    "allow-copy-template-html",
+    "allow-save-template-html",
+    "allow-pick-template-file",
+    "allow-check-template",
+    "allow-copy-fix-prompt",
+    "allow-save-template",
+    "allow-rename-template",
+    "allow-delete-template",
+    "allow-open-templates-folder"
+  ]
+}

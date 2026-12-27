@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-template-file"
+description = "Enables the pick_template_file command without any pre-configured scope."
+commands.allow = ["pick_template_file"]
+
+[[permission]]
+identifier = "deny-pick-template-file"
+description = "Denies the pick_template_file command without any pre-configured scope."
+commands.deny = ["pick_template_file"]

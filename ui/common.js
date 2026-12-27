@@ -71,8 +71,52 @@ function isImeKey(event) {
   return event.isComposing || event.keyCode === 229;
 }
 
-// WebView の既定の動き（戻る・進む、自動スクロール、拡大、ドラッグ）を止める。起動時に 1 回呼ぶ
+// 文字を打つ欄か（選ぶ欄、チェックボックス、ラジオボタンは含まない）
+function isTextField(target) {
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && target.type !== "checkbox" && target.type !== "radio")
+  );
+}
+
+// ブラウザの機能（検索、再読み込み、カーソルブラウズ、印刷、保存、拡大、戻る・進むなど）を呼ぶキーか
+const BROWSER_KEYS = new Set(["F3", "F5", "F7", "BrowserBack", "BrowserForward", "BrowserRefresh"]);
+const BROWSER_CTRL_KEYS = new Set([..."fghjoprsu+-=0"]);
+function isBrowserKey(event) {
+  if (BROWSER_KEYS.has(event.key)) return true;
+  if (event.altKey) return !event.ctrlKey && (event.key === "ArrowLeft" || event.key === "ArrowRight");
+  return event.ctrlKey && BROWSER_CTRL_KEYS.has(event.key.toLowerCase());
+}
+
+// 文字を選べる所（styles.css の user-select: text と同じ）
+const SELECTABLE = "input, textarea, .toast, .about-build";
+
+// WebView の既定の動き（右クリックのメニュー、ブラウザのキー、文字の選択、戻る・進む、自動スクロール、拡大、ドラッグ）を止める。
+// 起動時に、ほかのイベントを受け始める前に 1 回呼ぶ。伝わるのは止めないので、画面ごとの F5 や右クリックの処理はそのまま動く
 function guardBrowserBehavior() {
+  // 右クリックのメニューとブラウザのキーは、ネイティブ側（host.rs の harden）でも止めている。
+  // 子ウィンドウでは、その設定が最初の読み込みに間に合わないことがあるので、ここでも止める
+  window.addEventListener("contextmenu", (event) => event.preventDefault(), true);
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      // Ctrl+A で画面の文字や見本の枠が青く反転しないようにする
+      const selectsAll = event.ctrlKey && !event.altKey && event.key.toLowerCase() === "a";
+      if (isBrowserKey(event) || (selectsAll && !isTextField(event.target))) event.preventDefault();
+    },
+    true,
+  );
+  // 選んだ文字の反転は、ほかの所を押したら消す（選べない所を押しても、WebView は消さない）
+  window.addEventListener(
+    "mousedown",
+    (event) => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) return;
+      if (event.target.closest?.(SELECTABLE) || isTextField(document.activeElement)) return;
+      selection.removeAllRanges();
+    },
+    true,
+  );
   // 変換中の Esc（変換の取り消し）で、開いているダイアログ（<dialog>）が閉じないようにする。
   // 変換の終わりと Esc の順は WebView で違うことがあるので、変換中か、直前のキーが変換中のものか、変換が終わった直後かを見る
   let composing = false;
@@ -128,10 +172,17 @@ function guardBrowserBehavior() {
   );
   // 要素のドラッグ（入力欄の中の文字のドラッグは残す）
   window.addEventListener("dragstart", (event) => {
-    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
-      event.preventDefault();
-    }
+    if (!isTextField(event.target)) event.preventDefault();
   });
+  // 落とせるのは、入力欄への文字だけ。ファイルなどは禁止の印にする（落としたファイルを開きに行かないように）
+  for (const type of ["dragover", "drop"]) {
+    window.addEventListener(type, (event) => {
+      const files = event.dataTransfer?.types.includes("Files");
+      if (!files && isTextField(event.target)) return;
+      event.preventDefault();
+      if (type === "dragover" && event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    });
+  }
 }
 
 // ---- トースト ----
@@ -139,12 +190,17 @@ function guardBrowserBehavior() {
 let toastTimer = 0;
 // 出しているトーストを消すまでの時間
 let toastMs = 0;
+// クリックで閉じるまでの待ち（bindToast）
+let toastClosing = 0;
+// この間に続けて押されたら、ダブルクリックとみなす
+const DOUBLE_CLICK_MS = 500;
 
 // トーストに箇条書きで出す警告の数
 const TOAST_WARNING_LIMIT = 10;
 
 function showToast(message, warnings, isError) {
   const toast = $("toast");
+  clearTimeout(toastClosing);
   toast.textContent = "";
   toast.classList.toggle("is-error", Boolean(isError));
   const p = document.createElement("p");
@@ -176,14 +232,25 @@ function startToastTimer() {
   toastTimer = setTimeout(() => ($("toast").hidden = true), toastMs);
 }
 
-// トーストをクリックで閉じる。文字を選んだとき（写すため）は閉じない。
+// トーストをクリックで閉じる。文字を選んだとき（写すため）は閉じない。ダブルクリックでも選べるよう、少し待ってから閉じる
+// （すぐ閉じると、2 回目の押下が下の一覧や入力欄に当たる）。閉じたら、押す前の所へフォーカスを戻す。
 // マウスを置いている間は消さない（読んだり写したりしている途中で消えないように）。起動時に 1 回呼ぶ
 function bindToast() {
-  $("toast").addEventListener("mouseenter", () => clearTimeout(toastTimer));
-  $("toast").addEventListener("mouseleave", startToastTimer);
-  $("toast").addEventListener("click", () => {
-    if (String(window.getSelection() ?? "") !== "") return;
-    $("toast").hidden = true;
+  const toast = $("toast");
+  let back = null;
+  toast.addEventListener("mouseenter", () => clearTimeout(toastTimer));
+  toast.addEventListener("mouseleave", startToastTimer);
+  toast.addEventListener("mousedown", () => {
+    clearTimeout(toastClosing);
+    if (document.activeElement !== document.body) back = document.activeElement;
+  });
+  toast.addEventListener("click", () => {
+    clearTimeout(toastClosing);
+    toastClosing = setTimeout(() => {
+      if (String(window.getSelection() ?? "") !== "") return;
+      toast.hidden = true;
+      if (document.activeElement === document.body) back?.focus({ preventScroll: true });
+    }, DOUBLE_CLICK_MS);
   });
 }
 

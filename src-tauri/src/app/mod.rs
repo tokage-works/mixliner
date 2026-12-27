@@ -15,6 +15,8 @@ mod library;
 mod links;
 mod preview;
 mod ranking;
+mod sample;
+mod template_manager;
 mod templates;
 
 use std::collections::{HashMap, HashSet};
@@ -67,6 +69,7 @@ pub use library::LIBRARY_DIR;
 pub use links::LINKS;
 use preview::PreviewState;
 use ranking::RankingState;
+use template_manager::TemplatesStamp;
 use templates::{sorted_names, template_fallback_warning, TemplateChecks};
 
 /// 選んだ曲を保存するときの種類の表示
@@ -116,6 +119,7 @@ pub const MAIN_COMMANDS: &[&str] = &[
     "set_settings",
     "open_preview",
     "open_ranking",
+    "open_template_manager",
     "apply_update",
     "export_bundle",
     "import_bundle",
@@ -139,7 +143,8 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
     "copy_preview_image",
     "freeze_preview",
     "save_preview_html",
-    "open_templates_folder",
+    "manage_template",
+    "templates_changed",
 ];
 
 /// よく掛けた曲の画面から呼べる関数
@@ -152,11 +157,29 @@ pub const RANKING_COMMANDS: &[&str] = &[
     "freeze_ranking",
 ];
 
+/// テンプレートの管理の画面から呼べる関数
+pub const TEMPLATES_COMMANDS: &[&str] = &[
+    "get_templates",
+    "show_template",
+    "copy_template_prompt",
+    "save_template_prompt",
+    "copy_template_html",
+    "save_template_html",
+    "pick_template_file",
+    "check_template",
+    "copy_fix_prompt",
+    "save_template",
+    "rename_template",
+    "delete_template",
+    "open_templates_folder",
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
     Main,
     Preview,
     Ranking,
+    Templates,
 }
 
 /// セトリ編集・画像化で直した内容が消える操作。消す前に確かめるときの文を決める。
@@ -203,6 +226,15 @@ pub trait Host: Send + Sync {
         type_label: &str,
         extension: &str,
     ) -> Option<String>;
+    /// 読むファイルを尋ねる。title はダイアログの見出し、type_label は extensions の種類の名前。取り消されたら None
+    fn ask_open_file(
+        &self,
+        window: WindowKind,
+        directory: &str,
+        title: &str,
+        type_label: &str,
+        extensions: &[&str],
+    ) -> Option<String>;
     /// フォルダを尋ねる。title はダイアログの見出し。取り消されたら None
     fn ask_folder(&self, window: WindowKind, directory: &str, title: &str) -> Option<String>;
     /// セトリ画像のウィンドウを開く（開いていれば読み直す）。serial は毎回増える番号（URL の ?v= に使う）
@@ -213,6 +245,11 @@ pub trait Host: Send + Sync {
     fn open_ranking(&self, serial: u64) -> bool;
     /// よく掛けた曲のウィンドウが開いているか
     fn ranking_is_open(&self) -> bool;
+    /// テンプレートの管理のウィンドウを開く。開いていれば、読み直さずに前に出す（書きかけの文を消さないため）。
+    /// from は開いた元のウィンドウ（閉じたらそこへ戻す）
+    fn open_templates(&self, from: WindowKind) -> bool;
+    /// テンプレートの管理のウィンドウが開いているか
+    fn templates_is_open(&self) -> bool;
     /// window（Preview か Ranking）の、clip の範囲を PNG で撮る
     fn capture(
         &self,
@@ -284,6 +321,10 @@ struct State {
     /// よく掛けた曲のウィンドウの内容（get_ranking が作る）
     ranking: Option<RankingState>,
     ranking_serial: u64,
+    /// セトリ編集・画像化が最後に読んだときの、テンプレートのフォルダの様子（template_manager.rs）
+    templates_seen: TemplatesStamp,
+    /// テンプレートの管理のウィンドウで、次に選ぶ名前
+    template_focus: Option<String>,
     last_save_dir: String,
     update: Option<UpdateStatus>,
 }
@@ -470,6 +511,8 @@ impl Application {
                 preview_serial: 0,
                 ranking: None,
                 ranking_serial: 0,
+                templates_seen: Vec::new(),
+                template_focus: None,
                 last_save_dir: String::new(),
                 update: None,
             }),
@@ -556,6 +599,7 @@ impl Application {
             WindowKind::Main => MAIN_COMMANDS,
             WindowKind::Preview => PREVIEW_COMMANDS,
             WindowKind::Ranking => RANKING_COMMANDS,
+            WindowKind::Templates => TEMPLATES_COMMANDS,
         };
         if !allowed.contains(&name) {
             return None;
@@ -571,6 +615,9 @@ impl Application {
             "set_settings" => self.set_settings(arg(0)),
             "open_preview" => self.open_preview(arg(0), arg(1)),
             "open_ranking" => self.open_ranking(),
+            "open_template_manager" => self.open_template_manager(),
+            "manage_template" => self.manage_template(arg(0)),
+            "templates_changed" => self.templates_changed(),
             "open_templates_folder" => self.open_templates_folder(),
             "apply_update" => self.apply_update(),
             "export_bundle" => self.export_bundle(arg(0)),
@@ -597,6 +644,18 @@ impl Application {
             "save_ranking_image" => self.save_ranking_image(arg(0)),
             "copy_ranking_image" => self.copy_ranking_image(arg(0)),
             "freeze_ranking" => self.freeze_ranking(arg(0)),
+            "get_templates" => self.get_templates(),
+            "show_template" => self.show_template(arg(0)),
+            "copy_template_prompt" => self.copy_template_prompt(arg(0)),
+            "save_template_prompt" => self.save_template_prompt(arg(0)),
+            "copy_template_html" => self.copy_template_html(arg(0)),
+            "save_template_html" => self.save_template_html(arg(0)),
+            "pick_template_file" => self.pick_template_file(),
+            "check_template" => self.check_template(arg(0)),
+            "copy_fix_prompt" => self.copy_fix_prompt(arg(0)),
+            "save_template" => self.save_template(arg(0)),
+            "rename_template" => self.rename_template(arg(0)),
+            "delete_template" => self.delete_template(arg(0)),
             _ => return None,
         };
         Some(value)
@@ -1179,6 +1238,7 @@ impl Application {
             WindowKind::Main => false,
             WindowKind::Preview => !self.host.preview_is_open(),
             WindowKind::Ranking => !self.host.ranking_is_open(),
+            WindowKind::Templates => !self.host.templates_is_open(),
         };
         if closed {
             return None;

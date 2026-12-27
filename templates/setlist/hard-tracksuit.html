@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre key label comment">
+<meta name="mixliner:group" content="ハードコア / トランス">
+<title>{{title}}</title>
+<style>
+/* 1990 年代のガバのジャージの上着に寄せる。前のファスナーを開いて平らに広げた形。左右が 2 本線の袖、その内側が前身頃とファスナー、
+   中央の桃色が背中の裏地の一面で、そこに曲目を刷る。襟の織りタグに日付と曲数。色は緑と桃色の 2 色（ほかは白と縫い糸） */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #e3e8e4; }
+body { position: relative; width: 1080px; margin: 0; padding: 0 0 96px; color: #07301f;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25;
+  /* 左から：床、袖（2 本線）、すき間、前身頃、ファスナーの布、裏地。右は左の鏡 */
+  background: linear-gradient(90deg, #e3e8e4 16px, #003f28 16px 18px, transparent 18px 38px, #ff62a4 38px 54px, transparent 54px 64px, #ff62a4 64px 80px, transparent 80px 114px, #003f28 114px 116px, #e3e8e4 116px 130px, #003f28 130px 132px, transparent 132px 184px, #003f28 184px 210px, #ff62a4 210px 870px, #003f28 870px 896px, transparent 896px 948px, #003f28 948px 950px, #e3e8e4 950px 964px, #003f28 964px 966px, transparent 966px 1000px, #ff62a4 1000px 1016px, transparent 1016px 1026px, #ff62a4 1026px 1042px, transparent 1042px 1062px, #003f28 1062px 1064px, #e3e8e4 1064px),
+    repeating-linear-gradient(90deg, #007049 0 1px, #007d50 1px 3px); }
+.neck, .hem { position: absolute; left: 0; display: block; }
+.neck { top: 0; } .hem { bottom: 0; }
+/* ファスナーの務歯（むし） */
+.zip { position: absolute; top: 260px; bottom: 84px; width: 12px; background: repeating-linear-gradient(0deg, #f7f9f8 0 5px, transparent 5px 9px); }
+.zl { left: 198px; } .zr { right: 198px; }
+/* 襟の織りタグ。両端を桃色の糸で縫い留める */
+.label { position: absolute; left: 50%; top: 76px; width: 236px; margin-left: -118px; padding: 7px 16px 7px; background: #fff; color: #004a2f; text-align: center; font-size: 15px; font-weight: 700; line-height: 1.3; box-shadow: 0 2px 0 rgba(0,40,25,.45); }
+.label::before, .label::after { content: ""; position: absolute; top: 5px; bottom: 5px; width: 0; border-left: 2px dashed #00754a; }
+.label::before { left: 6px; } .label::after { right: 6px; }
+.label > span { display: block; }
+.back { position: relative; margin: 0 232px; padding-top: 146px; }
+header { min-height: 128px; display: flex; align-items: center; gap: 20px; padding: 0 0 14px; }
+header svg { flex: none; display: block; }
+h1 { margin: 0; font-family: "Arial Black", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 33px; font-weight: 700; line-height: 1.14; letter-spacing: -.01em; overflow-wrap: anywhere; word-break: keep-all; }
+.by { margin: 5px 0 0; font-size: 20px; font-weight: 700; line-height: 1.25; }
+.by:empty { display: none; }
+/* 背中の刷り。行の間はミシン目 */
+.list { border-top: 6px solid #00754a; border-bottom: 6px solid #00754a; }
+.row { display: flex; align-items: center; height: 32px; white-space: nowrap; background: linear-gradient(90deg, #00754a 0 7px, transparent 7px) 0 100%/11px 1px repeat-x; }
+.row:last-child { background: none; }
+.time { flex: none; width: 78px; text-align: right; font-family: "Arial Black", "Yu Gothic UI", sans-serif; font-size: 19px; line-height: 1; font-variant-numeric: tabular-nums; }
+.start { flex: none; width: 48px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.no { flex: none; width: 28px; margin-right: 12px; text-align: right; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.main > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.more span { margin-right: 10px; }
+.title { flex: 0 1 auto; font-size: 17px; font-weight: 700; line-height: 1.35; }
+.artist { flex: 0 2 auto; font-size: 13px; }
+/* 足した項目は、曲名とアーティストの残りの幅に 1 続きで入れる */
+.more { flex: 1 1 0; line-height: 1.5; text-overflow: ellipsis; font-size: 12px; }
+.main span:empty, .side span:empty { display: none; }
+.side { flex: none; display: flex; align-items: baseline; gap: 12px; margin-left: 12px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+</style>
+</head>
+<body>
+<svg class="neck" width="1080" height="262" viewBox="0 0 1080 262" fill="none" aria-hidden="true">
+<defs><pattern id="kn" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 0H3V3H0Z" fill="#007d50"/><path d="M0 0H1V3H0Z" fill="#007049"/></pattern><pattern id="rib" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 0H9V9H0Z" fill="#00754a"/><path d="M0 0H3V9H0Z" fill="#004a2f"/></pattern>
+<g id="half"><path d="M404 30C320 50 226 66 142 96 66 124 20 186 16 262H116L123 236 130 262H540V110Z" fill="url(#kn)"/><path d="M404 30C320 50 226 66 142 96 66 124 20 186 17 262M115 262 123 234 131 262" stroke="#003f28" stroke-width="2"/>
+<path d="M392 42C306 60 222 78 146 112 82 142 48 196 46 262M396 66C318 82 238 100 166 134 106 164 74 206 72 262" stroke="#ff62a4" stroke-width="16"/>
+<path d="M123 234C150 176 226 110 330 88" stroke="#003f28" stroke-width="2"/><path d="M129 236C156 182 230 117 332 95" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M418 74C300 96 208 150 204 262H542V74Z" fill="#ff62a4"/>
+<path d="M414 78C300 100 200 150 197 262" stroke="#003f28" stroke-width="26"/><path d="M417 82C304 104 207 154 204 262" stroke="#f7f9f8" stroke-width="12" stroke-dasharray="5 4"/>
+</g></defs>
+<path d="M0 0H1080V262H0Z" fill="#e3e8e4"/>
+<use href="#half"/><use href="#half" transform="matrix(-1 0 0 1 1080 0)"/>
+<path d="M430 2 388 26C396 58 402 74 412 92 456 112 500 118 540 118S624 112 668 92C678 74 684 58 692 26L650 2C624 22 580 34 540 34S456 22 430 2Z" fill="url(#rib)" stroke="#003f28" stroke-width="2"/><path d="M400 58C440 76 490 84 540 84S640 76 680 58" stroke="#ff62a4" stroke-width="7"/>
+</svg>
+<div class="zip zl"></div><div class="zip zr"></div>
+<div class="label"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} TRACKS</span></div>
+<div class="back">
+<header>
+<svg width="116" height="116" viewBox="0 0 116 116" fill="none" aria-hidden="true"><defs><path id="arc" d="M20 62a38 38 0 0 1 76 0"/></defs>
+<circle cx="58" cy="58" r="57" fill="#003f28"/><circle cx="58" cy="58" r="54" stroke="#fff" stroke-width="5" stroke-dasharray="2 1.2"/><circle cx="58" cy="58" r="49" fill="#00754a"/>
+<text font-family="Arial Black" font-size="13.5" fill="#fff" text-anchor="middle" letter-spacing=".5"><textPath href="#arc" startOffset="50%">HARDCORE</textPath></text>
+<path d="M40 88 30 98M76 88 86 98" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="58" cy="72" r="24" fill="#fff"/><circle cx="58" cy="72" r="21" stroke="#003f28" stroke-width="3" stroke-dasharray="5 6"/><circle cx="58" cy="72" r="16" fill="#ff62a4"/><circle cx="58" cy="72" r="16" stroke="#003f28" stroke-width="1.5"/><path d="M58 59 61.5 68H71L63.5 74 66 83 58 77.5 50 83 52.5 74 45 68H54.5Z" fill="#fff"/></svg>
+<div><h1>{{title}}</h1><p class="by">{{dj}}</p></div>
+</header>
+<div class="list">
+<!--tracks-->
+<div class="row"><span class="time" data-col="offset">{{offset}}</span><span class="start" data-col="start">{{start}}</span><span class="no">{{index}}</span><div class="main"><span class="title">{{title}}</span><span class="artist" data-col="artist">{{artist}}</span><span class="more"><span data-col="album">{{album}}</span><span data-col="genre">{{genre}}</span><span data-col="label">{{label}}</span><span data-col="comment">{{comment}}</span></span></div><div class="side"><span data-col="bpm">{{bpm}}</span><span data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</span></div></div>
+<!--/tracks-->
+</div>
+</div>
+<svg class="hem" width="1080" height="84" viewBox="0 0 1080 84" fill="none" aria-hidden="true"><path d="M0 40H1080V84H0Z" fill="#e3e8e4"/><path d="M16 24H116V70H16ZM130 24H950V70H130ZM964 24h100v46H964z" fill="url(#rib)" stroke="#003f28" stroke-width="2"/><path d="M17 44H115M131 44H949M965 44h98" stroke="#ff62a4" stroke-width="7"/><path d="M196 0h16v28h-16zM868 0h16v28h-16z" fill="#f7f9f8" stroke="#003f28" stroke-width="2"/><path d="M200 20h8v26h-8zM872 20h8v26h-8z" fill="#c9d3ce" stroke="#003f28" stroke-width="2"/></svg>
+</body>
+</html>

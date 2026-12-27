@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:played-time" content="{{played_time_sec}}">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;offset=経過;start=曲ごとの開始時刻;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="start album genre bpm label comment">
+<meta name="mixliner:group" content="アニソン / ボカロ">
+<title>{{title}}</title>
+<style>
+/* カラオケの部屋に寄せる。上はテレビ（採点の音程バーと、歌った所まで色が変わる白いふちの歌詞）、
+   下は選曲の端末（予約の一覧と、キー・テンポ・音量のボタン） */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #c9d3dc; }
+body { width: max-content; min-width: 1080px; margin: 0; padding: 20px 24px 24px; background: #c9d3dc; color: #1c2733;
+  font-family: "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.25; }
+/* 題名の長さでページが広がらないよう、幅は表の側で決める */
+.tv { position: relative; contain: inline-size; border: 12px solid #15171b; border-bottom-width: 20px; border-radius: 10px; background: #16245a; overflow: hidden; }
+.tv > svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 340px; }
+/* 列を足してテレビが広がったら、右に同じ夜景を継ぎ足す */
+.tv > .view { width: 1008px; overflow: visible; }
+.tv > .pitch { top: 0; bottom: auto; height: 84px; }
+.lyric { position: relative; min-height: 340px; padding: 112px 40px 26px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; font-family: "Meiryo", "Yu Gothic UI", sans-serif; font-weight: 700; }
+/* 歌詞の文字。歌う前は白に紺のふち、歌った所は桃色に白のふち */
+.line { position: relative; align-self: flex-start; font-size: 66px; line-height: 1.24; }
+.line > * { margin: 0; font-size: inherit; font-weight: 700; overflow-wrap: anywhere; word-break: auto-phrase; paint-order: stroke fill; -webkit-text-stroke: 12px #0a1238; }
+.line > .sung { position: absolute; inset: 0; color: #ff5fa0; -webkit-text-stroke: 12px #fff; clip-path: polygon(-10px -10px, 57% -10px, 57% 1.24em, -10px 1.24em); }
+.credit { align-self: flex-end; margin: 10px 0 0; font-size: 24px; line-height: 1.3; paint-order: stroke fill; -webkit-text-stroke: 6px #0a1238; }
+.credit span:empty { display: none; }
+.credit > span:not(:empty) ~ span:not(:empty)::before { content: "　"; }
+/* 端末 */
+.pad { margin-top: 18px; padding: 14px 14px 16px; background: #f5f7f9; border: 1px solid #98a5b1; border-bottom: 7px solid #a9b5c0; border-radius: 18px; display: flex; gap: 14px; }
+.tabs { display: flex; gap: 4px; align-items: flex-end; font-weight: 700; font-size: 15px; }
+.tabs span { padding: 6px 18px 5px; border-radius: 8px 8px 0 0; background: #d5dde5; color: #46545f; }
+.tabs .on { padding: 9px 26px 8px; background: #f08300; color: #1c1206; font-size: 19px; }
+.tabs .n { margin-left: auto; padding: 4px 0; background: none; color: #1c2733; font-size: 16px; }
+.tabs b { font-size: 24px; line-height: 1; margin: 0 3px; }
+table { table-layout: fixed; width: 864px; border-collapse: collapse; background: #fff; border: 2px solid #f08300; border-top-width: 5px; }
+th { height: 26px; padding: 0 10px; background: #fff0db; color: #6b4310; font-size: 13px; font-weight: 700; text-align: left; white-space: nowrap; overflow: hidden; }
+td { height: 33px; padding: 0 10px; border-top: 1px solid #d3dce4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; font-size: 14px; }
+tr:nth-child(even) td { background: #eef5fa; }
+th[data-col="index"] { width: 78px; } th[data-col="offset"] { width: 86px; } th[data-col="start"] { width: 66px; } th[data-col="title"] { width: 418px; } th[data-col="artist"] { width: 216px; }
+th[data-col="key"] { width: 66px; } th[data-col="bpm"] { width: 60px; } th[data-col="album"], th[data-col="comment"] { width: 170px; } th[data-col="genre"], th[data-col="label"] { width: 130px; }
+td[data-col="title"] { font-size: 17px; font-weight: 700; }
+td[data-col="offset"] { font-family: "Segoe UI", "Yu Gothic UI", sans-serif; font-size: 17px; font-weight: 700; color: #0b5ea8; }
+th[data-col="offset"], td[data-col="offset"] { padding-left: 0; text-align: right; }
+/* 予約の順番の札。1 曲目は「演奏中」 */
+.no { display: block; width: 58px; height: 23px; border-radius: 4px; background: #dfe7ee; color: #2f3d49; font-weight: 700; line-height: 23px; text-align: center; }
+tbody tr:first-child .no { background: #d3202f; color: #fff; font-size: 0; }
+tbody tr:first-child .no::before { content: "演奏中"; font-size: 14px; }
+.kn { display: inline-block; min-width: 2ch; text-align: right; }
+.kn:empty { display: none; }
+.keys { flex: 1; min-width: 100px; }
+.keys svg { display: block; width: 116px; height: 486px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<div class="tv">
+<svg class="view" viewBox="0 0 1008 340" aria-hidden="true"><g id="bay"><path fill="#16245a" d="M0 0h1008v340H0z"/><path fill="#1e3172" d="M0 96q500-36 1008 0v244H0z"/><path fill="#2a4189" d="M0 150q500-28 1008 0v190H0z"/><path fill="#111b49" d="M0 232V209h30V177h38V214h18V195h18V186h18V216h24V191h18V214h38V213h24V215h38V204h18V182h18V215h38V216h24V200h24V209h38V182h18V183h30V212h24V195h24V183h18V182h18V179h18V187h24V198h38V181h38V195h38V203h30V174h24V213h24V185h30V197h38V200h38V211h18V208h38V209h30V192h38V236H0z"/><path stroke="#ffd76a" stroke-width="3" stroke-dasharray="3 23" d="M4 222h1000"/><path stroke="#ffd76a" stroke-width="3" stroke-dasharray="3 41" d="M20 212h980"/><path stroke="#f59ab5" stroke-width="3" stroke-dasharray="3 97" d="M60 202h900"/><path fill="#0f1a4a" d="M0 232h1008v108H0z"/><path stroke="#41599f" stroke-width="2" d="M60 252h90M240 262h140M470 248h70M640 268h150M850 254h100M110 288h170M20 320h90M330 316h120"/><path stroke="#ffd76a" stroke-width="2" d="M826 246h40M832 256h30M838 266h22"/><g fill="none" stroke="#8fa6e6" stroke-width="2"><circle cx="150" cy="158" r="66" stroke-width="3"/><circle cx="150" cy="158" r="54"/><path d="M150 158L216 158M150 158L207.2 191M150 158L183 215.2M150 158L150 224M150 158L117 215.2M150 158L92.8 191M150 158L84 158M150 158L92.8 125M150 158L117 100.8M150 158L150 92M150 158L183 100.8M150 158L207.2 125"/><path stroke-width="4" d="M150 158l-34 76M150 158l34 76"/></g><circle cx="150" cy="158" r="66" fill="none" stroke="#ffd76a" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 34.56"/><g fill="none" stroke="#b9c7f2"><path stroke-width="7" d="M520 92v148M760 92v148"/><path stroke-width="4" d="M320 214h640"/><path stroke-width="2.500" d="M330 212Q470 190 520 96q60 100 120 100T760 96q50 94 190 116"/><path stroke-width="1.200" d="M380 204v10M420 194v20M460 172v42M490 142v72M550 140v74M580 168v46M610 186v28M640 196v18M670 186v28M700 168v46M730 140v74M790 142v72M820 172v42M860 194v20M900 204v10"/></g></g><use href="#bay" x="1008"/><use href="#bay" x="2016"/><circle cx="846" cy="112" r="24" fill="#f7eecb"/></svg>
+<svg class="pitch" viewBox="0 0 1008 84" preserveAspectRatio="none" aria-hidden="true"><path fill="#0a1238" d="M0 0h1008v76H0z"/><path stroke="#2f427f" d="M0 14h1008M0 26h1008M0 38h1008M0 50h1008M0 62h1008"/><g stroke-linecap="round"><path stroke="#7286c4" stroke-width="9" d="M482 20h28M542 20h24M578 32h40M630 44h18M668 44h56M738 56h28M798 44h24M834 32h40M886 20h18M924 32h56M994 44h28"/><path stroke="#fff" stroke-width="11" d="M30 44h24M66 32h40M118 32h18M156 20h56M226 32h28M286 44h24M322 56h40M374 44h18M412 32h56"/><path stroke="#ff5fa0" stroke-width="7" d="M30 44h24M66 32h40M118 32h18M156 20h56M226 32h28M286 44h24M322 56h40M374 44h18M412 32h56"/></g><path stroke="#ffd76a" stroke-width="3" d="M496 4v68"/><path fill="#ffd76a" d="M488 2h16l-8 10z"/></svg>
+<div class="lyric"><div class="line"><h1>{{title}}</h1><div class="sung" aria-hidden="true">{{title}}</div></div>
+<p class="credit"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span></p></div>
+</div>
+<div class="pad">
+<div class="list">
+<div class="tabs"><span class="on">予約リスト</span><span>曲名</span><span>歌手名</span><span>りれき</span><span class="n">予約<b>{{track_count}}</b>曲</span></div>
+<table>
+<thead><tr><th data-col="index">順番</th><th data-col="offset">経過</th><th data-col="start">時刻</th><th data-col="title">曲名</th><th data-col="artist">歌手名</th><th data-col="key">キー</th><th data-col="bpm">BPM</th><th data-col="album">アルバム</th><th data-col="genre">ジャンル</th><th data-col="label">レーベル</th><th data-col="comment">メモ</th></tr></thead>
+<tbody>
+<!--tracks-->
+<tr><td data-col="index"><span class="no">{{index}}</span></td><td data-col="offset">{{offset}}</td><td data-col="start">{{start}}</td><td data-col="title">{{title}}</td><td data-col="artist">{{artist}}</td><td data-col="key"><span class="kn">{{key_num}}</span>{{key_letter}}</td><td data-col="bpm">{{bpm}}</td><td data-col="album">{{album}}</td><td data-col="genre">{{genre}}</td><td data-col="label">{{label}}</td><td data-col="comment">{{comment}}</td></tr>
+<!--/tracks-->
+</tbody>
+</table>
+</div>
+<div class="keys" aria-hidden="true"><svg viewBox="0 0 116 486" font-family="Yu Gothic UI" font-weight="700" text-anchor="middle">
+<g fill="#33414d" font-size="14"><text x="58" y="14">キー</text><text x="58" y="100">テンポ</text><text x="58" y="186">音量</text></g>
+<g stroke="#8d9ba8" stroke-width="1.5"><path fill="#fff" d="M4.500 22h48q5 0 5 5v44q0 5-5 5h-48q-5 0-5-5V27q0-5 5-5z" transform="translate(1)"/><path fill="#fff" d="M63.500 22h46q5 0 5 5v44q0 5-5 5h-46q-5 0-5-5V27q0-5 5-5z"/></g>
+<text x="29" y="60" font-size="30" fill="#0b5ea8" font-family="Segoe UI Symbol">♭</text><text x="86" y="60" font-size="30" fill="#c21f2e" font-family="Segoe UI Symbol">♯</text>
+<g fill="#fff" stroke="#8d9ba8" stroke-width="1.5"><rect x="1.500" y="108" width="55" height="54" rx="5"/><rect x="58.500" y="108" width="55" height="54" rx="5"/><rect x="1.500" y="194" width="55" height="54" rx="5"/><rect x="58.500" y="194" width="55" height="54" rx="5"/></g>
+<path fill="#0b5ea8" d="M18 124v22l-12-11zM32 124v22l-12-11zM12 218h34v6H12z" transform="translate(6)"/><path fill="#c21f2e" d="M76 124v22l12-11zM90 124v22l12-11zM69 218h34v6H69zM83 204h6v34h-6z"/>
+<rect x="1" y="270" width="114" height="50" rx="8" fill="#1a7a42"/><text x="58" y="301" font-size="17" fill="#fff">わりこみ</text>
+<rect x="1" y="332" width="114" height="54" rx="8" fill="#d3202f"/><text x="58" y="365" font-size="17" fill="#fff">演奏中止</text>
+<text x="58" y="412" font-size="14" fill="#33414d">ページ</text><g fill="#fff" stroke="#8d9ba8" stroke-width="1.5"><rect x="1.500" y="420" width="55" height="62" rx="5"/><rect x="58.500" y="420" width="55" height="62" rx="5"/></g><path fill="#33414d" d="M29 440l13 21H16zM86 461l13-21H73z"/>
+</svg></div>
+</div>
+</body>
+</html>
