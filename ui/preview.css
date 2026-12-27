@@ -54,6 +54,16 @@ body.capturing .toast {
   width: 18em;
 }
 
+/* 入れ忘れに気づけるよう、空の間だけ淡く色づける。入力中は普通の欄に戻す */
+.pv-title input:placeholder-shown:not(:focus) {
+  border-color: color-mix(in srgb, var(--cue) 60%, var(--stroke));
+  background-color: color-mix(in srgb, var(--cue) 10%, var(--control));
+}
+
+.pv-title input::placeholder {
+  color: var(--muted);
+}
+
 .pv-dj input {
   width: 12em;
 }

@@ -186,7 +186,8 @@ function renderControls(data) {
   const title = $("title");
   // 入力をまだ送っていない間は、前の値で上書きしない
   if (!headerPending && document.activeElement !== title) title.value = data.title;
-  title.placeholder = data.defaultTitle;
+  // 既定の名前を欄の中に薄く出すと、入力済みに見える。空の欄は CSS で淡く色づける
+  title.title = `空のままだと「${data.defaultTitle}」になります`;
   const djName = $("dj-name");
   if (!headerPending && document.activeElement !== djName) djName.value = data.djName ?? "";
 
