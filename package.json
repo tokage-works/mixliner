@@ -14,8 +14,7 @@
     "clippy": "node scripts/with-target.mjs cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "fmt:check": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
     "cargo": "node scripts/with-target.mjs cargo",
-    "notices": "node scripts/third-party-notices.mjs",
-    "manual": "node scripts/bundle-manual.mjs"
+    "notices": "node scripts/third-party-notices.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.6"

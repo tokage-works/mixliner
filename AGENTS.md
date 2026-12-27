@@ -21,11 +21,11 @@
 
 ## 使うスキル
 
-- Rust と Tauri の設定は `tauri-app`、WebView の中は `webview2-app` スキルに従う。作業を始める前に両方を読み込む
+- Rust と Tauri の設定は `tauri-app`、WebView の中は `webview2-app` スキルに従う。使える環境では、作業を始める前に両方を読み込む（作者の手元のスキルで、このリポジトリには無い。無ければこのファイルと `docs/` の決まりに従う）
 
 ## 状態
 
-v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
+v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
 - 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `TokageWorks.Mixliner`（インストール先 `%LOCALAPPDATA%\TokageWorks.Mixliner`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\mixliner` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
   - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。ダウンロードの後も確かめ続け、さらに新しい版が出たら、そのダウンロードが済んだところで差し替える（入れるのはダウンロードの済んだ版）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ（画面は 30 秒ごとに `get_status` を読み、ボタンを出す）。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`）。入れ替えに失敗すると、Velopack は新しい版を残したまま前の版を起動し直すので、その起動（`handle_startup` の返り値が true）では続けて試さず、今の版で開く（試すと、起動と失敗を繰り返して画面が出ない）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
@@ -55,7 +55,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - 曲の見出しの右の「書き出し」ボタン（2026-12-25）は、右クリックのメニューの書き出しの部分を出す（`openExportMenu`）。
 - 曲の表の上の帯（タイムライン。2026-12-25。`ui/timeline.js`）：曲の長さを横に並べ、選んだ曲と 0:00 の位置を見せる。`timeline.js` は並べて描き、マウスの下の曲を返すだけ（canvas 1 枚。曲ごとの要素は作らない）。選択は `app.js` で、表の行と同じ `clickRow`、`selectRange` を通す。並びは `renderTracks` と幅の変化のときだけ作り直し、選択の変化では描き直すだけにする。決まりは `docs/DESIGN.md` の「帯の決まり」
   - 「ファイル」→「終了」は `quit`。メインのウィンドウを `close()` し、閉じるボタンと同じ道を通す。
-- ウィンドウの位置と大きさ（2026-12-15。`window_state.rs`）：メインとセトリ編集・画像化のそれぞれを `userData/window.json` に物理ピクセルで持つ。隠したまま戻し、最大化は見せるときに行う。タイトルバーがどの作業領域にも見えない位置なら、いちばん重なる作業領域に収める（`fit`）。保存は、閉じるときと、ほかのウィンドウへ移ったとき。壊れたファイルは無かったことにする。
+- ウィンドウの位置と大きさ（2026-12-15。`window_state.rs`）：4 つのウィンドウ（メイン、セトリ編集・画像化、よく掛けた曲、テンプレートの管理）のそれぞれを `userData/window.json` に物理ピクセルで持つ。隠したまま戻し、最大化は見せるときに行う。タイトルバーがどの作業領域にも見えない位置なら、いちばん重なる作業領域に収める（`fit`）。保存は、閉じるときと、ほかのウィンドウへ移ったとき。壊れたファイルは無かったことにする。
   - 覚えた位置が無い（初めて開く）ときは、作業領域に収まるまで縮めて真ん中に置く（`window_state::initial`、`host.rs` の `first_rect`）。子ウィンドウはメインのいるモニターで、メインの真ん中。既定の大きさは 1080p を 150% で使う画面（作業領域 約 1280×672）に入らないため（決定 2026-12-21。対象の画面は `docs/DESIGN.md` の「画面の大きさ」）。
 - 直した内容を消す前の確認（2026-12-15）：`has_unsaved_edits`（セトリ編集・画像化が開いていて、編集か、まだ反映していない入力がある）のときだけ、`Host::confirm_discard` で尋ねる。対象は、両方のウィンドウの `CloseRequested`、`open_preview`、`apply_update`。文は `app/mod.rs` の `Discard`。やめたら `cancelled` を返し、画面は何も出さない。
   - 反映していない入力は、画面が `set_preview_typing` で知らせる（`preview.js` の `syncTyping`）。
@@ -128,7 +128,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
 | `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 20 個、セトリ編集・画像化 12 個、よく掛けた曲 6 個、テンプレートの管理 13 個。2 つ以上のウィンドウで呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`ranking.html` がよく掛けた曲、`templates.html` がテンプレートの管理、`common.js` がどれでも使う関数） |
-| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む）、`bundle-manual.mjs`（`docs/manual/` の使い方を 1 つの HTML にする） |
+| `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |
 | `tools/` | `make_icon.py`（アイコンを作る）、`golden_fixture.py`（架空の DB を作る）。開発時だけ使う Python のスクリプト |
 
 v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expected/` は Python 版で作った）をバイト単位で同じに保つ。コメントの「Python と同じ」はこのため。`py_*`、`nt_*` の関数は Python の標準の関数と同じ結果を返すためのもの。
@@ -137,6 +137,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - key.dpapi は、Python 版が保存したものをそのまま読める形のまま（変える理由が無いため）。
 
 - 例外：2026-12-27 の改名で、出力の中のツール名（`mixliner`）と、HTML の `mixliner:`、`data-mixliner-` を変えた。期待値は、前の期待値の同じ語だけを置き換えた。
+- 例外：2026-12-28 に、`emo-dark` と `emo-light` の CSS のコメントから制作のメモを消した（書き出した HTML に残るため）。期待値も同じ所だけを置き換えた。
 - 例外：JSON は 2026-11-26 にキー（`meta.dj_name`、`tracks[].end_utc`）を足した（ランダムダンスの集計に使う。`docs/output-formats.md`）。既存のキーと値は同じ。期待値は行を足して直した。
 
 ### 画面との境界
@@ -156,7 +157,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。メインの F5 と右クリックは画面の側で受ける。入力欄の右クリックメニュー（コピー・貼り付け）も出ない（Ctrl+C/V で足りるので戻さない。決定 2026-12-04）。
 - WebView2 を使えないときは、`shell::WEBVIEW_ERROR` を出して終わる。ランタイムが無いことは組み立ての前に確かめ、メインのウィンドウを作れなかったことは `setup` の中で受ける（`setup` がエラーを返すと、Tauri は panic で終え、`build()` の Err には来ない）。
 - 描画プロセスが落ちたら読み直す（`recover_from_crash`。10 秒のうちに続けて落ちたら読み直さない）。セトリの編集はアプリの側にあるので戻る。
-- 最小化の間の描画は止めていない。動き続ける表示が無く、使うのは 30 秒ごとの `get_status` だけのため。動き続ける表示を足すなら、`windows-app-perf` スキルの方法で止める。
+- 最小化の間の描画は止めていない。動き続ける表示が無く、使うのは 30 秒ごとの `get_status` だけのため。動き続ける表示を足すなら、`windows-app-perf` スキル（作者の手元のもの）の方法で止める。
 - 画像の枠（`#frame`）は見るだけで、マウスもフォーカスも受けない（`pointer-events: none`、`tabindex="-1"`）。受けると、F5 などが画面に届かず、テンプレートのリンクも動く。
 - 拡大（Ctrl+ホイール、ピンチ）は止める（`zoom_hotkeys_enabled(false)`。セトリ画像の撮影の幅がずれないように）。`tests/guards.rs` が確かめる。
 - 画面の側でも、マウスの戻る・進むボタン、中ボタン、Ctrl+ホイール、入力欄以外のドラッグ、入力欄への文字以外のドロップを止める（`common.js` の `guardBrowserBehavior`。すべてのウィンドウで呼ぶ）。右クリックのメニューとブラウザのキー（F5、F7、Ctrl+P など）もここで重ねて止める。`harden` の設定は最初の移動より前に入れたものだけが効き、子ウィンドウでは間に合う保証が無いため。

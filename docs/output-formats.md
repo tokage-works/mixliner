@@ -21,8 +21,8 @@ FILE "<タイトル>.wav" WAVE
 - UTF-8（BOM なし）、改行は LF、インデントはタブ、最後は改行で終わる。
 - `REM DATE`：基準の曲の開始時刻を、設定の時刻帯の現地時刻で `YYYY-MM-DD HH:MM AM/PM`（12 時間制）にする。
 - `TITLE`：出力時のタイトル。なければ `Setlist YYYY-MM-DD`（先頭の曲の現地日付）。
-- `PERFORMER`（先頭）：設定の DJ 名。
-- `FILE`：`<タイトル>.wav`。ファイル名に使えない `\ / : * ? " < > |` は `_` にする。
+- `PERFORMER`（先頭）：DJ 名。セトリ編集・画像化から書き出すときは、その画面の入力欄の値。メイン画面からは設定の DJ 名（取り込んだデータの曲なら、書き出したときの DJ 名。無ければ設定の DJ 名）。
+- `FILE`：`<タイトル>.wav`。`/ : * ? " < > |` は `_` にする（`\` は置き換えない）。
 - 値の中の `"` は `'` にする（CUE にエスケープがないため）。改行は空白にする。
 - `INDEX`：基準の曲からの経過時間を切り捨てて `分:秒:00` にする。分は 60 以上でもそのまま（89:09:00、100 分以上は 3 桁）。
 - 基準より前に始まった曲は除き、警告を出す。TRACK 番号は残った曲で 01 から振る。
@@ -87,7 +87,7 @@ mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mix
 - アートワークは、HTML セトリと同じ確認（share の中、jpg と png、2 MiB 以下）を通ったものだけを写す。名前は中身のハッシュなので、同じ画像は 1 つのファイルになり、別の書き出しと混ぜても名前がぶつからない。読めなかった曲があれば、画面に曲数を出す。
 - 元の画像のパス（`ImagePath`）と鍵は書かない。
 - 取り込み：`userData/library/<フォルダ名>/` に、`data.json` をバイト単位でそのまま写し、アートワークは `tracks[].artwork` が `artwork/<名前>.jpg|png` の形で、下の確認を通るものだけを写す。同じ `data.json`（SHA-256）を取り込み済みなら写さない。写す間は `library/.importing-<名前>/` に書き、すべて書けてから名前を変える（途中で終わったものは一覧に出ず、次の取り込みの前に消す）。
-- 読み込み：`format` が違う、`format_version` がこの版より新しい、`meta.played_time_sec`（0〜9999 の整数）か `tracks` が無いものは読まない。`data.json` は 64 MiB まで、UTF-8。
+- 読み込み：`format` が `mixliner-data` でも改名前の `rekordbox-setlist-recorder-data` でもない、`format_version` がこの版より新しい、`meta.played_time_sec`（0〜9999 の整数）か `tracks` が無いものは読まない。`data.json` は 64 MiB まで、UTF-8。
   - 曲は `song_history_id` と `created_at_utc`（RFC 3339）が読めるものだけを取る（ID が重なれば後のものを除く）。ほかの項目は、型が違えば無いものとみなす。
   - 開始時刻は `created_at_utc − meta.played_time_sec`（`start_utc` は読まない）。履歴は `tracks` から作り直し、`sessions` からは名前だけを使う。
   - `tracks[].artwork` はフォルダの中の画像だけを読む（フォルダの外を指すもの、jpg と png 以外、2 MiB を超えるものは画像なし）。

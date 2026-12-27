@@ -1,4 +1,5 @@
 // 使い勝手のテスト（first-use-usability-test スキルの ux-probe.mjs）の設定。
+// スキルの本体は作者の手元にあり、このリポジトリには無い。
 // デモの DB を読む debug 版を、別のデスクトップで起動する。
 //
 //   npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin mixliner   … 先に作る

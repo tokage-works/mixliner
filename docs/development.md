@@ -36,7 +36,6 @@ npm run build              # 配布用の exe を dist/ に作る
 npm run release:local      # npm run build の後、Velopack の配布物を dist/velopack/ に作る（アップロードしない）
 npm run dist:dev           # 開発版を作って Dropbox の更新元に置き、この PC に入れる（下の「開発版を自分の PC に配る」）
 npm run notices            # 第三者のライセンスの一覧（THIRD-PARTY-NOTICES.md）を作り直す
-npm run manual             # テストユーザー向けの使い方を、画像を埋め込んだ HTML（dist/manual.html と韓国語版の dist/manual-ko.html）にする
 npm run cargo -- <引数>    # 任意の cargo のコマンド
 ```
 
@@ -129,17 +128,11 @@ npm run dev:demo -- --reset  # 設定も消してから起動する
 
 - `%LOCALAPPDATA%\mixliner\demo\db` に平文のデモの DB（`master.db` と `share`）を毎回作り直し、`MIXLINER_DEV_DB_PATH`、`MIXLINER_DEV_PLAIN_DB=1`、`MIXLINER_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
 - 実際の rekordbox のフォルダ、設定（`%APPDATA%\mixliner`）、鍵には触れない。
-- 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきのデモの回を 2 つ足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
+- 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきのデモの回を足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
   - 2026/11/26 の 10 曲と、前の月の 2026/10/12 の 6 曲（月の切り替えの確かめ用）。
+  - よく掛けた曲の確かめ用の 8 回（2025 年と 2026 年に 4 回ずつ）。
   - 曲の長さは 4〜8 分のまま、実際にかけた長さ（次の曲までの間隔）は 1〜2 分半にしている。
 - rekordbox の「再生時間設定」は読めないので、補正は 0 秒になる。変えるときは設定の画面で指定する。
-
-## テストユーザー向けの使い方
-
-`docs/manual/index.html`（日本語）と `docs/manual/ko.html`（韓国語。アプリの画面は日本語なので、画面の文字は日本語のまま書いて意味を添える）。画像は `docs/manual/images/` で、2 つで共通。中身を変えたら両方をそろえる。exe と一緒に配るときは `npm run manual` で `dist/manual.html` と `dist/manual-ko.html` を作って渡す。
-
-- 画面の写真は、デモの DB（`npm run dev:demo`）で撮る。設定の画面の下の方（`master.db` の場所）は、撮った PC のユーザー名を含むパスが写るので入れない。
-- 画面を変えたら、写真と説明が今の画面と合っているか確かめる。
 
 ## 架空の DB
 
@@ -169,7 +162,7 @@ uv run --no-project --with pillow python tools/make_icon.py
 
   const pid = startHidden(exe, { env: { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" } });
   const page = await connectPage(9333);
-  await page.run("document.getElementById('build-info').textContent");
+  await page.run("document.getElementById('about-build').textContent");
   await page.shot("out/main.png");
   closeWindow(pid);
   ```
@@ -179,5 +172,5 @@ uv run --no-project --with pillow python tools/make_icon.py
   - `APPDATA\Pioneer\rekordbox\master.db` に暗号化した架空の DB を置く。
   - 試験用の鍵を `APPDATA\mixliner\key.dpapi` に保存する。
   - これで実データに触れずに動かせる。操作は上のデバッグ用ポートで行う。
-- 使い勝手のテスト（`first-use-usability-test` スキル）は `scripts/ux-probe.config.mjs` を設定ファイルにする。デモの DB を読む debug 版を別のデスクトップで起動し、設定とコピーの結果は使い捨てのフォルダ（`%LOCALAPPDATA%\mixliner\ux-test`）に置く。先に `npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin mixliner` で作っておく。子ウィンドウはページの中から閉じられないので、課題ごとに `admin stop` と `admin start` で起動し直す。
+- 使い勝手のテスト（作者の手元の `first-use-usability-test` スキルを使う。このリポジトリには無い）は `scripts/ux-probe.config.mjs` を設定ファイルにする。デモの DB を読む debug 版を別のデスクトップで起動し、設定とコピーの結果は使い捨てのフォルダ（`%LOCALAPPDATA%\mixliner\ux-test`）に置く。先に `npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin mixliner` で作っておく。子ウィンドウはページの中から閉じられないので、課題ごとに `admin stop` と `admin start` で起動し直す。
 - 実 DB で確かめるときは、必ずコピーを使う。

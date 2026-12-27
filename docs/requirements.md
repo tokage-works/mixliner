@@ -80,7 +80,7 @@
    - Python + PyWebView（PyInstaller の 1 つの exe）から、Rust + Tauri 2 へ移した。起動のたびの一時フォルダーへの展開をなくし、ウイルス対策の誤検知を避けるため。
    - 動作、`settings.json`、保存済みの鍵（`key.dpapi`）、テンプレートの書式、出力の内容は変えない。出力は Python 版とバイト単位で同じ（`src-tauri/tests/snapshots/` の 198 件と、実 DB のコピーの CSV で確かめた）。
    - 配布は exe 1 つだけにした（2026-11-25 に Velopack へ変えた。決定事項 13）。
-   - Python 版は削除した（git の履歴に残る）。架空の DB とアイコンを作るスクリプトだけ `tools/` に残した。
+   - Python 版は削除した（このリポジトリの履歴は v0.3.0 からで、Python 版は含まない）。架空の DB とアイコンを作るスクリプトだけ `tools/` に残した。
 13. **Velopack での配布と更新**（2026-11-25、v0.3.0）：
    - 配布物は Velopack の Setup（`TokageWorks.Mixliner-win-Setup.exe`）とポータブル版（`TokageWorks.Mixliner-win-Portable.zip`）。インストールに管理者の権限は要らない。
    - パッケージ ID は `TokageWorks.Mixliner`（インストール先 `%LOCALAPPDATA%\TokageWorks.Mixliner`）。アプリの名前と同じにしない。`%LOCALAPPDATA%\mixliner` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため。

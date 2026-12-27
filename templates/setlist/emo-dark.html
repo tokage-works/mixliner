@@ -9,29 +9,29 @@
 <meta name="mixliner:group" content="エモ">
 <title>{{title}}</title>
 <style>
-/* slop-ok: 作り手の判断：ユーザーがエモい系（AI slop と言われそうなぐらい）を指定（2026-11-08） */
+/* slop-ok: 意図した表現（グラデーション、発光、すりガラス） */
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
 html { background: #0b0822; }
 /* 1 曲の高さは rekordbox（24px）の 1.5 倍以内（決定 2026-11-26） */
 body { width: 1080px; margin: 0; padding: 24px 28px 18px; color: #f1ecff;
-  background: /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+  background: /* slop-ok: 意図した表現 */
     radial-gradient(900px 600px at 10% 0%, rgba(255,46,151,.40), transparent 60%),
     radial-gradient(800px 600px at 100% 20%, rgba(0,229,255,.28), transparent 60%),
     radial-gradient(900px 700px at 30% 100%, rgba(124,58,237,.45), transparent 60%),
     linear-gradient(160deg, #0a0a2e 0%, #1a0b3d 50%, #2b0a3d 100%);
   font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 15px; line-height: 1.3; }
-.cap { font-size: 11px; letter-spacing: .4em; color: #6ff3ff; text-shadow: 0 0 12px rgba(0,229,255,.8); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.cap { font-size: 11px; letter-spacing: .4em; color: #6ff3ff; text-shadow: 0 0 12px rgba(0,229,255,.8); } /* slop-ok: 意図した表現 */
 h1 { margin: 2px 0 4px; font-size: 32px; line-height: 1.1; font-weight: 800; letter-spacing: -.01em;
-  background: linear-gradient(90deg, #6ff3ff, #ff7ad9 55%, #c4a1ff); -webkit-background-clip: text; background-clip: text; color: transparent; /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+  background: linear-gradient(90deg, #6ff3ff, #ff7ad9 55%, #c4a1ff); -webkit-background-clip: text; background-clip: text; color: transparent; /* slop-ok: 意図した表現 */
   filter: drop-shadow(0 0 12px rgba(255,90,200,.55)); overflow-wrap: anywhere; }
-.meta { margin: 0 0 12px; font-size: 13px; color: #d9cffa; text-shadow: 0 0 10px rgba(196,161,255,.6); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.meta { margin: 0 0 12px; font-size: 13px; color: #d9cffa; text-shadow: 0 0 10px rgba(196,161,255,.6); } /* slop-ok: 意図した表現 */
 .list { display: flex; flex-direction: column; gap: 4px; }
 .card { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 3px 14px 3px 6px; border-radius: 10px;
-  background: rgba(255,255,255,.08); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+  background: rgba(255,255,255,.08); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); /* slop-ok: 意図した表現 */
   border: 1px solid rgba(255,255,255,.22); box-shadow: 0 4px 16px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.25); }
 .no { flex: none; width: 32px; text-align: center; font-family: "Bahnschrift", "Segoe UI", sans-serif; font-size: 20px; font-weight: 600; line-height: 1; color: #eafcff;
-  text-shadow: 0 0 10px rgba(0,229,255,.7); font-variant-numeric: tabular-nums; } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+  text-shadow: 0 0 10px rgba(0,229,255,.7); font-variant-numeric: tabular-nums; } /* slop-ok: 意図した表現 */
 /* アートワークはカードの背景に敷く。文字が読めるよう、薄くぼかして暗い膜を重ねる（膜は文字の多い左右を濃くする） */
 .art { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
 .art img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .5; filter: blur(3px) saturate(1.3); transform: scale(1.08); }
@@ -39,10 +39,10 @@ h1 { margin: 2px 0 4px; font-size: 32px; line-height: 1.1; font-weight: 800; let
   background: linear-gradient(90deg, rgba(14,8,40,.72) 0%, rgba(14,8,40,.5) 45%, rgba(14,8,40,.5) 70%, rgba(14,8,40,.72) 100%); }
 .card:has(.art img:not([src=""])) :is(.title, .sub2, .side) { text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 .title { font-size: 15px; font-weight: 700; color: #fff; }
-.artist { font-size: 13px; color: #ff9be4; text-shadow: 0 0 10px rgba(255,90,200,.5); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.artist { font-size: 13px; color: #ff9be4; text-shadow: 0 0 10px rgba(255,90,200,.5); } /* slop-ok: 意図した表現 */
 .sub2 { font-size: 12px; color: #cfc4f0; }
 .side { font-size: 13px; color: #cfc4f0; }
-.off { font-size: 15px; font-weight: 700; color: #6ff3ff; text-shadow: 0 0 14px rgba(0,229,255,.8); } /* slop-ok: 作り手の判断：ユーザーがエモい系を指定 */
+.off { font-size: 15px; font-weight: 700; color: #6ff3ff; text-shadow: 0 0 14px rgba(0,229,255,.8); } /* slop-ok: 意図した表現 */
 .start { color: #d9cffa; }
 .bpm, .key { padding: 0 7px; border-radius: 999px; border: 1px solid rgba(255,122,217,.7); color: #ffc2ee; font-size: 12px; }
 .bpm:empty, .key:empty { display: none; }
