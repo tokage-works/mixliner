@@ -28,16 +28,16 @@ pub(super) enum TemplateEntry {
 pub(super) struct TemplateCheck {
     /// 使えない理由。使えるなら None
     problem: Option<String>,
-    /// 一覧の見出し（`rsr:group`）。書いていなければ None
+    /// 一覧の見出し（`mixliner:group`）。書いていなければ None
     group: Option<String>,
 }
 
 /// テンプレートの確認結果。path -> ((更新時刻 ns, 大きさ), 分かったこと)
 pub(super) type TemplateChecks = HashMap<PathBuf, ((u128, u64), TemplateCheck)>;
 
-/// 一覧の見出しの順。同梱のテンプレートが `rsr:group` に書いている名前
+/// 一覧の見出しの順。同梱のテンプレートが `mixliner:group` に書いている名前
 const GROUP_ORDER: [&str; 5] = ["基本", "印刷物", "エモ", "Electro Swing", "Kawaii Future"];
-/// `rsr:group` を書いていないテンプレートの見出し
+/// `mixliner:group` を書いていないテンプレートの見出し
 const GROUP_UNSET: &str = "自分で置いたもの";
 
 /// 同梱のものとユーザーのフォルダのテンプレートの一覧
@@ -46,7 +46,7 @@ pub(super) struct TemplateScan {
     pub(super) found: HashMap<String, TemplateEntry>,
     /// ユーザーのフォルダで一覧に出さなかったもの（ファイル名, 理由）。ファイル名の順
     pub(super) rejected: Vec<(String, String)>,
-    /// 名前 -> 一覧の見出し（`rsr:group` を書いているものだけ）
+    /// 名前 -> 一覧の見出し（`mixliner:group` を書いているものだけ）
     pub(super) groups: HashMap<String, String>,
 }
 
@@ -129,7 +129,7 @@ pub(super) fn sorted_names(scan: &TemplateScan) -> Vec<String> {
 }
 
 /// 一覧を見出しごとに分ける（見出し, 名前）。見出しは決めた順、次に知らない見出しを名前の順、
-/// 最後に `rsr:group` を書いていないもの。中の名前は名前の順。空の見出しは出さない。
+/// 最後に `mixliner:group` を書いていないもの。中の名前は名前の順。空の見出しは出さない。
 pub(super) fn grouped_names(scan: &TemplateScan) -> Vec<(String, Vec<String>)> {
     let mut by_group: HashMap<&str, Vec<String>> = HashMap::new();
     for name in sorted_names(scan) {

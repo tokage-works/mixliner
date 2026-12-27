@@ -80,7 +80,7 @@ const FILE_TYPE_LABELS: &[(&str, &str)] = &[
 ];
 const TOOL_VERSION: &str = crate::VERSION;
 /// 配布用のビルドで scripts/build-release.mjs が渡したビルドの情報（JSON）。それ以外のビルドでは空
-const BUILD_INFO: &str = env!("RSR_BUILD_INFO");
+const BUILD_INFO: &str = env!("MIXLINER_BUILD_INFO");
 
 /// ビルドの情報を、画面に渡す形（ビルド日時とコミット日時はミリ秒、コミットは 7 桁、未コミットの変更の有無）に
 /// して返す。空や形の違うもの（npm run dev、テスト）は null（画面は「開発中」と出す）。

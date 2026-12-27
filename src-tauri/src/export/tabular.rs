@@ -276,7 +276,7 @@ pub fn render_json(request: &ExportRequest) -> Result<ExportResult, ExportError>
         (
             "meta",
             Json::Object(vec![
-                ("tool", Json::Str("rekordbox-setlist-recorder".to_string())),
+                ("tool", Json::Str("mixliner".to_string())),
                 ("tool_version", Json::Str(request.tool_version.to_string())),
                 (
                     "exported_at_utc",

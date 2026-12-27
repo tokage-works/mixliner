@@ -8,8 +8,10 @@ mod common;
 use std::path::Path;
 
 use common::{build_closed_fixture, build_fixture, file_names, random_key, DAY1, DAY2};
-use rsr::history::{list_sessions, list_tracks_in_range, list_tracks_in_session};
-use rsr::rb::db::{open_database, verify_key, wal_present, DbError, DbErrorKind, VerifyKey};
+use mixliner_lib::history::{list_sessions, list_tracks_in_range, list_tracks_in_session};
+use mixliner_lib::rb::db::{
+    open_database, verify_key, wal_present, DbError, DbErrorKind, VerifyKey,
+};
 use rusqlite::ffi;
 use tempfile::TempDir;
 

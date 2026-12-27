@@ -2,7 +2,7 @@
 //!
 //! 出どころ：Python 版 3.12 の標準ライブラリ html（`html.unescape`、`html.entities.html5`、
 //! 数値参照の補正表）。表は `tests/snapshots/generate_entities.py` で作る。手で編集しない。
-//! テンプレートの `<meta name="rsr:columns">` のラベルを読むときだけ使う（`export/html.rs`）。
+//! テンプレートの `<meta name="mixliner:columns">` のラベルを読むときだけ使う（`export/html.rs`）。
 
 use std::sync::OnceLock;
 

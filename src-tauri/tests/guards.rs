@@ -371,7 +371,7 @@ fn logs_failure_takes_only_fixed_error_kind() {
 
 #[test]
 fn log_file_is_opened_only_in_logs_rs() {
-    let file_name = ["rsr", ".log"].concat();
+    let file_name = ["mixliner", ".log"].concat();
     let found: Vec<String> = rust_sources()
         .iter()
         .filter(|s| s.name != "logs.rs" && s.text.contains(&file_name))
@@ -670,10 +670,10 @@ fn command_lists_agree() {
     let preview_cap = read_json(&manifest().join("capabilities").join("preview.json"));
     let ranking_cap = read_json(&manifest().join("capabilities").join("ranking.json"));
 
-    let app: BTreeSet<String> = rsr::app::MAIN_COMMANDS
+    let app: BTreeSet<String> = mixliner_lib::app::MAIN_COMMANDS
         .iter()
-        .chain(rsr::app::PREVIEW_COMMANDS)
-        .chain(rsr::app::RANKING_COMMANDS)
+        .chain(mixliner_lib::app::PREVIEW_COMMANDS)
+        .chain(mixliner_lib::app::RANKING_COMMANDS)
         .map(|s| s.to_string())
         .collect();
     assert!(app.len() > 10);
@@ -698,19 +698,19 @@ fn command_lists_agree() {
         "capabilities/main.json",
         &main_cap,
         "main",
-        rsr::app::MAIN_COMMANDS,
+        mixliner_lib::app::MAIN_COMMANDS,
     ));
     found.extend(capability_violations(
         "capabilities/preview.json",
         &preview_cap,
         "preview",
-        rsr::app::PREVIEW_COMMANDS,
+        mixliner_lib::app::PREVIEW_COMMANDS,
     ));
     found.extend(capability_violations(
         "capabilities/ranking.json",
         &ranking_cap,
         "ranking",
-        rsr::app::RANKING_COMMANDS,
+        mixliner_lib::app::RANKING_COMMANDS,
     ));
     // tauri.conf.json が並べた capabilities だけが効く。ファイルを足しても、ここに無ければ呼べない
     let conf = read_json(&manifest().join("tauri.conf.json"));
@@ -796,12 +796,12 @@ fn env_readers(sources: &[Src]) -> BTreeSet<String> {
         .collect()
 }
 
-/// RSR_DEV_ を読むのが runtime.rs の dev_env だけで、release では None を返す形か。
+/// MIXLINER_DEV_ を読むのが runtime.rs の dev_env だけで、release では None を返す形か。
 fn dev_env_violations(sources: &[Src]) -> Vec<String> {
     let mut found = Vec::new();
     for source in sources {
-        if source.name != "runtime.rs" && source.text.contains("RSR_DEV_") {
-            found.push(format!("{}: RSR_DEV_ を持っています", source.name));
+        if source.name != "runtime.rs" && source.text.contains("MIXLINER_DEV_") {
+            found.push(format!("{}: MIXLINER_DEV_ を持っています", source.name));
         }
     }
     let Some(runtime) = sources.iter().find(|s| s.name == "runtime.rs") else {
@@ -830,8 +830,8 @@ fn dev_env_violations(sources: &[Src]) -> Vec<String> {
     if !text.contains("!cfg!(debug_assertions)") {
         found.push("is_release が cfg!(debug_assertions) の否定ではありません".into());
     }
-    // RSR_DEV_ の名前は、コメント以外では dev_env(" の引数としてだけ現れる
-    let dev_literal = Regex::new(r#"RSR_DEV_[A-Z_]+"#).unwrap();
+    // MIXLINER_DEV_ の名前は、コメント以外では dev_env(" の引数としてだけ現れる
+    let dev_literal = Regex::new(r#"MIXLINER_DEV_[A-Z_]+"#).unwrap();
     for (index, line) in text.lines().enumerate() {
         if line.trim_start().starts_with("//") {
             continue;
@@ -946,6 +946,7 @@ const WRITE_FILES: &[&str] = &[
     "host.rs",
     "json_file.rs",
     "logs.rs",
+    "migrate.rs",
     "secure_store.rs",
     "settings.rs",
     "shell.rs",
@@ -981,7 +982,7 @@ fn author_links_are_fixed_and_match_readme_and_about() {
     let readme = read_text(&root().join("README.md"));
     let about = read_text(&root().join("ui").join("index.html"));
     let mut kinds = BTreeSet::new();
-    for (kind, url) in rsr::app::LINKS {
+    for (kind, url) in mixliner_lib::app::LINKS {
         assert!(url.starts_with("https://"), "{url} が https ではありません");
         assert!(
             readme.contains(&format!("({url})")),
@@ -1316,15 +1317,16 @@ fn ico_check_reads_sizes() {
 fn dev_env_check_detects_violations() {
     let runtime = "pub fn is_release() -> bool {\n    !cfg!(debug_assertions)\n}\n\n\
         fn dev_env(name: &str) -> Option<String> {\n    if is_release() {\n        None\n    } else {\n        std::env::var(name).ok()\n    }\n}\n\n\
-        pub fn a() -> Option<String> {\n    dev_env(\"RSR_DEV_A\")\n}\n";
+        pub fn a() -> Option<String> {\n    dev_env(\"MIXLINER_DEV_A\")\n}\n";
     assert!(dev_env_violations(&[src("runtime.rs", runtime)]).is_empty());
-    // 別のファイルが RSR_DEV_ を持つ
-    assert!(
-        !dev_env_violations(&[src("runtime.rs", runtime), src("other.rs", "\"RSR_DEV_X\"")])
-            .is_empty()
-    );
+    // 別のファイルが MIXLINER_DEV_ を持つ
+    assert!(!dev_env_violations(&[
+        src("runtime.rs", runtime),
+        src("other.rs", "\"MIXLINER_DEV_X\"")
+    ])
+    .is_empty());
     // dev_env の外で直接読む
-    let direct = format!("{runtime}pub fn b() {{ std::env::var(\"RSR_DEV_B\"); }}\n");
+    let direct = format!("{runtime}pub fn b() {{ std::env::var(\"MIXLINER_DEV_B\"); }}\n");
     assert!(!dev_env_violations(&[src("runtime.rs", &direct)]).is_empty());
     // release でも読む
     let unguarded = runtime.replace(

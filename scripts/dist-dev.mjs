@@ -4,7 +4,7 @@
 // 1. 版：Cargo.toml の版の patch を 1 上げ、-dev.<UTC の日時> を付ける（例: 0.3.0 → 0.3.1-dev.20261204081450）。
 // 2. dev-feed 付きで npm run build 相当を動かす（環境変数 APP_PACK_VERSION に版を渡す）。
 // 3. dist/velopack-dev/ に vpk pack（チャンネル dev）で作る。
-// 4. Dropbox の <フォルダ>\.rekordbox-setlist-recorder\releases に複写する。
+// 4. Dropbox の <フォルダ>\.mixliner\releases に複写する。
 // 5. --no-install が無ければ、この PC のインストール版が動いていれば穏やかに止め、Setup を入れ、止めたなら起動し直す。
 //    止めるのはビルドと配置が済んでから（失敗したときに止めたままにしない）。
 //
@@ -20,7 +20,7 @@ import { MAIN_EXE, PACK_ID, packageInfo, root } from "./release-info.mjs";
 import { vpkPack } from "./vpk-pack.mjs";
 
 // Dropbox のフォルダの下の置き場。src-tauri/src/update.rs の DEV_FEED_DIR と同じ値にする
-const FEED_DIR_NAME = ".rekordbox-setlist-recorder\\releases";
+const FEED_DIR_NAME = ".mixliner\\releases";
 const CHANNEL = "dev";
 
 function fail(message) {

@@ -80,7 +80,7 @@ pub fn is_template_name(text: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PreviewLayout {
-    /// 隠す列の id。None ならテンプレートの既定（rsr:hidden）を使う
+    /// 隠す列の id。None ならテンプレートの既定（mixliner:hidden）を使う
     pub hidden: Option<Vec<String>>,
     /// 列の id -> 幅（px）。順番は保存した順
     pub widths: Vec<(String, i64)>,

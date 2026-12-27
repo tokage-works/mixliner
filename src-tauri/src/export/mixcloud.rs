@@ -92,7 +92,7 @@ pub fn render_mixcloud_cue(request: &ExportRequest) -> Result<ExportResult, Expo
 
     let mut lines = vec![
         format!("REM DATE {rem_date}"),
-        "REM RECORDED_BY \"rekordbox-setlist-recorder\"".to_string(),
+        "REM RECORDED_BY \"mixliner\"".to_string(),
         format!("TITLE \"{}\"", value(&title)),
         format!("PERFORMER \"{}\"", value(request.dj_name)),
         format!("FILE \"{}\" WAVE", value(&wav_name)),

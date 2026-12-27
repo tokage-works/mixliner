@@ -82,8 +82,8 @@
    - 配布は exe 1 つだけにした（2026-11-25 に Velopack へ変えた。決定事項 13）。
    - Python 版は削除した（git の履歴に残る）。架空の DB とアイコンを作るスクリプトだけ `tools/` に残した。
 13. **Velopack での配布と更新**（2026-11-25、v0.3.0）：
-   - 配布物は Velopack の Setup（`RekordboxSetlistRecorder-win-Setup.exe`）とポータブル版（`RekordboxSetlistRecorder-win-Portable.zip`）。インストールに管理者の権限は要らない。
-   - パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない。`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため。
+   - 配布物は Velopack の Setup（`TokageWorks.Mixliner-win-Setup.exe`）とポータブル版（`TokageWorks.Mixliner-win-Portable.zip`）。インストールに管理者の権限は要らない。
+   - パッケージ ID は `TokageWorks.Mixliner`（インストール先 `%LOCALAPPDATA%\TokageWorks.Mixliner`）。アプリの名前と同じにしない。`%LOCALAPPDATA%\mixliner` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため。
    - 起動直後と、その後 6 時間ごとに、GitHub の Releases（`src-tauri/Cargo.toml` の `repository`）で新しい版を確かめ、裏でダウンロードする（はじめは起動時の 1 回だけだった。ダウンロードの後も確かめ続け、さらに新しい版が出たら差し替える）。準備ができたら画面のボタンで更新して再起動する。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが入れる（Velopack の起動時の自動適用は使わない。2 つ目の起動で 1 つ目が止められるため）。
    - Velopack で入れていない（debug、exe だけを置いた）ときは確かめない。失敗は画面に出さず、ログに種類だけを残す。設定の項目は足さない（`settings.json` を v0.1.0 と同じに保つため）。
    - リリースは `v*` のタグの push で GitHub Actions が作る（`.github/workflows/release.yml`）。
@@ -111,10 +111,14 @@
    - 登録日（rekordbox の「追加日」、`djmdContent.StockDate`）を出す。期間の中で追加した曲に NEW の印は付けない（古い曲を後から買ったことが分かるため。2026-12-21 に外した）。
    - テキストのコピーと、画像（テンプレート 4 種：`chart`、`podium`、`swing`、`kawaii`）。件数は上位 10／20／30 曲。
    - 取り込んだデータを開いているときは、そのデータで数える。
+19. **名前を Mixliner にする**（2026-12-27）：
+   - 前の名前「rekordbox Setlist Recorder」はそのまますぎるうえ、録音・記録のツールでもなくなったため。ミックスに添えるライナーノーツの意味。他社の製品名も名前から外れる。
+   - 公開の前に、画面、exe、設定フォルダ、パッケージ ID、出力の中のツール名、リポジトリ名をすべて変えた。
+   - 前の名前の設定フォルダは、最初の起動で写す。前の名前で書き出したデータ一式と、`rsr:` で書いたテンプレートは読める。
 
 ## 未決事項
 
 4. **出力テンプレート**：同梱は 19 種（決定事項 9、10、15、16、17）。ユーザーのフォルダに置いて足せる（決定事項 11）。これ以外のデザインは決めていない。
    - 書式：`{{name}}` で値を差し込み、`<!--tracks-->…<!--/tracks-->` の中を曲の数だけ繰り返す。値は HTML エスケープされる。
-   - `<meta name="rsr:width">`（画像の幅）、`rsr:columns`（切り替えられる列）、`rsr:hidden`（最初に隠す列）、`rsr:group`（テンプレートを選ぶ欄の見出し）と、セルの `data-col`。
+   - `<meta name="mixliner:width">`（画像の幅）、`mixliner:columns`（切り替えられる列）、`mixliner:hidden`（最初に隠す列）、`mixliner:group`（テンプレートを選ぶ欄の見出し）と、セルの `data-col`。
 6. **Spotify の曲**（曲名が `$A7:` で読めない行）の扱い。Now Playing の Spotify 補完を流用するか。今は `(Spotify) <ID>` と出す。

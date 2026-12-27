@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rekordbox Setlist Recorder テスト版の使い方</title>
+<title>Mixliner テスト版の使い方</title>
 <!--
   テストユーザー向けの使い方。いまはランダムダンスの集計用の JSON を書き出してもらうことが目的。
   画像は images/ に置き、配るときは npm run manual で 1 つの HTML にまとめる（dist/manual.html）。
@@ -143,13 +143,13 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
 <body>
 <main>
 
-<h1>rekordbox Setlist Recorder テスト版の使い方</h1>
+<h1>Mixliner テスト版の使い方</h1>
 <p class="lead">rekordbox の再生履歴から、かけた曲と開始時刻を書き出すツールです。今回は、VRChat のランダムダンスの集計に使う <strong>JSON ファイル</strong> を書き出してもらうために渡しています。</p>
 <p class="muted">rekordbox のデータは読むだけで、書き換えません。</p>
 
 <h2>1. 起動する</h2>
 <ol>
-  <li><code>rekordbox-setlist-recorder.exe</code> を好きなフォルダに置き、ダブルクリックします。インストールは要りません。</li>
+  <li><code>mixliner.exe</code> を好きなフォルダに置き、ダブルクリックします。インストールは要りません。</li>
   <li>「Windows によって PC が保護されました」と出たら、「詳細情報」を押してから「実行」を押します。</li>
 </ol>
 <p class="muted">rekordbox は起動中でも終了後でもかまいません。Windows 10 / 11、rekordbox 6 か 7 で動きます。</p>
@@ -232,9 +232,9 @@ footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
 <p>そのほか、迷ったところや、開始時刻が実際とずれていることに気づいたら、渡した人に伝えてください。</p>
 
 <h2>5. やめるとき</h2>
-<p>アプリを閉じて exe を消します。設定も消すときは、エクスプローラーのアドレス欄に <code>%APPDATA%\rekordbox-setlist-recorder</code> と入れて開き、そのフォルダを消します。</p>
+<p>アプリを閉じて exe を消します。設定も消すときは、エクスプローラーのアドレス欄に <code>%APPDATA%\mixliner</code> と入れて開き、そのフォルダを消します。</p>
 
-<footer>rekordbox Setlist Recorder テスト版。非公式のツールで、AlphaTheta（Pioneer DJ）とは関係ありません。</footer>
+<footer>Mixliner テスト版。非公式のツールで、AlphaTheta（Pioneer DJ）とは関係ありません。</footer>
 </main>
 </body>
 </html>

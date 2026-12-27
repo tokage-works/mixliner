@@ -1,9 +1,9 @@
-# rekordbox Setlist Recorder
+# Mixliner
 
-rekordbox の再生履歴から、再生開始時刻つきのセトリを作る Windows のツールです。
+rekordbox の再生履歴から、開始時刻つきのセトリを作る Windows アプリです（非公式）。
 YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセトリ、セトリ画像（PNG）を書き出せます。
 
-- 非公式のツールです。AlphaTheta（Pioneer DJ）とは関係ありません。
+- AlphaTheta（Pioneer DJ）とは関係ありません。
 - rekordbox のデータベース（`master.db`）は読むだけで、書き換えません。
 
 ![履歴の一覧から曲を選び、「書き出し」で YouTube タイムスタンプや Mixcloud CUE、セトリ画像などに書き出す画面](docs/images/screenshot.png)
@@ -18,11 +18,11 @@ YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセ�
 
 GitHub の Releases から、どちらかを取ります。管理者の権限は要りません。
 
-- `RekordboxSetlistRecorder-win-Setup.exe`：インストーラー。`%LOCALAPPDATA%\RekordboxSetlistRecorder` に入れて起動し、デスクトップとスタートメニューにショートカットを作ります。WebView2 ランタイムが無い PC では、先にそれも入れます。
-- `RekordboxSetlistRecorder-win-Portable.zip`：ポータブル版。好きな場所に展開し、中の `rekordbox Setlist Recorder.exe` を起動します。WebView2 ランタイムは入れないので、無い PC ではインストーラーを使います。
+- `TokageWorks.Mixliner-win-Setup.exe`：インストーラー。`%LOCALAPPDATA%\TokageWorks.Mixliner` に入れて起動し、デスクトップとスタートメニューにショートカットを作ります。WebView2 ランタイムが無い PC では、先にそれも入れます。
+- `TokageWorks.Mixliner-win-Portable.zip`：ポータブル版。好きな場所に展開し、中の `Mixliner.exe` を起動します。WebView2 ランタイムは入れないので、無い PC ではインストーラーを使います。
 
 新しい版が出ると裏でダウンロードし、右上に「v0.x.y に更新して再起動」のボタンが出ます。押さずに終了したときは、次の起動で新しい版になります。
-今の版は、メニューの「ヘルプ」→「rekordbox Setlist Recorder について…」にあります。問い合わせのときはこれを伝えてください。
+今の版は、メニューの「ヘルプ」→「Mixliner について…」にあります。問い合わせのときはこれを伝えてください。
 
 コード署名をしていないため、初回に Windows SmartScreen の警告が出ることがあります。
 そのときは「詳細情報」→「実行」を押します。
@@ -54,17 +54,17 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
 
 | 場所 | 内容 |
 |---|---|
-| `%APPDATA%\rekordbox-setlist-recorder\settings.json` | 設定 |
-| `%APPDATA%\rekordbox-setlist-recorder\window.json` | ウィンドウの位置と大きさ |
-| `%APPDATA%\rekordbox-setlist-recorder\key.dpapi` | 見つけた鍵。Windows の DPAPI で暗号化し、この PC のこのユーザーだけが読めます |
-| `%APPDATA%\rekordbox-setlist-recorder\logs\` | ログ（`rsr.log`。鍵は書きません） |
-| `%APPDATA%\rekordbox-setlist-recorder\crash.log` | 異常終了したときの記録（日時、版、場所だけ） |
-| `%APPDATA%\rekordbox-setlist-recorder\templates\` | 自分で置いたテンプレート |
-| `%APPDATA%\rekordbox-setlist-recorder\library\` | 取り込んだデータ一式（取り込んだときのまま。画面から削除できます） |
-| `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2\` | 画面（WebView2）の一時フォルダ。起動と終了のたびに消します |
-| `%LOCALAPPDATA%\RekordboxSetlistRecorder\` | インストール先（Setup のとき）。ダウンロードした新しい版もここに置きます |
+| `%APPDATA%\mixliner\settings.json` | 設定 |
+| `%APPDATA%\mixliner\window.json` | ウィンドウの位置と大きさ |
+| `%APPDATA%\mixliner\key.dpapi` | 見つけた鍵。Windows の DPAPI で暗号化し、この PC のこのユーザーだけが読めます |
+| `%APPDATA%\mixliner\logs\` | ログ（`mixliner.log`。鍵は書きません） |
+| `%APPDATA%\mixliner\crash.log` | 異常終了したときの記録（日時、版、場所だけ） |
+| `%APPDATA%\mixliner\templates\` | 自分で置いたテンプレート |
+| `%APPDATA%\mixliner\library\` | 取り込んだデータ一式（取り込んだときのまま。画面から削除できます） |
+| `%LOCALAPPDATA%\mixliner\wv2\` | 画面（WebView2）の一時フォルダ。起動と終了のたびに消します |
+| `%LOCALAPPDATA%\TokageWorks.Mixliner\` | インストール先（Setup のとき）。ダウンロードした新しい版もここに置きます |
 
-アンインストールは、Windows の「設定」→「アプリ」から行います。インストール先とショートカットは消えますが、`%APPDATA%\rekordbox-setlist-recorder` と `%LOCALAPPDATA%\rekordbox-setlist-recorder` は残るので、要らなければ手で消します。
+アンインストールは、Windows の「設定」→「アプリ」から行います。インストール先とショートカットは消えますが、`%APPDATA%\mixliner` と `%LOCALAPPDATA%\mixliner` は残るので、要らなければ手で消します。
 ポータブル版は、展開したフォルダと、この 2 つのフォルダを消します。
 
 ## 安全のために
@@ -86,7 +86,7 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
 
 [tokage works](https://tokage-lab.com/)
 
-- [このツールのページ（GitHub）](https://github.com/tokage-works/rekordbox-setlist-recorder)：使い方、更新履歴、不具合の報告
+- [このツールのページ（GitHub）](https://github.com/tokage-works/mixliner)：使い方、更新履歴、不具合の報告
 - [X（@vrctokage）](https://x.com/vrctokage)
 - [BOOTH](https://tokageworks.booth.pm/)
 

@@ -2,11 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="rsr:played-time" content="15">
-<meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="set_start=セットの開始時刻（日付の横）;start=曲ごとの開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
-<meta name="rsr:hidden" content="album genre bpm key label comment">
-<meta name="rsr:group" content="基本">
+<meta name="mixliner:played-time" content="15">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;start=曲ごとの開始時刻;offset=経過;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;label=レーベル;comment=コメント">
+<meta name="mixliner:hidden" content="album genre bpm key label comment">
+<meta name="mixliner:group" content="基本">
 <title>Setlist 2026-11-01</title>
 <style>
 :root { color-scheme: light; }
@@ -45,7 +45,7 @@ td[data-col="bpm"] { text-align: right; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
 </style>
-<style data-rsr-hidden>[data-col="album"],[data-col="bpm"],[data-col="comment"],[data-col="genre"],[data-col="key"],[data-col="label"]{display:none!important}</style></head>
+<style data-mixliner-hidden>[data-col="album"],[data-col="bpm"],[data-col="comment"],[data-col="genre"],[data-col="key"],[data-col="label"]{display:none!important}</style></head>
 <body>
 <h1>Setlist 2026-11-01</h1>
 <p class="meta"><span>2026-11-01<span class="st" data-col="set_start"> 13:30</span></span><span></span><span>1 曲</span></p>

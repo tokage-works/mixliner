@@ -9,8 +9,8 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 
+use mixliner_lib::app::{MAIN_COMMANDS, PREVIEW_COMMANDS, RANKING_COMMANDS};
 use regex::Regex;
-use rsr::app::{MAIN_COMMANDS, PREVIEW_COMMANDS, RANKING_COMMANDS};
 
 fn ui_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -349,12 +349,12 @@ fn window_background_matches_css_bg() {
         .expect("styles.css にダークの指定");
     assert_eq!(
         bg_token(&css[..dark_at]),
-        Some(rsr::shell::BACKGROUND_LIGHT),
+        Some(mixliner_lib::shell::BACKGROUND_LIGHT),
         "styles.css のライトの --bg と shell.rs の BACKGROUND_LIGHT が違います"
     );
     assert_eq!(
         bg_token(&css[dark_at..]),
-        Some(rsr::shell::BACKGROUND_DARK),
+        Some(mixliner_lib::shell::BACKGROUND_DARK),
         "styles.css のダークの --bg と shell.rs の BACKGROUND_DARK が違います"
     );
     // ほかの CSS（preview.css）は --bg を上書きしない（セトリ画像のウィンドウも同じ地の色を使う）

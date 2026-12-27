@@ -1,11 +1,11 @@
 // 使い勝手のテスト（first-use-usability-test スキルの ux-probe.mjs）の設定。
 // デモの DB を読む debug 版を、別のデスクトップで起動する。
 //
-//   npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin rekordbox-setlist-recorder   … 先に作る
+//   npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin mixliner   … 先に作る
 //   node <スキル>/scripts/ux-probe.mjs admin start scripts/ux-probe.config.mjs
 //
-// - 設定、ウィンドウの位置、コピーの結果は使い捨てのフォルダ（%LOCALAPPDATA%\rekordbox-setlist-recorder\ux-test）に置き、
-//   起動のたびに消す。コピーはクリップボードでなく、そのフォルダの clipboard.txt／clipboard.png に書く（RSR_DEV_CLIPBOARD）。
+// - 設定、ウィンドウの位置、コピーの結果は使い捨てのフォルダ（%LOCALAPPDATA%\mixliner\ux-test）に置き、
+//   起動のたびに消す。コピーはクリップボードでなく、そのフォルダの clipboard.txt／clipboard.png に書く（MIXLINER_DEV_CLIPBOARD）。
 // - 課題ごとにアプリを起動し直す（admin stop → admin start）。子ウィンドウはページの中から閉じられないため。
 // - インストール版が動いていると、単一起動の判定で debug 版がすぐ終わる。先に閉じる。
 import { spawn, spawnSync, execFileSync } from "node:child_process";
@@ -15,12 +15,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 9353;
-const BASE = join(process.env.LOCALAPPDATA, "rekordbox-setlist-recorder", "ux-test");
+const BASE = join(process.env.LOCALAPPDATA, "mixliner", "ux-test");
 const DB_DIR = join(BASE, "db");
 const USER_DATA = join(BASE, "userdata");
 const CLIPBOARD = join(BASE, "clipboard");
-const DEBUG = join(process.env.LOCALAPPDATA, "rekordbox-setlist-recorder", "target", "debug");
-const EXE = join(DEBUG, "rekordbox-setlist-recorder.exe");
+const DEBUG = join(process.env.LOCALAPPDATA, "mixliner", "target", "debug");
+const EXE = join(DEBUG, "mixliner.exe");
 const DEMO_DB = join(DEBUG, "examples", "demo_db.exe");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,10 +53,10 @@ export default {
       if (made.status !== 0) throw new Error("デモの DB を作れません");
       const env = {
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --disable-lcd-text`,
-        RSR_DEV_DB_PATH: join(DB_DIR, "master.db"),
-        RSR_DEV_PLAIN_DB: "1",
-        RSR_DEV_USER_DATA: USER_DATA,
-        RSR_DEV_CLIPBOARD: CLIPBOARD,
+        MIXLINER_DEV_DB_PATH: join(DB_DIR, "master.db"),
+        MIXLINER_DEV_PLAIN_DB: "1",
+        MIXLINER_DEV_USER_DATA: USER_DATA,
+        MIXLINER_DEV_CLIPBOARD: CLIPBOARD,
       };
       // 起動役は別のプロセスにする（debug 版はコンソールアプリで、起動役が戻らないため）
       const hidden = pathToFileURL(join(ROOT, "scripts", "hidden-desktop.mjs")).href;
@@ -77,7 +77,7 @@ export default {
           [
             "-NoProfile",
             "-Command",
-            `(Get-Process rekordbox-setlist-recorder -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${EXE}' } | Select-Object -First 1).Id`,
+            `(Get-Process mixliner -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${EXE}' } | Select-Object -First 1).Id`,
           ],
           { encoding: "utf8" },
         ).trim();

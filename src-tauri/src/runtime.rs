@@ -5,15 +5,15 @@
 
 use std::path::{Component, Path, PathBuf};
 
-pub const APP_FOLDER: &str = "rekordbox-setlist-recorder";
-pub const WINDOW_TITLE: &str = "rekordbox Setlist Recorder";
+pub const APP_FOLDER: &str = "mixliner";
+pub const WINDOW_TITLE: &str = "Mixliner";
 
 /// 配布用のビルド（exe）か。
 pub fn is_release() -> bool {
     !cfg!(debug_assertions)
 }
 
-/// 開発用の環境変数。配布用のビルドでは無視する。`RSR_DEV_*` を読むのはここだけ。
+/// 開発用の環境変数。配布用のビルドでは無視する。`MIXLINER_DEV_*` を読むのはここだけ。
 fn dev_env(name: &str) -> Option<String> {
     if is_release() {
         None
@@ -24,18 +24,18 @@ fn dev_env(name: &str) -> Option<String> {
 
 /// 開発時に読む DB（架空の DB）。鍵は通常どおり解決する。
 pub fn dev_db_path() -> Option<String> {
-    dev_env("RSR_DEV_DB_PATH")
+    dev_env("MIXLINER_DEV_DB_PATH")
 }
 
 /// 開発用の DB が暗号化されていないか（1 なら平文として開く）。
 pub fn dev_plain_db() -> bool {
-    dev_env("RSR_DEV_PLAIN_DB").as_deref() == Some("1")
+    dev_env("MIXLINER_DEV_PLAIN_DB").as_deref() == Some("1")
 }
 
 /// 開発時のコピー先のフォルダ。指定すると、クリップボードの代わりに
 /// `clipboard.txt`／`clipboard.png` へ書く（使い勝手のテストで、人のクリップボードを上書きしないため）。
 pub fn dev_clipboard_dir() -> Option<PathBuf> {
-    dev_env("RSR_DEV_CLIPBOARD")
+    dev_env("MIXLINER_DEV_CLIPBOARD")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
 }
@@ -66,7 +66,7 @@ pub fn local_app_data_dir() -> PathBuf {
 
 /// 設定、暗号化した鍵、テンプレート、ログの保存先。
 pub fn user_data_dir() -> PathBuf {
-    match dev_env("RSR_DEV_USER_DATA").filter(|value| !value.is_empty()) {
+    match dev_env("MIXLINER_DEV_USER_DATA").filter(|value| !value.is_empty()) {
         Some(over) => PathBuf::from(over),
         None => app_data_dir().join(APP_FOLDER),
     }
@@ -134,7 +134,7 @@ fn check_storage(root: &Path, data: &Path) -> Result<(), String> {
 ///
 /// private_mode では終了時にこのフォルダごと削除されるので、user_data と重ねない。
 pub fn webview_storage_dir() -> Result<PathBuf, String> {
-    let root = match dev_env("RSR_DEV_USER_DATA").filter(|value| !value.is_empty()) {
+    let root = match dev_env("MIXLINER_DEV_USER_DATA").filter(|value| !value.is_empty()) {
         Some(over) => PathBuf::from(format!("{over}-wv2")),
         None => local_app_data_dir().join(APP_FOLDER).join("wv2"),
     };
@@ -148,8 +148,8 @@ mod tests {
 
     #[test]
     fn constants_match_python() {
-        assert_eq!(APP_FOLDER, "rekordbox-setlist-recorder");
-        assert_eq!(WINDOW_TITLE, "rekordbox Setlist Recorder");
+        assert_eq!(APP_FOLDER, "mixliner");
+        assert_eq!(WINDOW_TITLE, "Mixliner");
     }
 
     #[test]
@@ -180,7 +180,7 @@ mod tests {
         assert!(check_storage(tmp.path(), &data).is_err());
         let upper = tmp.path().join("UD");
         assert!(check_storage(&upper, &data).is_err());
-        // 兄弟のフォルダ（RSR_DEV_USER_DATA に "-wv2" を付けた形）は重ならない
+        // 兄弟のフォルダ（MIXLINER_DEV_USER_DATA に "-wv2" を付けた形）は重ならない
         let sibling = tmp.path().join("ud-wv2");
         assert!(check_storage(&sibling, &data).is_ok());
         // 存在しないフォルダでも、親を辿って判定できる

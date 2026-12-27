@@ -2,7 +2,7 @@
 
 ## 概要
 
-rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
+**Mixliner**（ミックス＋ライナーノーツ）。rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
 
 - 履歴の一覧から曲を選び、右クリックで形式を選んで書き出すことを、簡単に軽く行える。
 - 書き出す前に、セトリ編集・画像化の画面で文字と経過を直せる（DB には書き戻さない）。
@@ -10,6 +10,12 @@ rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再�
 - OBS の録音ファイルと突き合わせ、録音内の各曲の位置を自動で出す。
 
 姉妹プロジェクト `rekordbox-nowplaying-viewer`（以下 Now Playing。Python）とは別のツール。DB の読み方と鍵の取得は Now Playing で実 DB のコピーを使って確認済みのものを流用し、Rust に移した。
+
+2026-12-27 に「rekordbox Setlist Recorder」（`rekordbox-setlist-recorder`、略して `rsr`）から改名した（公開前）。前の名前を残しているのは次だけで、新しく書くものには使わない：
+
+- `secure_store.rs` の `ENTROPY`（変えると保存済みの鍵を読めない）
+- 前の名前のデータの読み取り：設定フォルダ（`migrate.rs`）、データ一式の `format`（`OLD_BUNDLE_FORMAT`）、テンプレートの `rsr:`（`export/html.rs` の `meta_regex`）
+- CHANGELOG の 0.4.0 以前、削除した Python 版のモジュール名（`src/rsr`）、開発フォルダの名前
 
 要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`。
 
@@ -21,20 +27,21 @@ rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再�
 
 v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
-- 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `RekordboxSetlistRecorder`（インストール先 `%LOCALAPPDATA%\RekordboxSetlistRecorder`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\rekordbox-setlist-recorder` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
+- 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `TokageWorks.Mixliner`（インストール先 `%LOCALAPPDATA%\TokageWorks.Mixliner`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\mixliner` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
   - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。ダウンロードの後も確かめ続け、さらに新しい版が出たら、そのダウンロードが済んだところで差し替える（入れるのはダウンロードの済んだ版）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ（画面は 30 秒ごとに `get_status` を読み、ボタンを出す）。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`）。入れ替えに失敗すると、Velopack は新しい版を残したまま前の版を起動し直すので、その起動（`handle_startup` の返り値が true）では続けて試さず、今の版で開く（試すと、起動と失敗を繰り返して画面が出ない）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
   - Velopack でインストールしていない（debug、exe だけを置いた）ときは何もしない。更新の失敗は画面に出さず、ログに種類だけを残す（同じ種類は続けて書かない）。
   - Setup は WebView2 ランタイムが無い PC ではそれも入れる（`vpk pack --framework webview2`。`scripts/vpk-pack.mjs`）。
   - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
-  - 開発用の更新元（dev-feed）：cargo の feature `dev-feed` を付けたビルドだけ、`FileSource` で `<Dropbox>\.rekordbox-setlist-recorder\releases` から更新を探す（起動の 20 秒後と 10 分ごと。チャネルは `dev`）。`npm run dist:dev` が作って置く。版は `<Cargo.toml の patch+1>-dev.<UTC 日時>` で、`APP_PACK_VERSION` で exe に入れる（`lib.rs` の `VERSION`。画面とログの版もこれ）。公開版（CI のリリース）には `dev-feed` を付けない。Dropbox のフォルダ名は `update.rs` の `DEV_FEED_DIR` と `scripts/dist-dev.mjs` の `FEED_DIR_NAME` でそろえる。
-  - `npm run dist:dev` は、この PC のインストール版（パスが `%LOCALAPPDATA%\RekordboxSetlistRecorder\` の中のもの）だけを止めて入れ直し、動いていたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルドは止めない。
-  - 版とビルドの表記：メインメニューの「ヘルプ」→「rekordbox Setlist Recorder について…」に、版、ビルドの記号、コミット 7 桁、未コミットの変更の有無を 1 行で出す（`get_status` の `build`。「v0.5.0 · ビルド 0AX2Z · 7ca7ba0」）。ビルドの記号は、起点（2026-01-01 UTC）からの分を 36 進の大文字 5 桁にしたもの（`app.js` の `buildCode`。作業の時刻をそのまま見せないため。`builtAt` はそのまま埋め込み、画面に出すときだけ記号にする）。`build-release.mjs` が JSON を環境変数 `RSR_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中のビルド」と出す。パスは入れない。
+  - 開発用の更新元（dev-feed）：cargo の feature `dev-feed` を付けたビルドだけ、`FileSource` で `<Dropbox>\.mixliner\releases` から更新を探す（起動の 20 秒後と 10 分ごと。チャネルは `dev`）。`npm run dist:dev` が作って置く。版は `<Cargo.toml の patch+1>-dev.<UTC 日時>` で、`APP_PACK_VERSION` で exe に入れる（`lib.rs` の `VERSION`。画面とログの版もこれ）。公開版（CI のリリース）には `dev-feed` を付けない。Dropbox のフォルダ名は `update.rs` の `DEV_FEED_DIR` と `scripts/dist-dev.mjs` の `FEED_DIR_NAME` でそろえる。
+  - `npm run dist:dev` は、この PC のインストール版（パスが `%LOCALAPPDATA%\TokageWorks.Mixliner\` の中のもの）だけを止めて入れ直し、動いていたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルドは止めない。
+  - 版とビルドの表記：メインメニューの「ヘルプ」→「Mixliner について…」に、版、ビルドの記号、コミット 7 桁、未コミットの変更の有無を 1 行で出す（`get_status` の `build`。「v0.5.0 · ビルド 0AX2Z · 7ca7ba0」）。ビルドの記号は、起点（2026-01-01 UTC）からの分を 36 進の大文字 5 桁にしたもの（`app.js` の `buildCode`。作業の時刻をそのまま見せないため。`builtAt` はそのまま埋め込み、画面に出すときだけ記号にする）。`build-release.mjs` が JSON を環境変数 `MIXLINER_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中のビルド」と出す。パスは入れない。
   - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
 - 記録の持ち方（2026-12-14 に改めた。`docs/requirements.md` の決定事項 3）：
   - rekordbox の履歴は毎回 `master.db` から読み、写しを持たない（正は DB）。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
   - アプリが自分で作るデータは `userData` に持ってよい。今あるのは、取り込んだデータ一式（`userData/library/`）と、ウィンドウの位置（`userData/window.json`）。手での修正の保存は未実装。
+  - 前の名前の設定フォルダ（`%APPDATA%\rekordbox-setlist-recorder`）は、`%APPDATA%\mixliner` が無い最初の起動で 1 回だけ写す（`migrate.rs`。設定、鍵、ウィンドウの位置、テンプレート、取り込んだデータ。ログは写さない）。`.mixliner-importing` に写し終えてから名前を変える。前のフォルダは変えず、消さない。
   - 取り込んだデータ一式は、取り込んだときのまま変えない（`data.json` はバイト単位で同じ）。修正を持つときは別のファイルにする。
 - 出力形式：YouTube のタイムスタンプ、Mixcloud CUE、CSV、JSON、HTML セトリ（`templates/setlist/*.html`。`userData/templates/` に置いたもので足したり差し替えたりできる）。メイン画面の Ctrl+C は `tracklist`（曲名・アーティスト・アルバムのタブ区切り。コピーだけ。決定 2026-12-26）。
   - 同梱のテンプレートは exe に埋め込む（`build.rs` が `templates/setlist/*.html` から一覧を作る。置けば同梱される）。
@@ -53,7 +60,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
 - 直した内容を消す前の確認（2026-12-15）：`has_unsaved_edits`（セトリ編集・画像化が開いていて、編集か、まだ反映していない入力がある）のときだけ、`Host::confirm_discard` で尋ねる。対象は、両方のウィンドウの `CloseRequested`、`open_preview`、`apply_update`。文は `app/mod.rs` の `Discard`。やめたら `cancelled` を返し、画面は何も出さない。
   - 反映していない入力は、画面が `set_preview_typing` で知らせる（`preview.js` の `syncTyping`）。
   - ダイアログは `shell::confirm`（`MessageBoxW`。既定は「キャンセル」）。答えるまで戻らないので UI スレッドから呼ばない。尋ねている間に重ねて起きた操作は、やめたものとして扱う。
-- 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「rekordbox Setlist Recorder について」）に「制作：tokage works」とリンクを出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
+- 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「Mixliner について」）に「制作：tokage works」とリンクを出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
 - メイン画面の左上は年月のバー（< 年月 >、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
@@ -80,14 +87,14 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
   - キー表記は設定の `keyNotation`（`alphanumeric` = 8A が既定、`classic` = Am）で、メイン画面の一覧とセトリに効かせる。CSV、JSON、CUE は元の値。BPM の整数化はセトリだけ。
   - 撮影は `capture.rs`。WebView2 の `CallDevToolsProtocolMethod("Page.captureScreenshot")` で iframe の範囲を撮る。結果の大きさには表示の拡大率が掛かるので、画面が渡す `pixelRatio`（`devicePixelRatio`）で割って頼み、1 回で済ませる。幅が違ったときだけ補正して撮り直す。
   - 撮影は WebView2 の表示を一時的に撮る範囲へ切り替えるので、ウィンドウの中身が一瞬変わって見える。画面の JS は撮る前に `freeze_preview(true)` で今の見た目の静止画をウィンドウに重ね（`freeze.rs`。クリックは素通し、UI スレッドで作って消す）、元の見た目に戻してから `freeze_preview(false)` で外す。保存ではダイアログを閉じるまで重ねたまま。読み直しとウィンドウを閉じたときにも外す。
-  - テンプレートの `<meta name="rsr:width|rsr:columns|rsr:hidden">` と `data-col` で、幅と切り替えられる列を決める。
-  - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`rsr:columns` の先頭の列 `set_start`（「セットの開始時刻（日付の横）」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
-  - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="rsr:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `rsr:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
+  - テンプレートの `<meta name="mixliner:width|mixliner:columns|mixliner:hidden">` と `data-col` で、幅と切り替えられる列を決める。
+  - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`mixliner:columns` の先頭の列 `set_start`（「セットの開始時刻（日付の横）」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
+  - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="mixliner:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は `GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future）、知らない見出しを名前の順、最後に書いていないもの（「自分で置いたもの」）。同梱のテンプレートを足すときは、必ず `mixliner:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
 - よく掛けた曲（2026-12-20）：メニューの「表示」→「よく掛けた曲…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、期間（直近 1 年、または履歴のある年）の中でよく掛けた曲の順位を出す。
   - 集計は `ranking.rs`（純粋関数）。曲は `content_id` でまとめ、掛けたセットの数で数える（1 つの HistoryID の中の重複は 1 回。HistoryID の無い記録は開始日ごとに 1 セット）。同じセット数は同じ順位。期間は開始時刻（記録時刻 − 再生時間設定）と表示の時刻帯で区切る（月の一覧と同じ）。
   - 画面からの処理は `app/ranking.rs`。今の `view`（DB か取り込んだデータ）から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
   - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）。
-  - 画像のテンプレートは `templates/ranking/*.html` の 4 種（`chart`、`podium`、`swing`、`kawaii`）。同梱のみで、ユーザーのフォルダからは読まない。書式はセトリと同じ `{{名前}}` と `<!--tracks-->`。`rsr:width` と、選ぶ欄に出す名前の `rsr:label`。差し込みは `export/ranking.rs`（名前の一覧はそこと `docs/DESIGN.md`）。選んだテンプレートと件数（10／20／30）は `settings.json` の `rankingTemplate`、`rankingCount`。
+  - 画像のテンプレートは `templates/ranking/*.html` の 4 種（`chart`、`podium`、`swing`、`kawaii`）。同梱のみで、ユーザーのフォルダからは読まない。書式はセトリと同じ `{{名前}}` と `<!--tracks-->`。`mixliner:width` と、選ぶ欄に出す名前の `mixliner:label`。差し込みは `export/ranking.rs`（名前の一覧はそこと `docs/DESIGN.md`）。選んだテンプレートと件数（10／20／30）は `settings.json` の `rankingTemplate`、`rankingCount`。
 - 未実装：OBS の録音との突き合わせ、Spotify の曲名の補完、自動の再読み込み。
 - 見た目の決定事項は `docs/DESIGN.md`。
 
@@ -108,6 +115,7 @@ v0.5.0（未リリース。公開の準備中）。Tauri 2 の 1 つの exe で�
 | `src-tauri/src/main.rs` | Velopack の起動時の処理と `host::run` を呼ぶだけ |
 | `src-tauri/src/host.rs`、`shell.rs` | 起動、単一起動、ウィンドウの組み立て、WebView の設定、`Host` の実装、画面からの呼び出しの受け口（`commands!`） |
 | `src-tauri/src/window_state.rs` | ウィンドウの位置と大きさを覚えて戻す |
+| `src-tauri/src/migrate.rs` | 前の名前の設定フォルダを、今の名前のフォルダに写す |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
 | `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 19 個、セトリ編集・画像化 11 個、よく掛けた曲 6 個。2 つ以上のウィンドウで呼べるものは無い） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
@@ -120,6 +128,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - settings.json は、2026-11-26 から Python 版と同じ形に保つことをやめた。前の版（Python 版を含む）が書いたファイルは読める（知らないキーは無視し、無いキーは既定値）が、ここで書いたファイルを前の版が読めることは求めない。
 - key.dpapi は、Python 版が保存したものをそのまま読める形のまま（変える理由が無いため）。
 
+- 例外：2026-12-27 の改名で、出力の中のツール名（`mixliner`）と、HTML の `mixliner:`、`data-mixliner-` を変えた。期待値は、前の期待値の同じ語だけを置き換えた。
 - 例外：JSON は 2026-11-26 にキー（`meta.dj_name`、`tracks[].end_utc`）を足した（ランダムダンスの集計に使う。`docs/output-formats.md`）。既存のキーと値は同じ。期待値は行を足して直した。
 
 ### 画面との境界
@@ -134,7 +143,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 
 ### WebView の設定（`host.rs`）
 
-- InPrivate。保存先は `%LOCALAPPDATA%\rekordbox-setlist-recorder\wv2` で、起動時と終了時に消す。
+- InPrivate。保存先は `%LOCALAPPDATA%\mixliner\wv2` で、起動時と終了時に消す。
 - 同梱の画面（`http://tauri.localhost`）と `about:blank`、`about:srcdoc`（セトリの iframe）以外へは移動させない（`navigation_allowed`。単体テストあり）。新しいウィンドウとダウンロードは拒否する。
 - 既定の右クリックメニュー、ブラウザのショートカットキー、ステータスバーは無効。メインの F5 と右クリックは画面の側で受ける。入力欄の右クリックメニュー（コピー・貼り付け）も出ない（Ctrl+C/V で足りるので戻さない。決定 2026-12-04）。
 - WebView2 を使えないときは、`shell::WEBVIEW_ERROR` を出して終わる。ランタイムが無いことは組み立ての前に確かめ、メインのウィンドウを作れなかったことは `setup` の中で受ける（`setup` がエラーを返すと、Tauri は panic で終え、`build()` の Err には来ない）。
@@ -167,13 +176,13 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 
 手順（必要なもの、ビルド先、開発用の環境変数、架空の DB、アイコン、画面と exe の確かめ方）は `docs/development.md`。README は使う人向けで、開発の手順は書かずに `docs/development.md` へリンクする。ここには AI が守る決まりだけを書く。
 
-- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`dev:demo`（rekordbox のない環境でデモの DB を読んで起動する。ルートの `dev-demo.bat` からも呼べる）、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`dist:dev`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\rekordbox-setlist-recorder\target` に向け、exe に入るパスからユーザー名を取り除く。
+- `cargo` は直接呼ばない。必ず `npm run` を使う（`npm run dev`、`dev:demo`（rekordbox のない環境でデモの DB を読んで起動する。ルートの `dev-demo.bat` からも呼べる）、`test:rust`、`clippy`、`fmt:check`、`build`、`release:local`、`dist:dev`、`notices`、`cargo -- <引数>`）。`scripts/with-target.mjs` が、ビルド先をクラウド同期フォルダの外の `%LOCALAPPDATA%\mixliner\target` に向け、exe に入るパスからユーザー名を取り除く。
 - 確かめるためにアプリを起動するときは、別のデスクトップで開き（`scripts/hidden-desktop.mjs`）、CDP で操作する。最小化で起動しない（前面に出て、人の入力を奪う）。終わったら閉じる。
 - `tauri dev` は使わない（「同梱の画面以外へ移動させない」制限に止められて何も出ない）。`ui/` を変えたら起動し直す。
-- `npm run build` は `%ProgramData%\rekordbox-setlist-recorder\target` でビルドする（OpenSSL がビルド先のパスを exe に埋め込むため）。できた exe にユーザー名を含むパスがあれば失敗する。
+- `npm run build` は `%ProgramData%\mixliner\target` でビルドする（OpenSSL がビルド先のパスを exe に埋め込むため）。できた exe にユーザー名を含むパスがあれば失敗する。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）を変えない。変わると全体のビルドのやり直しになる。
 - 実行した PC の rekordbox の設定を読む確認（`--test real_env -- --ignored`）は、ふだんは走らせない。
-- 開発用の環境変数 `RSR_DEV_*` を読むのは `runtime.rs` の `dev_env` だけ。release ビルドでは無視する。
+- 開発用の環境変数 `MIXLINER_DEV_*` を読むのは `runtime.rs` の `dev_env` だけ。release ビルドでは無視する。
 
 ## 絶対に守ること
 

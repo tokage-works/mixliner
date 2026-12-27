@@ -31,7 +31,7 @@ use crate::capture::{self, CaptureError, Clip, Scale};
 use crate::runtime::{self, WINDOW_TITLE};
 use crate::update::{apply_pending_on_startup, Updater};
 use crate::window_state::{self, Rect, Screens, WindowStates, WINDOW_FILE};
-use crate::{clipboard, freeze, json_file, logs, shell};
+use crate::{clipboard, freeze, json_file, logs, migrate, shell};
 
 const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
 const MAIN_LABEL: &str = "main";
@@ -690,9 +690,16 @@ fn build_app(
     let user_data = runtime::user_data_dir();
     // 2 つ目の起動なら、既存のウィンドウを前面に出して終わる
     let instance_lock = shell::enter_single_instance(&user_data)?;
+    // 前の名前の設定を引き継ぐ。ログを開くと今の名前のフォルダができるので、その前に行う
+    let migrated = migrate::migrate_user_data();
     logs::setup(&user_data);
     logs::install_panic_hook(&user_data);
     logs::event(&format!("start {}", crate::VERSION));
+    match migrated {
+        Ok(true) => logs::event("startup.migrate"),
+        Ok(false) => {}
+        Err(_) => logs::failure("startup.migrate", Some("io")),
+    }
     // ダウンロード済みの更新は、1 つ目のプロセスだけが入れる（2 つ目は上で終わっていて、更新に触れない）。
     // 頼めたらここで終わり、新しい版が起動する。入れ替えに失敗して起動し直されたときは、今の版で続ける
     let updater = Updater::new();

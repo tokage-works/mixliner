@@ -231,7 +231,7 @@ Windows 11 の名前は「UD デジタル 教科書体 NK」なので、それ�
 - 差し込みの名前：全体は `heading`、`period`、`dj`、`set_count`、`track_count`、`top`。曲ごとは `rank`、`title`、`artist`、`album`、`sets`、`plays`、`date_added`、`medal`（順位が 1〜3 なら `r1`〜`r3`）、`share`（1 位を 100 とした整数）、`artwork`、`bpm`、`key_num`、`key_letter`
 - 期間の中で追加した曲に NEW の札は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）
 - `podium` の 3 列は `minmax(0, 1fr)` にする。`1fr` だけだと、台の長い曲名の幅まで列が広がり、ページの右がはみ出す。台の曲名は 2 行まで折り返す
-- 選ぶ欄に出す名前は `<meta name="rsr:label">` に書く
+- 選ぶ欄に出す名前は `<meta name="mixliner:label">` に書く
 - DJ 名が空のときは、セトリと同じく区切りごと消す
 
 ## 意図的な例外

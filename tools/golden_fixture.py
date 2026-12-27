@@ -341,7 +341,7 @@ def build_fixture(dest: Path, key: str | None = None) -> Path:
     art_dir.mkdir(parents=True, exist_ok=True)
     (art_dir / "artwork.png").write_bytes(PNG_1X1)
     (dest / "outside.png").write_bytes(PNG_1X1)
-    with tempfile.TemporaryDirectory(prefix="rsr-golden-") as work:
+    with tempfile.TemporaryDirectory(prefix="mixliner-golden-") as work:
         source = Path(work) / "master.db"
         writer = build_writer(source, key)
         try:

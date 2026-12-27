@@ -2,11 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="rsr:played-time" content="15">
-<meta name="rsr:width" content="1280">
-<meta name="rsr:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=曲ごとの開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
-<meta name="rsr:hidden" content="genre rating length label remixer composer original_artist year play_count my_tag comment">
-<meta name="rsr:group" content="基本">
+<meta name="mixliner:played-time" content="15">
+<meta name="mixliner:width" content="1280">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=曲ごとの開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="mixliner:hidden" content="genre rating length label remixer composer original_artist year play_count my_tag comment">
+<meta name="mixliner:group" content="基本">
 <title>Setlist 2026-11-01</title>
 <style>
 /* slop-ok: rekordbox のトラック一覧の配色（黒背景、黄緑の文字）に合わせている */
@@ -54,7 +54,7 @@ th[data-col="play_count"] { width: 64px; }
 th[data-col="my_tag"] { width: 220px; }
 th[data-col="comment"] { width: 240px; }
 </style>
-<style data-rsr-hidden>[data-col="comment"],[data-col="composer"],[data-col="genre"],[data-col="label"],[data-col="length"],[data-col="my_tag"],[data-col="original_artist"],[data-col="play_count"],[data-col="rating"],[data-col="remixer"],[data-col="year"]{display:none!important}</style></head>
+<style data-mixliner-hidden>[data-col="comment"],[data-col="composer"],[data-col="genre"],[data-col="label"],[data-col="length"],[data-col="my_tag"],[data-col="original_artist"],[data-col="play_count"],[data-col="rating"],[data-col="remixer"],[data-col="year"]{display:none!important}</style></head>
 <body>
 <div class="band"><b>Setlist 2026-11-01</b><span class="sub"><span>2026-11-01<span class="st" data-col="set_start"> 12:00</span></span><span></span><span>8 曲</span></span></div>
 <table>

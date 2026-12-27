@@ -1,6 +1,6 @@
 """src-tauri/src/export/entities.rs を作る（Python の html.unescape と同じ表）。
 
-注意：Python 版（src/rsr）は削除済み。この期待値は、v0.1.0（Python 版の最後）の src/rsr で作った。
+注意：Python 版（src/mixliner）は削除済み。この期待値は、v0.1.0（Python 版の最後）の src/mixliner で作った。
 作り直すには、その版を取り出して（git worktree などで）元のリポジトリの Python 環境で実行する。
 
 html.unescape が使う HTML5 の文字参照の表（2231 件）と、数値参照の補正の表を Rust のソースにする。
@@ -28,7 +28,7 @@ HEAD = '''//! Python の `html.unescape` と同じ文字参照の置き換え。
 //!
 //! 出どころ：Python 版 3.12 の標準ライブラリ html（`html.unescape`、`html.entities.html5`、
 //! 数値参照の補正表）。表は `tests/snapshots/generate_entities.py` で作る。手で編集しない。
-//! テンプレートの `<meta name="rsr:columns">` のラベルを読むときだけ使う（`export/html.rs`）。
+//! テンプレートの `<meta name="mixliner:columns">` のラベルを読むときだけ使う（`export/html.rs`）。
 
 use std::sync::OnceLock;
 

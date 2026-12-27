@@ -2,6 +2,8 @@
 
 注意：Python 版（src/rsr）は削除済み。この期待値は、v0.1.0（Python 版の最後）の src/rsr で作った。
 作り直すには、その版を取り出して（git worktree などで）元のリポジトリの Python 環境で実行する。
+2026-12-27 に Mixliner へ改名したとき、期待値の中のツール名と `rsr:`、`data-rsr-` を `mixliner` に置き換えた。
+作り直したら、同じ置き換えが要る。
 
 `cases.json` の入力（曲と、出力の条件）を Python 版の `rsr.export` に渡し、結果を
 `expected/` に書く。Rust 側のテスト（`src-tauri/tests/export_snapshots.rs`）は同じ

@@ -5,8 +5,8 @@
 
 use std::io::Write;
 
-use rsr::rb::key::key_sources::is_key_format;
-use rsr::rb::key::options_json::default_option_candidates;
+use mixliner_lib::rb::key::key_sources::is_key_format;
+use mixliner_lib::rb::key::options_json::default_option_candidates;
 
 /// rekordbox の設定（options.json と app.asar）から鍵の候補を作れるか。件数と形式だけを見る。
 #[test]

@@ -2,11 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="rsr:played-time" content="15">
-<meta name="rsr:width" content="1080">
-<meta name="rsr:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=曲ごとの開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
-<meta name="rsr:hidden" content="album genre rating length label remixer composer original_artist year play_count my_tag comment">
-<meta name="rsr:group" content="エモ">
+<meta name="mixliner:played-time" content="15">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:columns" content="set_start=セットの開始時刻（日付の横）;artwork=アート;artist=アーティスト;album=アルバム;genre=ジャンル;bpm=BPM;key=キー;rating=評価;length=時間;start=曲ごとの開始時刻;offset=経過;label=レーベル;remixer=リミキサー;composer=作曲者;original_artist=オリジナルアーティスト;year=リリース年;play_count=再生回数;my_tag=マイタグ;comment=コメント">
+<meta name="mixliner:hidden" content="album genre rating length label remixer composer original_artist year play_count my_tag comment">
+<meta name="mixliner:group" content="エモ">
 <title>Setlist 2026-11-01</title>
 <style>
 /* slop-ok: 作り手の判断：ユーザーがエモい系（AI slop と言われそうなぐらい）を指定（2026-11-08） */
@@ -68,7 +68,7 @@ img[src=""] { display: none; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
 </style>
-<style data-rsr-hidden>[data-col="artwork"]{display:none!important}</style></head>
+<style data-mixliner-hidden>[data-col="artwork"]{display:none!important}</style></head>
 <body>
 <header>
 <div class="cap">SETLIST · tonight's journey</div>

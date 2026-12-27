@@ -51,11 +51,11 @@ fn main() {
 }
 
 /// 配布用のビルド（scripts/build-release.mjs）が渡すビルドの情報（JSON。ビルド日時、コミット、未コミットの変更の有無）を
-/// exe に入れる。アプリは env!("RSR_BUILD_INFO") で読む。渡されないビルド（npm run dev、テスト）では空にする。
+/// exe に入れる。アプリは env!("MIXLINER_BUILD_INFO") で読む。渡されないビルド（npm run dev、テスト）では空にする。
 fn embed_build_info() {
-    println!("cargo:rerun-if-env-changed=RSR_BUILD_INFO");
-    let info = std::env::var("RSR_BUILD_INFO").unwrap_or_default();
-    println!("cargo:rustc-env=RSR_BUILD_INFO={info}");
+    println!("cargo:rerun-if-env-changed=MIXLINER_BUILD_INFO");
+    let info = std::env::var("MIXLINER_BUILD_INFO").unwrap_or_default();
+    println!("cargo:rustc-env=MIXLINER_BUILD_INFO={info}");
 }
 
 /// 同梱してビルドした OpenSSL のライブラリは、ビルド先に置かれないデバッグ情報（ossl_static.pdb）を

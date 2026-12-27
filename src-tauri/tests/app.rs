@@ -11,19 +11,19 @@ use std::sync::{Arc, Mutex, Weak};
 use common::{
     build_closed_fixture, build_fixture, file_names, make_fixture, random_key, write_pioneer,
 };
-use rsr::app::{
+use mixliner_lib::app::{
     parse_elapsed, parse_local_input, parse_month, parse_session_key, parse_shift, sanitize,
     session_key, AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS,
     PREVIEW_COMMANDS, RANKING_COMMANDS,
 };
-use rsr::capture::{CaptureError, Clip, Scale};
-use rsr::jscompat::now_ms;
-use rsr::rb::db::{open_database, DbError, DbErrorKind};
-use rsr::rb::key::resolver::KeyResolver;
-use rsr::rb::paths::PlatformEnv;
-use rsr::rb::schema::{HistoryError, SchemaError};
-use rsr::secure_store::KeyStore;
-use rsr::source::{DbSource, SourceError};
+use mixliner_lib::capture::{CaptureError, Clip, Scale};
+use mixliner_lib::jscompat::now_ms;
+use mixliner_lib::rb::db::{open_database, DbError, DbErrorKind};
+use mixliner_lib::rb::key::resolver::KeyResolver;
+use mixliner_lib::rb::paths::PlatformEnv;
+use mixliner_lib::rb::schema::{HistoryError, SchemaError};
+use mixliner_lib::secure_store::KeyStore;
+use mixliner_lib::source::{DbSource, SourceError};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -538,12 +538,12 @@ fn build_info_is_shortened_and_rejects_other_shapes() {
     let raw = r#"{"builtAt": 1764999000000, "commit": "8ea3333abcdef0123456789abcdef0123456789a",
         "commitAt": 1764990000000, "dirty": true, "sourceDir": "C:\\x"}"#;
     assert_eq!(
-        rsr::app::build_info_json(raw),
+        mixliner_lib::app::build_info_json(raw),
         json!({"builtAt": 1764999000000_i64, "commit": "8ea3333", "commitAt": 1764990000000_i64, "dirty": true})
     );
     // 未コミットの変更の有無が無ければ false、コミット日時が無ければ null
     assert_eq!(
-        rsr::app::build_info_json(r#"{"builtAt": 1, "commit": "abcdef0"}"#),
+        mixliner_lib::app::build_info_json(r#"{"builtAt": 1, "commit": "abcdef0"}"#),
         json!({"builtAt": 1, "commit": "abcdef0", "commitAt": null, "dirty": false})
     );
     for raw in [
@@ -555,7 +555,11 @@ fn build_info_is_shortened_and_rejects_other_shapes() {
         r#"{"builtAt": 1, "commit": "<script>"}"#,
         r#"{"builtAt": "1", "commit": "abcdef0"}"#,
     ] {
-        assert_eq!(rsr::app::build_info_json(raw), Value::Null, "{raw}");
+        assert_eq!(
+            mixliner_lib::app::build_info_json(raw),
+            Value::Null,
+            "{raw}"
+        );
     }
 }
 
@@ -762,7 +766,7 @@ fn save_html_writes_file_with_played_time() {
     let saved = PathBuf::from(str_of(&result, "path"));
     assert_eq!(saved.extension().unwrap(), "html");
     let text = fs::read_to_string(&saved).unwrap();
-    assert!(text.contains(r#"name="rsr:played-time" content="15""#));
+    assert!(text.contains(r#"name="mixliner:played-time" content="15""#));
     let calls = env.host.with(|st| st.save_calls.clone());
     assert!(calls[0].file_name.ends_with(".html"));
     assert_eq!(calls[0].window, WindowKind::Main);
@@ -2002,7 +2006,7 @@ fn copy_preview_image_and_save_html() {
     let result = app.save_preview_html(&json!({"layout": layout}));
     assert_eq!(result["ok"], true, "{result}");
     let text = fs::read_to_string(&target).unwrap();
-    assert!(!text.contains("data-rsr-hidden"));
+    assert!(!text.contains("data-mixliner-hidden"));
     assert!(text.contains("data:image/png;base64,"));
     // 画面で計算した列幅をそのまま固める。不正な値は捨てる
     assert!(text.contains(r#"th[data-col="title"]{width:500px"#));
@@ -2119,7 +2123,7 @@ fn copy_json_dj_name_from_options() {
 // ---- テンプレート ----
 
 fn bundled_default() -> String {
-    rsr::templates::bundled()
+    mixliner_lib::templates::bundled()
         .into_iter()
         .find(|(name, _)| *name == "default")
         .map(|(_, text)| text)
@@ -2434,7 +2438,7 @@ fn open_link_takes_only_a_kind() {
             .dispatch(WindowKind::Main, "open_link", &[kind])
             .unwrap()
     };
-    for (kind, url) in rsr::app::LINKS {
+    for (kind, url) in mixliner_lib::app::LINKS {
         assert_eq!(open(json!(kind)), json!({"ok": true}));
         assert_eq!(env.host.with(|s| s.opened_urls.pop()), Some(*url));
     }
@@ -3054,7 +3058,7 @@ fn elapsed_and_month_inputs() {
 // ---- データ一式の書き出し ----
 
 fn read_bundle(folder: &Path) -> Value {
-    let text = fs::read_to_string(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    let text = fs::read_to_string(folder.join(mixliner_lib::app::BUNDLE_DATA_FILE)).unwrap();
     assert!(text.ends_with('\n'));
     serde_json::from_str(&text).unwrap()
 }
@@ -3071,10 +3075,10 @@ fn export_bundle_writes_month_with_artwork() {
     let result = env.app.export_bundle(&query);
     assert_eq!(result["ok"], true, "{result}");
     let folder = PathBuf::from(str_of(&result, "path"));
-    assert_eq!(folder, out.join("rsr-data_2026-11"));
+    assert_eq!(folder, out.join("mixliner-data_2026-11"));
     let data = read_bundle(&folder);
-    assert_eq!(data["format"], rsr::app::BUNDLE_FORMAT);
-    assert_eq!(data["format_version"], rsr::app::BUNDLE_VERSION);
+    assert_eq!(data["format"], mixliner_lib::app::BUNDLE_FORMAT);
+    assert_eq!(data["format_version"], mixliner_lib::app::BUNDLE_VERSION);
     assert_eq!(data["meta"]["played_time_sec"], 15);
     assert_eq!(data["meta"]["time_zone"], "Asia/Tokyo");
     assert_eq!(
@@ -3115,13 +3119,13 @@ fn export_bundle_writes_month_with_artwork() {
         assert!(folder.join(relative).is_file(), "{relative}");
     }
     assert_eq!(
-        file_names(&folder.join(rsr::app::BUNDLE_ARTWORK_DIR)).len(),
+        file_names(&folder.join(mixliner_lib::app::BUNDLE_ARTWORK_DIR)).len(),
         unique.len()
     );
     // share の外や、無い画像は入れずに知らせる
     assert_eq!(result["warnings"].as_array().unwrap().len(), 1, "{result}");
     // 鍵と、元の画像のパスは書かない
-    let text = fs::read_to_string(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    let text = fs::read_to_string(folder.join(mixliner_lib::app::BUNDLE_DATA_FILE)).unwrap();
     assert!(!text.contains("PIONEER") && !text.contains("image_path"));
     // 次の保存先の初期のフォルダは、選んだフォルダ
     let second = env.app.export_bundle(&query);
@@ -3132,7 +3136,7 @@ fn export_bundle_writes_month_with_artwork() {
     // 同じ名前があれば番号を付ける（上書きしない）
     assert_eq!(
         PathBuf::from(str_of(&second, "path")),
-        out.join("rsr-data_2026-11_2")
+        out.join("mixliner-data_2026-11_2")
     );
 }
 
@@ -3153,7 +3157,7 @@ fn export_bundle_writes_session_and_keeps_listed_tracks() {
         assert_eq!(result["count"], session["count"]);
         let folder = PathBuf::from(str_of(&result, "path"));
         let name = folder.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(name.starts_with("rsr-data_20"), "{name}");
+        assert!(name.starts_with("mixliner-data_20"), "{name}");
         let data = read_bundle(&folder);
         assert_eq!(data["meta"]["scope"]["kind"], "session");
         assert_eq!(data["sessions"].as_array().unwrap().len(), 1);
@@ -3284,11 +3288,11 @@ fn imported_bundle_lists_the_same_sessions_and_tracks() {
 
     let result = import(&env, &folder);
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result["name"], "rsr-data_2026-11");
+    assert_eq!(result["name"], "mixliner-data_2026-11");
     assert_eq!(result["month"], "2026-11");
     assert_eq!(result["count"], from_db["tracks"].as_array().unwrap().len());
     let status = env.app.get_status();
-    assert_eq!(status["bundle"]["name"], "rsr-data_2026-11");
+    assert_eq!(status["bundle"]["name"], "mixliner-data_2026-11");
     assert_eq!(status["playedTime"]["seconds"], 15);
     // フォルダのパスは画面に渡さない
     let bundle_text = status["bundle"].to_string();
@@ -3374,7 +3378,7 @@ fn imported_bundle_keeps_played_time_and_exports_with_artwork() {
         .save_export(&json!("html"), &ids_json(&ids), &json!({}));
     assert_eq!(saved["ok"], true, "{saved}");
     let html = fs::read_to_string(out.join("s.html")).unwrap();
-    assert!(html.contains(r#"name="rsr:played-time" content="15""#));
+    assert!(html.contains(r#"name="mixliner:played-time" content="15""#));
 
     // セトリ編集・画像化も、読み込んだデータの値で出す。アートワークは読み込んだフォルダの画像
     assert_eq!(
@@ -3456,11 +3460,29 @@ fn imported_bundle_uses_its_dj_name() {
     assert_eq!(data["meta"]["dj_name"], "Home");
 }
 
+/// 前の名前（rekordbox Setlist Recorder）で書き出したデータ一式も取り込める
+#[test]
+fn bundle_exported_under_the_old_name_can_be_imported() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    let path = folder.join("data.json");
+    let mut data: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let count = data["tracks"].as_array().unwrap().len();
+    data["format"] = json!("rekordbox-setlist-recorder-data");
+    data["meta"]["tool"] = json!("rekordbox-setlist-recorder");
+    fs::write(&path, data.to_string()).unwrap();
+    assert_eq!(import(&env, &folder)["ok"], true);
+    let listed = env
+        .app
+        .list_tracks(&json!({"kind": "month", "month": "2026-11"}));
+    assert_eq!(listed["tracks"].as_array().unwrap().len(), count);
+}
+
 #[test]
 fn import_bundle_failures_keep_the_db_view() {
     let env = Env::new();
     let folder = export_month(&env, "2026-11");
-    let text = fs::read_to_string(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    let text = fs::read_to_string(folder.join(mixliner_lib::app::BUNDLE_DATA_FILE)).unwrap();
     let db_sessions = env.app.list_sessions();
     // 選ばなければ何もしない
     env.host.with(|state| state.folder_choice = None);
@@ -3474,7 +3496,7 @@ fn import_bundle_failures_keep_the_db_view() {
     let write_case = |name: &str, body: &str| -> PathBuf {
         let dir = env.root.join(name);
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(rsr::app::BUNDLE_DATA_FILE), body).unwrap();
+        fs::write(dir.join(mixliner_lib::app::BUNDLE_DATA_FILE), body).unwrap();
         dir
     };
     let mut data: Value = serde_json::from_str(&text).unwrap();
@@ -3489,7 +3511,7 @@ fn import_bundle_failures_keep_the_db_view() {
             "newer",
             {
                 let mut d = data.clone();
-                d["format_version"] = json!(rsr::app::BUNDLE_VERSION + 1);
+                d["format_version"] = json!(mixliner_lib::app::BUNDLE_VERSION + 1);
                 d.to_string()
             },
             "bundle_too_new",
@@ -3519,7 +3541,11 @@ fn import_bundle_failures_keep_the_db_view() {
     }
     let invalid = env.root.join("sjis");
     fs::create_dir_all(&invalid).unwrap();
-    fs::write(invalid.join(rsr::app::BUNDLE_DATA_FILE), [0x82, 0xa0]).unwrap();
+    fs::write(
+        invalid.join(mixliner_lib::app::BUNDLE_DATA_FILE),
+        [0x82, 0xa0],
+    )
+    .unwrap();
     assert_eq!(import(&env, &invalid)["reason"], "bundle_invalid");
     // 失敗しても DB の一覧のまま
     assert_eq!(env.app.get_status()["bundle"], Value::Null);
@@ -3559,7 +3585,11 @@ fn imported_artwork_stays_inside_the_folder() {
     for track in data["tracks"].as_array_mut().unwrap() {
         track["artwork"] = json!("../outside.png");
     }
-    fs::write(folder.join(rsr::app::BUNDLE_DATA_FILE), data.to_string()).unwrap();
+    fs::write(
+        folder.join(mixliner_lib::app::BUNDLE_DATA_FILE),
+        data.to_string(),
+    )
+    .unwrap();
     assert_eq!(import(&env, &folder)["ok"], true);
     let listed = env
         .app
@@ -3594,22 +3624,22 @@ fn library_ids(app: &Application) -> Vec<String> {
 fn imported_bundle_is_kept_after_restart_and_source_removal() {
     let env = Env::new();
     let folder = export_month(&env, "2026-11");
-    let original = fs::read(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap();
+    let original = fs::read(folder.join(mixliner_lib::app::BUNDLE_DATA_FILE)).unwrap();
     assert!(library_ids(&env.app).is_empty());
     let result = import(&env, &folder);
     assert_eq!(result["ok"], true, "{result}");
     assert_eq!(result["existed"], false);
     let id = str_of(&result, "id").to_string();
-    assert_eq!(id, "rsr-data_2026-11");
+    assert_eq!(id, "mixliner-data_2026-11");
     // data.json はそのまま、アートワークは曲が使うものだけを写す
-    let stored = env.ud.join(rsr::app::LIBRARY_DIR).join(&id);
+    let stored = env.ud.join(mixliner_lib::app::LIBRARY_DIR).join(&id);
     assert_eq!(
-        fs::read(stored.join(rsr::app::BUNDLE_DATA_FILE)).unwrap(),
+        fs::read(stored.join(mixliner_lib::app::BUNDLE_DATA_FILE)).unwrap(),
         original
     );
     assert_eq!(
-        file_names(&stored.join(rsr::app::BUNDLE_ARTWORK_DIR)),
-        file_names(&folder.join(rsr::app::BUNDLE_ARTWORK_DIR))
+        file_names(&stored.join(mixliner_lib::app::BUNDLE_ARTWORK_DIR)),
+        file_names(&folder.join(mixliner_lib::app::BUNDLE_ARTWORK_DIR))
     );
     let listed = env.app.list_library();
     let entry = &listed["entries"][0];
@@ -3647,10 +3677,10 @@ fn same_bundle_is_not_imported_twice() {
     assert_eq!(first["existed"], false);
     // 同じ中身なら、別の場所からでも写さずに、取り込み済みのものを開く
     let copy = env.root.join("copy").join("renamed");
-    fs::create_dir_all(copy.join(rsr::app::BUNDLE_ARTWORK_DIR)).unwrap();
+    fs::create_dir_all(copy.join(mixliner_lib::app::BUNDLE_ARTWORK_DIR)).unwrap();
     fs::copy(
-        folder.join(rsr::app::BUNDLE_DATA_FILE),
-        copy.join(rsr::app::BUNDLE_DATA_FILE),
+        folder.join(mixliner_lib::app::BUNDLE_DATA_FILE),
+        copy.join(mixliner_lib::app::BUNDLE_DATA_FILE),
     )
     .unwrap();
     env.app.close_bundle();
@@ -3666,12 +3696,12 @@ fn same_bundle_is_not_imported_twice() {
         .app
         .export_bundle(&json!({"kind": "month", "month": "2026-10"}));
     assert_eq!(other["ok"], true, "{other}");
-    let renamed = env.root.join("out2").join("rsr-data_2026-11");
+    let renamed = env.root.join("out2").join("mixliner-data_2026-11");
     fs::create_dir_all(renamed.parent().unwrap()).unwrap();
     fs::rename(str_of(&other, "path"), &renamed).unwrap();
     let third = import(&env, &renamed);
     assert_eq!(third["ok"], true, "{third}");
-    assert_eq!(third["id"], "rsr-data_2026-11_2");
+    assert_eq!(third["id"], "mixliner-data_2026-11_2");
     assert_eq!(library_ids(&env.app).len(), 2);
 }
 
@@ -3680,16 +3710,18 @@ fn interrupted_import_leaves_nothing_listed_and_is_cleaned_up() {
     let env = Env::new();
     let folder = export_month(&env, "2026-11");
     // 前の取り込みが途中で終わったときの残り（data.json まで書いてあっても、名前を変える前なら一覧に出ない）
-    let library = env.ud.join(rsr::app::LIBRARY_DIR);
-    let partial = library.join(".importing-rsr-data_2026-11");
-    fs::create_dir_all(partial.join(rsr::app::BUNDLE_ARTWORK_DIR)).unwrap();
+    let library = env.ud.join(mixliner_lib::app::LIBRARY_DIR);
+    let partial = library.join(".importing-mixliner-data_2026-11");
+    fs::create_dir_all(partial.join(mixliner_lib::app::BUNDLE_ARTWORK_DIR)).unwrap();
     fs::copy(
-        folder.join(rsr::app::BUNDLE_DATA_FILE),
-        partial.join(rsr::app::BUNDLE_DATA_FILE),
+        folder.join(mixliner_lib::app::BUNDLE_DATA_FILE),
+        partial.join(mixliner_lib::app::BUNDLE_DATA_FILE),
     )
     .unwrap();
     fs::write(
-        partial.join(rsr::app::BUNDLE_ARTWORK_DIR).join("x.jpg"),
+        partial
+            .join(mixliner_lib::app::BUNDLE_ARTWORK_DIR)
+            .join("x.jpg"),
         b"x",
     )
     .unwrap();
@@ -3700,21 +3732,22 @@ fn interrupted_import_leaves_nothing_listed_and_is_cleaned_up() {
     let imported = import(&env, &folder);
     assert_eq!(imported["ok"], true, "{imported}");
     assert_eq!(imported["existed"], false);
-    assert_eq!(imported["id"], "rsr-data_2026-11");
+    assert_eq!(imported["id"], "mixliner-data_2026-11");
     assert!(!partial.exists());
     let names: Vec<String> = fs::read_dir(&library)
         .unwrap()
         .map(|item| item.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names, ["rsr-data_2026-11"]);
+    assert_eq!(names, ["mixliner-data_2026-11"]);
     // 写したアートワークは、元のフォルダと同じ数
-    let data: Value =
-        serde_json::from_slice(&fs::read(folder.join(rsr::app::BUNDLE_DATA_FILE)).unwrap())
-            .unwrap();
+    let data: Value = serde_json::from_slice(
+        &fs::read(folder.join(mixliner_lib::app::BUNDLE_DATA_FILE)).unwrap(),
+    )
+    .unwrap();
     let copied = fs::read_dir(
         library
-            .join("rsr-data_2026-11")
-            .join(rsr::app::BUNDLE_ARTWORK_DIR),
+            .join("mixliner-data_2026-11")
+            .join(mixliner_lib::app::BUNDLE_ARTWORK_DIR),
     )
     .unwrap()
     .count();
@@ -3733,7 +3766,11 @@ fn delete_library_removes_the_folder_and_returns_to_the_db() {
     // 出している取り込んだデータを消すと、DB の一覧に戻る
     let deleted = env.app.delete_library(&json!(id));
     assert_eq!(deleted, json!({"ok": true, "switched": true}));
-    assert!(!env.ud.join(rsr::app::LIBRARY_DIR).join(&id).exists());
+    assert!(!env
+        .ud
+        .join(mixliner_lib::app::LIBRARY_DIR)
+        .join(&id)
+        .exists());
     assert!(library_ids(&env.app).is_empty());
     assert_eq!(env.app.get_status()["bundle"], Value::Null);
     assert_eq!(env.app.list_sessions(), db_sessions);
@@ -3778,16 +3815,24 @@ fn delete_library_removes_the_folder_and_returns_to_the_db() {
 #[test]
 fn broken_library_folders_are_not_listed() {
     let env = Env::new();
-    let library = env.ud.join(rsr::app::LIBRARY_DIR);
+    let library = env.ud.join(mixliner_lib::app::LIBRARY_DIR);
     // 途中で止まった取り込み（data.json が無い）、壊れた data.json、隠しフォルダは出さない
     fs::create_dir_all(library.join("partial")).unwrap();
     fs::create_dir_all(library.join("broken")).unwrap();
-    fs::write(library.join("broken").join(rsr::app::BUNDLE_DATA_FILE), "{").unwrap();
+    fs::write(
+        library
+            .join("broken")
+            .join(mixliner_lib::app::BUNDLE_DATA_FILE),
+        "{",
+    )
+    .unwrap();
     let folder = export_month(&env, "2026-11");
     fs::create_dir_all(library.join(".hidden")).unwrap();
     fs::copy(
-        folder.join(rsr::app::BUNDLE_DATA_FILE),
-        library.join(".hidden").join(rsr::app::BUNDLE_DATA_FILE),
+        folder.join(mixliner_lib::app::BUNDLE_DATA_FILE),
+        library
+            .join(".hidden")
+            .join(mixliner_lib::app::BUNDLE_DATA_FILE),
     )
     .unwrap();
     assert!(library_ids(&env.app).is_empty());
@@ -3804,7 +3849,7 @@ fn preview_templates_are_grouped_by_the_meta() {
     let folder = p.env.ud.join("templates");
     fs::create_dir_all(&folder).unwrap();
     let body = "<!--tracks-->{{title}}<!--/tracks-->";
-    let grouped = |group: &str| format!("<meta name=\"rsr:group\" content=\"{group}\">{body}");
+    let grouped = |group: &str| format!("<meta name=\"mixliner:group\" content=\"{group}\">{body}");
     fs::write(folder.join("mine.html"), body).unwrap();
     fs::write(folder.join("party.html"), grouped("Party")).unwrap();
     fs::write(folder.join("swing-mine.html"), grouped("Electro Swing")).unwrap();
@@ -4324,7 +4369,7 @@ fn get_ranking_counts_the_imported_data() {
 
     let result = env.app.get_ranking(&json!({"period": "2026"}));
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result["source"], "rsr-data_2026-11");
+    assert_eq!(result["source"], "mixliner-data_2026-11");
     assert_eq!(result["years"], json!([2026]));
     // 取り込んだ曲だけで数える（DB にない HistoryID の行は取り込まれないので、DB より 1 行少ない）。
     // 取り込まれた曲の数え方は DB と同じ

@@ -19,15 +19,15 @@ export function installDir() {
 export function stopInstalledApp() {
   const script = `
 $ErrorActionPreference = 'Stop'
-$dir = $env:RSR_INSTALL_DIR.TrimEnd('\\') + '\\'
-$name = [System.IO.Path]::GetFileNameWithoutExtension($env:RSR_MAIN_EXE)
+$dir = $env:MIXLINER_INSTALL_DIR.TrimEnd('\\') + '\\'
+$name = [System.IO.Path]::GetFileNameWithoutExtension($env:MIXLINER_MAIN_EXE)
 function Get-Installed {
   @(Get-Process -Name $name -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) })
 }
 $found = Get-Installed
 if ($found.Count -eq 0) { 'none'; exit 0 }
-$deadline = (Get-Date).AddSeconds([int]$env:RSR_CLOSE_TIMEOUT)
+$deadline = (Get-Date).AddSeconds([int]$env:MIXLINER_CLOSE_TIMEOUT)
 while ((Get-Date) -lt $deadline) {
   $left = Get-Installed
   if ($left.Count -eq 0) { 'closed'; exit 0 }
@@ -44,9 +44,9 @@ foreach ($p in $left) { try { Stop-Process -Id $p.Id -Force } catch {} }
     encoding: "utf8",
     env: {
       ...process.env,
-      RSR_INSTALL_DIR: installDir(),
-      RSR_MAIN_EXE: MAIN_EXE,
-      RSR_CLOSE_TIMEOUT: String(CLOSE_TIMEOUT_SECONDS),
+      MIXLINER_INSTALL_DIR: installDir(),
+      MIXLINER_MAIN_EXE: MAIN_EXE,
+      MIXLINER_CLOSE_TIMEOUT: String(CLOSE_TIMEOUT_SECONDS),
     },
   });
   if (result.status !== 0) {

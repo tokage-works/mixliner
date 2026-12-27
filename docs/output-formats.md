@@ -8,7 +8,7 @@ Mixcloud にアップロードする録音と一緒に使う CUE シートを出
 
 ```
 REM DATE 2026-01-01 09:00 PM
-REM RECORDED_BY "rekordbox-setlist-recorder"
+REM RECORDED_BY "mixliner"
 TITLE "<タイトル>"
 PERFORMER "<DJ 名>"
 FILE "<タイトル>.wav" WAVE
@@ -71,7 +71,7 @@ FILE "<タイトル>.wav" WAVE
 左の一覧の右クリックで、1 か月分か 1 つの履歴の全曲を、1 つのフォルダに書き出す（`src-tauri/src/app/bundle.rs`）。別の PC で読み込んでセトリやセトリ画像を作り直すためのもの。取り込みはメニューの「ファイル」→「データを取り込む…」（`src-tauri/src/app/library.rs`。読むのは `src-tauri/src/app/imported.rs`）。
 
 ```
-rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最初の曲の開始 YYYY-MM-DD_HHMM>（表示の時刻帯）
+mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mixliner-data_<最初の曲の開始 YYYY-MM-DD_HHMM>（表示の時刻帯）
   data.json
   artwork/
     <SHA-256 の先頭 32 桁>.jpg|png
@@ -79,7 +79,7 @@ rsr-data_2026-12/            月は rsr-data_<YYYY-MM>、履歴は rsr-data_<最
 
 - フォルダは、選んだフォルダの中に新しく作る。同じ名前があれば `_2`、`_3`…を付け、上書きしない。途中で失敗したら、作ったフォルダを消す。`data.json` は最後に書く。
 - `data.json`（UTF-8、インデント 2、最後は改行）：
-  - `format`：`rekordbox-setlist-recorder-data`。`format_version`：`1`（既存のキーの意味を変えたら上げる。キーを足すだけなら上げない）。
+  - `format`：`mixliner-data`。`format_version`：`1`（既存のキーの意味を変えたら上げる。キーを足すだけなら上げない）。
   - `meta`：`tool`、`tool_version`、`exported_at_utc`、`time_zone`、`played_time_sec`、`played_time_source`、`start_formula`、`dj_name`（設定の DJ 名。空なら `null`）、`scope`（`{"kind":"month","month":"2026-12"}` か `{"kind":"session","history_id":…,"name":…}`）。
   - `sessions`：曲が入っている履歴プレイリスト。`history_id`（無い行のまとまりは `null`）、`name`、`track_count`（履歴全体の曲数。月で書き出したときは月の外の曲も数える）、`first_created_at_utc`、`last_created_at_utc`。
   - `tracks`（再生順）：`song_history_id`、`rowid`、`history_id`、`track_no`、`content_id`、`created_at_utc`、`start_utc`（`created_at − playedTime`）、`title`、`artist`、`album`、`genre`、`label`、`key`（DB の値のまま）、`bpm`、`length_seconds`、`spotify_track_id`、`encrypted_fields`、`rating`（0〜5）、`comment`、`release_year`、`play_count`、`date_added`（rekordbox の追加日。djmdContent.StockDate。YYYY-MM-DD。なければ null）、`remixer`、`composer`、`original_artist`、`my_tags`、`artwork`。

@@ -273,7 +273,7 @@ mod tests {
         let spotify_title = format!("\t\tTITLE \"(Spotify) {}\"", "x".repeat(22));
         let expected = [
             "REM DATE 2026-11-01 12:00 PM",
-            "REM RECORDED_BY \"rekordbox-setlist-recorder\"",
+            "REM RECORDED_BY \"mixliner\"",
             "TITLE \"My Mix\"",
             "PERFORMER \"DJ Foo\"",
             "FILE \"My Mix.wav\" WAVE",
@@ -454,7 +454,7 @@ mod tests {
         let res = ok("json", &make_request(&tracks), None);
         let data: serde_json::Value = serde_json::from_str(&res.text).unwrap();
         let meta = &data["meta"];
-        assert_eq!(meta["tool"], "rekordbox-setlist-recorder");
+        assert_eq!(meta["tool"], "mixliner");
         assert_eq!(meta["tool_version"], "0.1.0");
         assert_eq!(meta["exported_at_utc"], "2026-11-07T00:00:00.000Z");
         assert_eq!(meta["time_zone"], "Asia/Tokyo");
@@ -612,7 +612,7 @@ mod tests {
         let res = ok("html", &make_request(&tracks), Some(&template));
         assert!(res
             .text
-            .contains("<meta name=\"rsr:played-time\" content=\"15\">"));
+            .contains("<meta name=\"mixliner:played-time\" content=\"15\">"));
         assert!(res.text.contains("<meta charset=\"utf-8\">"));
         assert!(res.text.contains("Setlist 2026-11-01"));
         assert!((1..=3).all(|n| res.text.contains(&format!("曲{n}"))));
@@ -788,7 +788,7 @@ mod tests {
         assert_eq!(ok("html", &plain, Some(used)).text, "[][]");
     }
 
-    const META_TPL: &str = "<html><head><meta name=\"rsr:columns\" content=\"artwork=アート;start=開始 &amp; 時刻;Bad=x;a-b=y\"><META NAME=\"rsr:hidden\" CONTENT=\"length rating start bad\"><meta name=\"rsr:width\" content=\"99999\"></head><body><!--tracks-->{{title}}<!--/tracks--></body></html>";
+    const META_TPL: &str = "<html><head><meta name=\"mixliner:columns\" content=\"artwork=アート;start=開始 &amp; 時刻;Bad=x;a-b=y\"><META NAME=\"mixliner:hidden\" CONTENT=\"length rating start bad\"><meta name=\"mixliner:width\" content=\"99999\"></head><body><!--tracks-->{{title}}<!--/tracks--></body></html>";
 
     fn set(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|s| s.to_string()).collect()
@@ -812,26 +812,26 @@ mod tests {
             (1080, 0, 0)
         );
         assert_eq!(
-            parse_template_meta("<meta name=\"rsr:width\" content=\"10\">").width,
+            parse_template_meta("<meta name=\"mixliner:width\" content=\"10\">").width,
             320
         );
         assert_eq!(
-            parse_template_meta("<meta name=\"rsr:width\" content=\"1280\">").width,
+            parse_template_meta("<meta name=\"mixliner:width\" content=\"1280\">").width,
             1280
         );
         assert_eq!(
-            parse_template_meta("<meta name=\"rsr:width\" content=\" 1280\u{3000}\">").width,
+            parse_template_meta("<meta name=\"mixliner:width\" content=\" 1280\u{3000}\">").width,
             1280
         );
         assert_eq!(
-            parse_template_meta("<meta name=\"rsr:width\" content=\"1234567\">").width,
+            parse_template_meta("<meta name=\"mixliner:width\" content=\"1234567\">").width,
             1080
         );
     }
 
     #[test]
     fn template_group_reads_the_meta() {
-        let tpl = |content: &str| format!("<meta name=\"rsr:group\" content=\"{content}\">");
+        let tpl = |content: &str| format!("<meta name=\"mixliner:group\" content=\"{content}\">");
         assert_eq!(
             template_group(&tpl("Electro Swing")),
             Some("Electro Swing".to_string())
@@ -842,8 +842,17 @@ mod tests {
             Some("紙 & 印刷".to_string())
         );
         assert_eq!(
-            template_group("<META NAME='rsr:group' CONTENT='基本'>"),
+            template_group("<META NAME='mixliner:group' CONTENT='基本'>"),
             Some("基本".to_string())
+        );
+        // 前の名前のときに作ったテンプレートも読む
+        assert_eq!(
+            template_group("<meta name=\"rsr:group\" content=\"基本\">"),
+            Some("基本".to_string())
+        );
+        assert_eq!(
+            parse_template_meta("<meta name=\"rsr:width\" content=\"1280\">").width,
+            1280
         );
         // 無い、空、長すぎるものは None
         assert_eq!(template_group("<p>x</p>"), None);
@@ -886,31 +895,34 @@ mod tests {
     fn html_hidden_columns_style() {
         let tracks = spaced(1, 120.0);
         let req = make_request(&tracks);
-        let res = ok("html", &req, Some(META_TPL)); // 既定の rsr:hidden
-        let style = "<style data-rsr-hidden>[data-col=\"start\"]{display:none!important}</style>";
+        let res = ok("html", &req, Some(META_TPL)); // 既定の mixliner:hidden
+        let style =
+            "<style data-mixliner-hidden>[data-col=\"start\"]{display:none!important}</style>";
         assert_eq!(res.text.matches(style).count(), 1);
         assert!(res.text.find(style).unwrap() < res.text.find("</head>").unwrap());
         let hidden = set(&["artwork", "start", "x y", "Bad"]);
         let mut both = make_request(&tracks);
         both.hidden_columns = Some(&hidden);
         assert!(ok("html", &both, Some(META_TPL)).text.contains(
-            "<style data-rsr-hidden>[data-col=\"artwork\"],[data-col=\"start\"]{display:none!important}</style>"
+            "<style data-mixliner-hidden>[data-col=\"artwork\"],[data-col=\"start\"]{display:none!important}</style>"
         ));
         let nothing = BTreeSet::new();
         let mut none = make_request(&tracks);
         none.hidden_columns = Some(&nothing);
         assert!(!ok("html", &none, Some(META_TPL))
             .text
-            .contains("data-rsr-hidden"));
+            .contains("data-mixliner-hidden"));
         let only_start = set(&["start"]);
         let mut no_head = make_request(&tracks);
         no_head.hidden_columns = Some(&only_start);
         let res = ok(
             "html",
             &no_head,
-            Some("<meta name=\"rsr:columns\" content=\"start=x\"><!--tracks-->a<!--/tracks-->"),
+            Some(
+                "<meta name=\"mixliner:columns\" content=\"start=x\"><!--tracks-->a<!--/tracks-->",
+            ),
         );
-        assert!(res.text.starts_with("<style data-rsr-hidden>"));
+        assert!(res.text.starts_with("<style data-mixliner-hidden>"));
     }
 
     const LOOP_TPL: &str = "<html><head></head><body><!--tracks-->[{{bpm}}|{{bpm_exact}}|{{key}}|{{key_num}}|{{key_letter}}]<!--/tracks--></body></html>";
@@ -993,7 +1005,7 @@ mod tests {
             &req,
             Some("<html><head></head><body><!--tracks-->x<!--/tracks--></body></html>"),
         );
-        let start = res.text.find("<style data-rsr-layout>")?;
+        let start = res.text.find("<style data-mixliner-layout>")?;
         let end = start + res.text[start..].find("</style>")? + "</style>".len();
         assert!(start < res.text.find("</head>").unwrap());
         Some(res.text[start..end].to_string())
@@ -1017,7 +1029,7 @@ mod tests {
         assert_eq!(
             style.as_deref(),
             Some(concat!(
-                "<style data-rsr-layout>",
+                "<style data-mixliner-layout>",
                 "th[data-col=\"title\"]{width:300px!important;min-width:300px!important;",
                 "max-width:300px!important}",
                 "th[data-col=\"artist_name\"]{width:16px!important;min-width:16px!important;",
@@ -1061,8 +1073,8 @@ mod tests {
         req.layout = Some(&fixed);
         let res = ok("html", &req, Some(META_TPL));
         let head_end = res.text.find("</head>").unwrap();
-        let hidden = res.text.find("<style data-rsr-hidden>").unwrap();
-        let layout_at = res.text.find("<style data-rsr-layout>").unwrap();
+        let hidden = res.text.find("<style data-mixliner-hidden>").unwrap();
+        let layout_at = res.text.find("<style data-mixliner-layout>").unwrap();
         assert!(hidden < layout_at && layout_at < head_end);
     }
 }

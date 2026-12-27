@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use common::build_fixture;
-use rsr::artwork::{ArtworkLoader, MAX_ARTWORK_BYTES};
-use rsr::rb::paths::share_dir_of;
+use mixliner_lib::artwork::{ArtworkLoader, MAX_ARTWORK_BYTES};
+use mixliner_lib::rb::paths::share_dir_of;
 use tempfile::TempDir;
 
 const ARTWORK: &str = "/PIONEER/Artwork/fix/artwork.png";

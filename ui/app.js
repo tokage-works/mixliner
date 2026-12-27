@@ -22,7 +22,7 @@ const REASONS = {
   no_tracks: "書き出す曲がありません。",
   no_window: "セトリ編集・画像化のウィンドウを開けませんでした。",
   open_failed: "よく掛けた曲のウィンドウを開けませんでした。",
-  bundle_missing: "選んだフォルダに data.json がありません。書き出したフォルダ（rsr-data_…）そのものを選んでください。",
+  bundle_missing: "選んだフォルダに data.json がありません。書き出したフォルダ（mixliner-data_…）そのものを選んでください。",
   bundle_invalid: "data.json の形式が違うため読み込めません。",
   bundle_too_new: "新しい版で書き出したデータのため読み込めません。アプリを更新してください。",
   bundle_too_large: "data.json が大きすぎるため読み込めません。",
@@ -246,7 +246,7 @@ function buildCode(builtAt) {
   return minutes.toString(36).toUpperCase().padStart(5, "0");
 }
 
-// どのビルドが動いているかを、ヘルプの「rekordbox Setlist Recorder について」に 1 行で出す
+// どのビルドが動いているかを、ヘルプの「Mixliner について」に 1 行で出す
 // （「v0.5.0 · ビルド 0AB3C · 7ca7ba0」）。問い合わせのときに伝えてもらう。
 // 配布用のビルド（npm run build、dist:dev、CI）でないときは build が null で「開発中のビルド」と出す
 function aboutBuildText(version, build) {
@@ -1517,7 +1517,7 @@ function menuModel() {
           run: applyUpdate,
         },
         { separator: true },
-        { label: "rekordbox Setlist Recorder について…", run: openAbout },
+        { label: "Mixliner について…", run: openAbout },
       ],
     },
   ];

@@ -206,7 +206,7 @@ mod tests {
             kind: DbErrorKind::NotADb,
         };
         assert!(!format!("{err} {err:?}").contains('\''));
-        let missing = open_database("C:/no-such-dir-rsr/master.db", None).unwrap_err();
+        let missing = open_database("C:/no-such-dir-mixliner/master.db", None).unwrap_err();
         assert_eq!(missing.kind, DbErrorKind::Other);
     }
 

@@ -1,6 +1,6 @@
 # 第三者のソフトウェアのライセンス（THIRD-PARTY-NOTICES）
 
-rekordbox-setlist-recorder の配布物（exe）に含まれる第三者のソフトウェアと、そのライセンスです。
+mixliner の配布物（exe）に含まれる第三者のソフトウェアと、そのライセンスです。
 
 このファイルは `npm run notices` で作ります（手で編集しない）。依存を変えたら作り直してください。
 

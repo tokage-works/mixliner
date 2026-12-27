@@ -1,8 +1,8 @@
-<style data-rsr-hidden>[data-col="x"]{display:none!important}</style><meta
+<style data-mixliner-hidden>[data-col="x"]{display:none!important}</style><meta
  name
 =
-"rsr:columns"
+"mixliner:columns"
  content
 =
 "x=X">
-<meta name="rsr:hidden" content="x">12345678
+<meta name="mixliner:hidden" content="x">12345678

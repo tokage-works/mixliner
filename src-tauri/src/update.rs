@@ -37,7 +37,7 @@ pub const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// 開発用の更新元の、Dropbox のフォルダの下の置き場。scripts/dist-dev.mjs の FEED_DIR_NAME と同じ値
 #[cfg(feature = "dev-feed")]
-const DEV_FEED_DIR: &str = ".rekordbox-setlist-recorder\\releases";
+const DEV_FEED_DIR: &str = ".mixliner\\releases";
 
 /// Velopack の起動時の処理。main の最初（単一起動やウィンドウより前）に呼ぶ。
 /// インストールやアンインストールのときに Velopack から呼ばれたら、ここで終了する。

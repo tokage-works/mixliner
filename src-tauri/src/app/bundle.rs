@@ -21,7 +21,9 @@ use crate::sync::lock;
 use crate::timing::{format_utc, start_time, to_local};
 
 /// data.json の `format`。読み込む側はこれと `format_version` で見分ける
-pub const BUNDLE_FORMAT: &str = "rekordbox-setlist-recorder-data";
+pub const BUNDLE_FORMAT: &str = "mixliner-data";
+/// 前の名前（rekordbox Setlist Recorder）で書き出したものの `format`。読むだけで、書かない
+pub const OLD_BUNDLE_FORMAT: &str = "rekordbox-setlist-recorder-data";
 /// 既存のキーの意味を変えたら上げる（キーを足すだけなら上げない）
 pub const BUNDLE_VERSION: i64 = 1;
 /// フォルダの中の、曲の一覧のファイル
@@ -32,7 +34,7 @@ pub const BUNDLE_ARTWORK_DIR: &str = "artwork";
 /// フォルダを選ぶダイアログの見出し
 const DIALOG_TITLE: &str = "書き出し先のフォルダを選ぶ（この中に新しいフォルダを作ります）";
 /// 作るフォルダの名前の頭
-const FOLDER_PREFIX: &str = "rsr-data_";
+const FOLDER_PREFIX: &str = "mixliner-data_";
 /// 同じ名前のフォルダがあるときに付ける番号の上限
 const FOLDER_TRIES: u32 = 1000;
 
@@ -191,7 +193,7 @@ fn write_bundle(
         "format": BUNDLE_FORMAT,
         "format_version": BUNDLE_VERSION,
         "meta": {
-            "tool": "rekordbox-setlist-recorder",
+            "tool": "mixliner",
             "tool_version": TOOL_VERSION,
             "exported_at_utc": format_utc(input.exported_at),
             "time_zone": input.zone,

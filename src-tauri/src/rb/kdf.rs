@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn falls_back_to_the_passphrase() {
         // ファイルが無い、短すぎる、もう raw key の形
-        assert_eq!(pragma_key("C:/no-such-dir-rsr/master.db", "p"), "p");
+        assert_eq!(pragma_key("C:/no-such-dir-mixliner/master.db", "p"), "p");
         let dir = tempfile::tempdir().unwrap();
         let short = dir.path().join("short.db");
         std::fs::write(&short, b"123").unwrap();

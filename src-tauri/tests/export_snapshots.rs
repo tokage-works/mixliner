@@ -8,12 +8,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use regex::Regex;
-use rsr::export::{
+use mixliner_lib::export::{
     parse_template_meta, render, template_problem, ExportRequest, ExportResult, Layout,
 };
-use rsr::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
-use rsr::timing::parse_created_at;
+use mixliner_lib::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
+use mixliner_lib::timing::parse_created_at;
+use regex::Regex;
 use serde_json::Value;
 
 fn manifest_dir() -> PathBuf {
@@ -478,9 +478,9 @@ fn read_ranking_template(name: &str) -> String {
 }
 
 /// 架空の履歴から作ったランキング。曲名に HTML の記号を含む
-fn fake_ranking() -> rsr::ranking::Ranking {
+fn fake_ranking() -> mixliner_lib::ranking::Ranking {
     use chrono::{TimeDelta, TimeZone, Utc};
-    use rsr::ranking::{period_range, rank, RankPeriod};
+    use mixliner_lib::ranking::{period_range, rank, RankPeriod};
     let base = Utc.with_ymd_and_hms(2025, 3, 1, 12, 0, 0).unwrap();
     let mut tracks = Vec::new();
     // 曲 c0 は 5 セット、c1 は 4 セット…と減らす（12 曲）
@@ -515,8 +515,10 @@ fn fake_ranking() -> rsr::ranking::Ranking {
 
 #[test]
 fn bundled_ranking_templates_render_without_leftovers() {
-    use rsr::export::ranking::{render_ranking, template_label, template_width, ArtworkFn};
-    use rsr::ranking::RankPeriod;
+    use mixliner_lib::export::ranking::{
+        render_ranking, template_label, template_width, ArtworkFn,
+    };
+    use mixliner_lib::ranking::RankPeriod;
     let ranking = fake_ranking();
     assert_eq!(ranking.entries.len(), 12);
     let period = RankPeriod::Year(2025);
@@ -524,11 +526,17 @@ fn bundled_ranking_templates_render_without_leftovers() {
     for name in RANKING_TEMPLATES {
         let text = read_ranking_template(name);
         assert_eq!(template_problem(&text), None, "{name}");
-        assert!(text.contains("rsr:width"), "{name} に rsr:width がない");
-        assert!(text.contains("rsr:label"), "{name} に rsr:label がない");
+        assert!(
+            text.contains("mixliner:width"),
+            "{name} に mixliner:width がない"
+        );
+        assert!(
+            text.contains("mixliner:label"),
+            "{name} に mixliner:label がない"
+        );
         assert!(
             template_label(&text).is_some(),
-            "{name} の rsr:label が読めない"
+            "{name} の mixliner:label が読めない"
         );
         assert!((320..=4000).contains(&template_width(&text)), "{name}");
         for count in [3usize, 10, 30] {
@@ -573,8 +581,8 @@ fn bundled_ranking_templates_render_without_leftovers() {
 #[test]
 fn bundled_ranking_templates_render_an_empty_ranking() {
     use chrono::Utc;
-    use rsr::export::ranking::render_ranking;
-    use rsr::ranking::{period_range, rank, RankPeriod};
+    use mixliner_lib::export::ranking::render_ranking;
+    use mixliner_lib::ranking::{period_range, rank, RankPeriod};
     let period = RankPeriod::Recent;
     let range = period_range(&period, Utc::now(), "Asia/Tokyo").unwrap();
     let ranking = rank(&[], range, 15, "Asia/Tokyo");
@@ -588,8 +596,8 @@ fn bundled_ranking_templates_render_an_empty_ranking() {
 
 #[test]
 fn ranking_placeholders_fill_in_the_row_values() {
-    use rsr::export::ranking::render_ranking;
-    use rsr::ranking::RankPeriod;
+    use mixliner_lib::export::ranking::render_ranking;
+    use mixliner_lib::ranking::RankPeriod;
     let ranking = fake_ranking();
     let template = "<!--tracks-->[{{rank}}|{{medal}}|{{share}}|{{sets}}|{{plays}}|{{bpm}}|{{key_num}}|{{key_letter}}|{{date_added}}|{{artwork}}|{{nope}}]<!--/tracks-->{{top}}/{{track_count}}/{{set_count}}";
     let html = render_ranking(

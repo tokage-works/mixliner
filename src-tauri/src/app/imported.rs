@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 
-use super::bundle::{BUNDLE_DATA_FILE, BUNDLE_FORMAT, BUNDLE_VERSION};
+use super::bundle::{BUNDLE_DATA_FILE, BUNDLE_FORMAT, BUNDLE_VERSION, OLD_BUNDLE_FORMAT};
 use crate::artwork::ArtworkLoader;
 use crate::model::{clean_date, PlayedTime, PlayedTimeSource, PlayedTrack, Session};
 
@@ -125,7 +125,8 @@ pub(super) struct ParsedBundle {
 pub(super) fn parse_bundle(text: &str) -> Result<ParsedBundle, &'static str> {
     let root: Value = serde_json::from_str(text).map_err(|_| "bundle_invalid")?;
     let root = root.as_object().ok_or("bundle_invalid")?;
-    if root.get("format").and_then(Value::as_str) != Some(BUNDLE_FORMAT) {
+    let format = root.get("format").and_then(Value::as_str);
+    if !matches!(format, Some(BUNDLE_FORMAT | OLD_BUNDLE_FORMAT)) {
         return Err("bundle_invalid");
     }
     let version = root

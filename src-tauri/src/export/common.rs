@@ -36,7 +36,7 @@ pub struct ExportRequest<'a> {
     pub title: Option<&'a str>,
     /// 出力に入れる DJ 名
     pub dj_name: &'a str,
-    /// 隠す列の id。None ならテンプレートの既定（rsr:hidden）に従う
+    /// 隠す列の id。None ならテンプレートの既定（mixliner:hidden）に従う
     pub hidden_columns: Option<&'a BTreeSet<String>>,
     /// ImagePath から data URI を作る関数。None ならアートワークを出さない
     pub artwork: Option<&'a ArtworkLoader<'a>>,

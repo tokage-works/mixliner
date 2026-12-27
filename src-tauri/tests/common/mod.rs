@@ -512,7 +512,7 @@ pub fn build_fixture(dest: &Path, key: Option<&str>) -> PathBuf {
     fs::write(art_dir.join("artwork.png"), png_1x1()).unwrap_or_else(|_| panic!("png"));
     fs::write(dest.join("outside.png"), png_1x1()).unwrap_or_else(|_| panic!("png"));
     let work = tempfile::Builder::new()
-        .prefix("rsr-golden-")
+        .prefix("mixliner-golden-")
         .tempdir()
         .unwrap_or_else(|_| panic!("作業フォルダ"));
     let source = work.path().join("master.db");
@@ -973,7 +973,7 @@ pub struct Mini {
 
 pub fn create_mini() -> Mini {
     let dir = tempfile::Builder::new()
-        .prefix("rsr-mini-")
+        .prefix("mixliner-mini-")
         .tempdir()
         .unwrap_or_else(|_| panic!("作業フォルダ"));
     let db_path = dir.path().join("master.db");

@@ -1,19 +1,20 @@
 [package]
-name = "rekordbox-setlist-recorder"
+name = "mixliner"
 version = "0.5.0"
 edition = "2021"
 description = "Export setlists with start times from the rekordbox play history"
 license = "MIT"
 # 更新の取得元（GitHub の Releases）もこの値を使う（env!("CARGO_PKG_REPOSITORY")）
-repository = "https://github.com/tokage-works/rekordbox-setlist-recorder"
+repository = "https://github.com/tokage-works/mixliner"
 publish = false
 
 [lib]
-name = "rsr"
+# bin と同じ名前にすると、Windows で出力の名前がぶつかる
+name = "mixliner_lib"
 path = "src/lib.rs"
 
 [[bin]]
-name = "rekordbox-setlist-recorder"
+name = "mixliner"
 path = "src/main.rs"
 
 [features]

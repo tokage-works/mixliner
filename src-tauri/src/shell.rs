@@ -15,8 +15,9 @@ use windows::Win32::Foundation::{
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, IsIconic, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow, IDOK,
-    MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND, SW_RESTORE,
+    FindWindowExW, GetClassNameW, IsIconic, IsWindowVisible, MessageBoxW, SetForegroundWindow,
+    ShowWindow, IDOK, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONWARNING, MB_OKCANCEL, MB_SETFOREGROUND,
+    SW_RESTORE,
 };
 
 use crate::runtime::{self, WINDOW_TITLE};
@@ -126,7 +127,7 @@ pub fn mutex_name(user_data: &Path) -> String {
     let digest = Sha256::digest(lowered.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     let separator = char::from(92);
-    format!("Local{separator}rekordbox-setlist-recorder-{}", &hex[..32])
+    format!("Local{separator}mixliner-{}", &hex[..32])
 }
 
 /// 名前付き mutex を取る。既に別のプロセスが持っていれば None。
@@ -142,15 +143,38 @@ pub fn acquire_single_instance(user_data: &Path) -> Option<InstanceLock> {
     }
 }
 
+/// エクスプローラーのウィンドウのクラス。「Mixliner」という名前のフォルダを開くと、タイトルが同じになる
+const EXPLORER_CLASS: &str = "CabinetWClass";
+
+/// タイトルがこのアプリと同じで、見えているウィンドウ（エクスプローラーを除く）
+fn find_existing_window() -> Option<HWND> {
+    let title = HSTRING::from(WINDOW_TITLE);
+    let mut previous = None;
+    unsafe {
+        // 見つからなくなると Err になる
+        while let Ok(hwnd) = FindWindowExW(None, previous, PCWSTR::null(), &title) {
+            if hwnd.is_invalid() {
+                return None;
+            }
+            let mut class = [0u16; 64];
+            let length = GetClassNameW(hwnd, &mut class).max(0) as usize;
+            if IsWindowVisible(hwnd).as_bool()
+                && String::from_utf16_lossy(&class[..length]) != EXPLORER_CLASS
+            {
+                return Some(hwnd);
+            }
+            previous = Some(hwnd);
+        }
+    }
+    None
+}
+
 /// 見えているウィンドウがあれば前面に出して true を返す。
 pub fn focus_existing_window() -> bool {
+    let Some(hwnd) = find_existing_window() else {
+        return false;
+    };
     unsafe {
-        let Ok(hwnd) = FindWindowW(PCWSTR::null(), &HSTRING::from(WINDOW_TITLE)) else {
-            return false;
-        };
-        if hwnd.is_invalid() || !IsWindowVisible(hwnd).as_bool() {
-            return false;
-        }
         // 最小化しているときだけ戻す。SW_RESTORE は、最大化や、画面の端に並べた状態も解いてしまうため
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -216,7 +240,7 @@ mod tests {
         let upper = dir.path().to_string_lossy().to_uppercase();
         assert_eq!(a, mutex_name(Path::new(&upper)));
         assert_ne!(a, mutex_name(&dir.path().join("other")));
-        let prefix = format!("Local{}rekordbox-setlist-recorder-", char::from(92));
+        let prefix = format!("Local{}mixliner-", char::from(92));
         assert!(a.starts_with(&prefix));
         assert_eq!(a.len(), prefix.len() + 32);
     }

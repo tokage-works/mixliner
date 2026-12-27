@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use ureq::ResponseExt;
 
-pub const USER_AGENT: &str = "rekordbox-setlist-recorder";
+pub const USER_AGENT: &str = "mixliner";
 const CHUNK: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Default)]
@@ -273,10 +273,7 @@ mod tests {
         assert!(!response.headers.contains_key("X-Custom-Name"));
         let request = rx.recv().unwrap().to_ascii_lowercase();
         assert!(request.starts_with("get /path?q=1 http/1.1"), "{request}");
-        assert!(
-            request.contains("user-agent: rekordbox-setlist-recorder\r\n"),
-            "{request}"
-        );
+        assert!(request.contains("user-agent: mixliner\r\n"), "{request}");
         assert!(request.contains("x-request: abc\r\n"), "{request}");
     }
 

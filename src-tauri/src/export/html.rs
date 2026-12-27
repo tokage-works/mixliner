@@ -117,7 +117,7 @@ pub fn template_problem(text: &str) -> Option<String> {
     None
 }
 
-/// テンプレートの `<meta name="rsr:...">` から読んだ情報。
+/// テンプレートの `<meta name="mixliner:...">` から読んだ情報。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateMeta {
     pub width: i64,
@@ -127,11 +127,12 @@ pub struct TemplateMeta {
     pub hidden: BTreeSet<String>,
 }
 
-/// `<meta name="rsr:NAME" content="...">` の content。引用符は " か '。
+/// `<meta name="mixliner:NAME" content="...">` の content。引用符は " か '。
+/// 前の名前のときに作ったテンプレートの `rsr:NAME` も読む。
 fn meta_regex(name: &str) -> Regex {
     // IGNORECASE の i は、Python では ı と İ にも一致する
     let name = name.replace('i', "[iıİ]");
-    let quoted = |q: char| format!("{q}rsr:{name}{q}");
+    let quoted = |q: char| format!("{q}(?:mixliner|rsr):{name}{q}");
     compile(&format!(
         "(?is)<meta{WS}+name{WS}*={WS}*(?:{}|{}){WS}+content{WS}*={WS}*(?:\"(.*?)\"|'(.*?)')",
         quoted('"'),
@@ -200,7 +201,7 @@ fn column_parts(text: &str) -> Vec<&str> {
 /// グループの名前の長さの上限（文字数）
 pub const TEMPLATE_GROUP_MAX: usize = 40;
 
-/// `<meta name="rsr:group" content="...">` のグループの名前（テンプレートの一覧の見出し）。
+/// `<meta name="mixliner:group" content="...">` のグループの名前（テンプレートの一覧の見出し）。
 /// 無い、空、長すぎる、制御文字を含むものは None。出力には関わらない。
 pub fn template_group(text: &str) -> Option<String> {
     let raw = meta_content(text, "group")?;
@@ -262,7 +263,7 @@ fn hidden_style(hidden: &BTreeSet<String>, meta: &TemplateMeta) -> String {
     }
     let selectors: Vec<String> = ids.iter().map(|h| format!("[data-col=\"{h}\"]")).collect();
     format!(
-        "<style data-rsr-hidden>{}{{display:none!important}}</style>",
+        "<style data-mixliner-hidden>{}{{display:none!important}}</style>",
         selectors.join(",")
     )
 }
@@ -293,7 +294,7 @@ fn layout_style(layout: Option<&Layout>) -> String {
     if rules.is_empty() {
         return String::new();
     }
-    format!("<style data-rsr-layout>{}</style>", rules.concat())
+    format!("<style data-mixliner-layout>{}</style>", rules.concat())
 }
 
 /// 10 進の数字の文字列に 1 を足す。
@@ -557,9 +558,9 @@ mod tests {
     #[test]
     fn meta_accepts_either_quote_and_ignores_case() {
         let meta = parse_template_meta(
-            "<META  NAME = 'rsr:Columns' CONTENT = 'a=A;b=B'>\
-             <meta name=\"rsr:HIDDEN\" content='b'>\
-             <meta name='rsr:width\" content=\"900\">",
+            "<META  NAME = 'mixliner:Columns' CONTENT = 'a=A;b=B'>\
+             <meta name=\"mixliner:HIDDEN\" content='b'>\
+             <meta name='mixliner:width\" content=\"900\">",
         );
         assert_eq!(meta.columns.len(), 2);
         assert_eq!(meta.hidden.iter().collect::<Vec<_>>(), ["b"]);

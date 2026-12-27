@@ -1,4 +1,4 @@
-//! About（「rekordbox Setlist Recorder について」）に出す制作者のリンク。開く URL はここに固定し、画面からは種類だけを受け取る
+//! About（「Mixliner について」）に出す制作者のリンク。開く URL はここに固定し、画面からは種類だけを受け取る
 //! （任意の URL やファイルを開けるようにしない）。README の「作った人」と同じ（tests/guards.rs が確かめる）。
 
 use serde_json::{json, Value};

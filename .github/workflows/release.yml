@@ -83,15 +83,18 @@ jobs:
           dotnet tool restore
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # 改名の前（v0.3.0）の Release はパッケージ ID が違い、差分の元にできない。最新の Release に今の ID の
+      # full.nupkg があるときだけ取る
       - name: 前の版を取る（差分の更新を作るため。最初の版では何もしない）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_URL: ${{ steps.info.outputs.repository }}
+          PACK_ID: ${{ steps.info.outputs.pack_id }}
         run: |
-          $count = gh api "repos/${{ github.repository }}/releases" --jq "length"
+          $names = gh api "repos/${{ github.repository }}/releases" --jq ".[0].assets[]?.name"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if ($count -eq "0") {
-            Write-Output "前の版はありません"
+          if (-not (@($names) | Where-Object { $_ -and $_.StartsWith("$env:PACK_ID-") -and $_.EndsWith("-full.nupkg") })) {
+            Write-Output "差分の元にする前の版はありません"
             exit 0
           }
           dotnet vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --outputDir dist/velopack

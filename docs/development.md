@@ -55,26 +55,27 @@ npm run cargo -- <引数>    # 任意の cargo のコマンド
 
 | コマンド | ビルド先 |
 |---|---|
-| `npm run build` 以外 | `%LOCALAPPDATA%\rekordbox-setlist-recorder\target`（`scripts/with-target.mjs`） |
-| `npm run build` | `%ProgramData%\rekordbox-setlist-recorder\target`（`scripts/build-release.mjs`。`RSR_RELEASE_TARGET_DIR` で変えられる） |
+| `npm run build` 以外 | `%LOCALAPPDATA%\mixliner\target`（`scripts/with-target.mjs`） |
+| `npm run build` | `%ProgramData%\mixliner\target`（`scripts/build-release.mjs`。`MIXLINER_RELEASE_TARGET_DIR` で変えられる） |
 
 - `scripts/with-target.mjs` は、Rust が exe に埋め込むパスのうち、ホームフォルダを `~`、プロジェクトのフォルダを `.` に置き換える。
 - OpenSSL は自分のビルド先のパスを exe に埋め込み、これは置き換えられない。そのため `npm run build` は、ユーザー名を含まない `%ProgramData%` でビルドする。
-- `npm run build` は、できた exe にユーザー名を含むパスがあれば失敗する。問題なければ `dist\rekordbox-setlist-recorder.exe` にコピーする。配布物は、この exe を Velopack で包んだもの（下の「リリース」）。
-- `npm run build` は、ビルド日時、コミット、未コミットの変更の有無を JSON にして環境変数 `RSR_BUILD_INFO` で渡す（`src-tauri/build.rs` が exe に入れる）。メインメニューの「ヘルプ」→「rekordbox Setlist Recorder について…」に「v0.5.0 · ビルド 0AX2Z · 7ca7ba0」の形で出る。ビルドの記号は、2026-01-01 UTC からの分を 36 進の大文字 5 桁にしたもの（時刻に戻すときは、2026-01-01 UTC に `parseInt("0AX2Z", 36)` 分を足す）。未コミットの変更を含めば「未コミットの変更あり」が付く。`npm run dev` などでは「開発中のビルド」と出る。パスは入れない。
+- `npm run build` は、できた exe にユーザー名を含むパスがあれば失敗する。問題なければ `dist\mixliner.exe` にコピーする。配布物は、この exe を Velopack で包んだもの（下の「リリース」）。
+- `npm run build` は、ビルド日時、コミット、未コミットの変更の有無を JSON にして環境変数 `MIXLINER_BUILD_INFO` で渡す（`src-tauri/build.rs` が exe に入れる）。メインメニューの「ヘルプ」→「Mixliner について…」に「v0.5.0 · ビルド 0AX2Z · 7ca7ba0」の形で出る。ビルドの記号は、2026-01-01 UTC からの分を 36 進の大文字 5 桁にしたもの（時刻に戻すときは、2026-01-01 UTC に `parseInt("0AX2Z", 36)` 分を足す）。未コミットの変更を含めば「未コミットの変更あり」が付く。`npm run dev` などでは「開発中のビルド」と出る。パスは入れない。
 - ターミナルの現在のフォルダのドライブ文字の大文字小文字（`d:` と `D:`）が変わると、全体のビルドのやり直しになる（パスの置き換えの指定が変わるため）。いつも同じ書き方で `cd` する。
 
 ## リリース
 
-配布物は Velopack で作る：Setup（`RekordboxSetlistRecorder-win-Setup.exe`）、ポータブル版（`RekordboxSetlistRecorder-win-Portable.zip`）、更新用の `RekordboxSetlistRecorder-<版>-full.nupkg`（2 つ目の版からは差分の `-delta.nupkg` も）、`releases.win.json` など。
+配布物は Velopack で作る：Setup（`TokageWorks.Mixliner-win-Setup.exe`）、ポータブル版（`TokageWorks.Mixliner-win-Portable.zip`）、更新用の `TokageWorks.Mixliner-<版>-full.nupkg`（2 つ目の版からは差分の `-delta.nupkg` も）、`releases.win.json` など。
 
 1. 版を上げる：`package.json`、`package-lock.json`（2 か所）、`src-tauri/Cargo.toml`。`src-tauri/Cargo.lock` は次のビルドで変わる。`tauri.conf.json` には版を書かない（Cargo.toml の版を使う）。package.json と Cargo.toml の版が違うと `scripts/release-info.mjs` が止める。
 2. `CHANGELOG.md` の `## 未リリース` を `## <版> - <日付>` にする。この節の中身が Release の説明になる。
 3. 手元で確かめる：`npm run release:local`。`dist/velopack/` に同じ版があれば止まるので、作り直すときは `dist/velopack/` を消す。
 4. コミットして main を push し、CI が通ってから `v<版>` のタグを push する。`.github/workflows/release.yml` が、版の確認、同じコミットの main の CI が成功したことの確認（動いていれば待つ。無い・失敗なら止める）、`npm run build`、前の版の取得、`vpk pack`、`vpk upload github` をして Release を公開する。整形・lint・テストは CI に任せ、リリースでは繰り返さない。
-5. BOOTH の商品のファイルを、Release の `RekordboxSetlistRecorder-win-Setup.exe` に差し替える。BOOTH から入れた PC も、その後の更新は GitHub の Releases から届く。差し替えが遅れても、古い Setup で入れた PC は起動後に新しい版へ更新される。
+5. BOOTH の商品のファイルを、Release の `TokageWorks.Mixliner-win-Setup.exe` に差し替える。BOOTH から入れた PC も、その後の更新は GitHub の Releases から届く。差し替えが遅れても、古い Setup で入れた PC は起動後に新しい版へ更新される。
 
-- パッケージ ID は `RekordboxSetlistRecorder`。アプリの名前と同じにすると、アンインストールで `%LOCALAPPDATA%\rekordbox-setlist-recorder`（WebView2 の一時フォルダと開発用のビルド先）ごと消されるため。
+- パッケージ ID は `TokageWorks.Mixliner`。アプリの名前と同じにすると、アンインストールで `%LOCALAPPDATA%\mixliner`（WebView2 の一時フォルダと開発用のビルド先）ごと消されるため。
+- 前の名前のとき（v0.3.0）の Release はパッケージ ID が違うので、差分の更新の元にしない。ワークフローは、最新の Release に今のパッケージ ID のファイルがあるときだけ、前の版を取る。
 - 版は `src-tauri/Cargo.toml` の `version`、更新の取得元は同じファイルの `repository`。アプリは `env!("CARGO_PKG_REPOSITORY")`、スクリプトとワークフローは `scripts/release-info.mjs` で読む。
 - タグの版と `Cargo.toml` の版が違うとき、`repository` がワークフローのリポジトリと違うとき、`CHANGELOG.md` の節が無い・空のときは、ワークフローが止まる。
 - `vpk` の版（`.config/dotnet-tools.json`。ワークフローも `dotnet tool restore` でこれを入れる）は、`src-tauri/Cargo.toml` の `velopack` の版にそろえる。グローバルに入れた `vpk` は使わない（ほかのアプリ用に別の版のことがある）。
@@ -95,12 +96,12 @@ npm run dist:dev -- --no-install  # 作って置くだけ
 1. 版を `Cargo.toml` の版の patch を 1 つ上げ、`-dev.<UTC の年から秒まで>` を付けたものにする（例：`0.3.1-dev.20261204081450`）。日時が新しいほど上の版になり、次に出す `0.3.1` よりは下になる。
 2. cargo の feature `dev-feed` を付け、環境変数 `APP_PACK_VERSION` に版を渡して `npm run build` と同じビルドをする。画面とログに出る版もこの版になる。
 3. `vpk pack --channel dev` で `dist/velopack-dev/` に作る。
-4. `<Dropbox>\.rekordbox-setlist-recorder\releases\` の中身を入れ替える。`releases.dev.json` は最後に置く。Dropbox の場所は Dropbox アプリの `info.json` から求める（アプリの `src-tauri/src/update.rs` と同じ決まり）。
-5. `--no-install` が無ければ、この PC のインストール版（`%LOCALAPPDATA%\RekordboxSetlistRecorder` の中の exe）が動いていれば閉じるよう頼み（15 秒で終わらなければ強制終了）、`RekordboxSetlistRecorder-dev-Setup.exe --silent` で入れる。止めたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルド（`npm run dev`、`dev:demo`）は、同じ名前でもパスが違うので止めない。止めるのはビルドと配置が済んでから。
+4. `<Dropbox>\.mixliner\releases\` の中身を入れ替える。`releases.dev.json` は最後に置く。Dropbox の場所は Dropbox アプリの `info.json` から求める（アプリの `src-tauri/src/update.rs` と同じ決まり）。
+5. `--no-install` が無ければ、この PC のインストール版（`%LOCALAPPDATA%\TokageWorks.Mixliner` の中の exe）が動いていれば閉じるよう頼み（15 秒で終わらなければ強制終了）、`TokageWorks.Mixliner-dev-Setup.exe --silent` で入れる。止めたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルド（`npm run dev`、`dev:demo`）は、同じ名前でもパスが違うので止めない。止めるのはビルドと配置が済んでから。
 
 - `dev-feed` 付きの版は、GitHub ではなく Dropbox のフォルダから更新を探す（起動の 20 秒後と、その後 10 分ごと）。見つかったら裏でダウンロードし、更新のボタンを出す。押さずに閉じたら、次の起動で入る。
 - ほかの PC では、何もしなくても、アプリを開いていれば 10 分以内に更新のボタンが出る（Dropbox の同期が済んでいれば）。
-- ほかの PC では、最初に 1 回だけ `<Dropbox>\.rekordbox-setlist-recorder\releases\RekordboxSetlistRecorder-dev-Setup.exe` を実行する。GitHub の Releases から入れた版（`win` のチャネル）は `releases.win.json` を探し続けるので、入れ直しが要る。
+- ほかの PC では、最初に 1 回だけ `<Dropbox>\.mixliner\releases\TokageWorks.Mixliner-dev-Setup.exe` を実行する。GitHub の Releases から入れた版（`win` のチャネル）は `releases.win.json` を探し続けるので、入れ直しが要る。
 - `dev-feed` は公開版に入れない。CI のリリースには付けない。Dropbox のフォルダのファイルを人に配らない。
 - `dist:dev` は、使い終わった dev-feed 付きの exe を `dist/` から消す（`release:local -- --no-build` で誤って配らないように）。
 
@@ -110,10 +111,10 @@ debug 版だけが読む。`npm run build` で作った exe では無視する�
 
 | 名前 | 内容 |
 |---|---|
-| `RSR_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
-| `RSR_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
-| `RSR_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
-| `RSR_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く（使い勝手のテストで使う） |
+| `MIXLINER_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
+| `MIXLINER_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
+| `MIXLINER_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
+| `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く（使い勝手のテストで使う） |
 
 ## デモの DB で起動する
 
@@ -126,8 +127,8 @@ npm run dev:demo -- --reset  # 設定も消してから起動する
 
 ルートの `dev-demo.bat` をダブルクリックしても同じ（引数はそのまま渡す。ドライブ文字は大文字にそろえてから動かす）。
 
-- `%LOCALAPPDATA%\rekordbox-setlist-recorder\demo\db` に平文のデモの DB（`master.db` と `share`）を毎回作り直し、`RSR_DEV_DB_PATH`、`RSR_DEV_PLAIN_DB=1`、`RSR_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
-- 実際の rekordbox のフォルダ、設定（`%APPDATA%\rekordbox-setlist-recorder`）、鍵には触れない。
+- `%LOCALAPPDATA%\mixliner\demo\db` に平文のデモの DB（`master.db` と `share`）を毎回作り直し、`MIXLINER_DEV_DB_PATH`、`MIXLINER_DEV_PLAIN_DB=1`、`MIXLINER_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
+- 実際の rekordbox のフォルダ、設定（`%APPDATA%\mixliner`）、鍵には触れない。
 - 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきのデモの回を 2 つ足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
   - 2026/11/26 の 10 曲と、前の月の 2026/10/12 の 6 曲（月の切り替えの確かめ用）。
   - 曲の長さは 4〜8 分のまま、実際にかけた長さ（次の曲までの間隔）は 1〜2 分半にしている。
@@ -176,7 +177,7 @@ uv run --no-project --with pillow python tools/make_icon.py
   - 閉じ忘れると、単一起動のため、後からふつうに起動しても見えないウィンドウが前に出るだけになる。
 - 配布用の exe を確かめるとき：exe は開発用の環境変数を無視する。`APPDATA`、`LOCALAPPDATA`、`TEMP` を一時フォルダへ向けて起動する。
   - `APPDATA\Pioneer\rekordbox\master.db` に暗号化した架空の DB を置く。
-  - 試験用の鍵を `APPDATA\rekordbox-setlist-recorder\key.dpapi` に保存する。
+  - 試験用の鍵を `APPDATA\mixliner\key.dpapi` に保存する。
   - これで実データに触れずに動かせる。操作は上のデバッグ用ポートで行う。
-- 使い勝手のテスト（`first-use-usability-test` スキル）は `scripts/ux-probe.config.mjs` を設定ファイルにする。デモの DB を読む debug 版を別のデスクトップで起動し、設定とコピーの結果は使い捨てのフォルダ（`%LOCALAPPDATA%\rekordbox-setlist-recorder\ux-test`）に置く。先に `npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin rekordbox-setlist-recorder` で作っておく。子ウィンドウはページの中から閉じられないので、課題ごとに `admin stop` と `admin start` で起動し直す。
+- 使い勝手のテスト（`first-use-usability-test` スキル）は `scripts/ux-probe.config.mjs` を設定ファイルにする。デモの DB を読む debug 版を別のデスクトップで起動し、設定とコピーの結果は使い捨てのフォルダ（`%LOCALAPPDATA%\mixliner\ux-test`）に置く。先に `npm run cargo -- build --manifest-path src-tauri/Cargo.toml --example demo_db --bin mixliner` で作っておく。子ウィンドウはページの中から閉じられないので、課題ごとに `admin stop` と `admin start` で起動し直す。
 - 実 DB で確かめるときは、必ずコピーを使う。

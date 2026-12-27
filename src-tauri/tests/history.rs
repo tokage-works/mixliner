@@ -11,11 +11,11 @@ use common::{
     build_closed_fixture, build_demo, build_fixture, build_odd_types, create_mini, memory_db,
     random_key, run_sql, DAY1, DAY2, DEMO_DAY, DEMO_PREVIOUS_MONTH, UNKNOWN_HISTORY,
 };
-use rsr::history::{
+use mixliner_lib::history::{
     list_plays_in_range, list_sessions, list_tracks_in_range, list_tracks_in_session, HistoryError,
 };
-use rsr::model::{PlayedTrack, Session};
-use rsr::rb::db::open_database;
+use mixliner_lib::model::{PlayedTrack, Session};
+use mixliner_lib::rb::db::open_database;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -485,7 +485,7 @@ fn schema_errors_are_reported_with_reason() {
 
 #[test]
 fn inspect_schema_reasons() {
-    use rsr::rb::schema::inspect_schema;
+    use mixliner_lib::rb::schema::inspect_schema;
     let reason = |sql: &str| -> &'static str {
         let db = memory_db(sql);
         match inspect_schema(&db) {
@@ -519,7 +519,7 @@ fn inspect_schema_reasons() {
 
 #[test]
 fn inspect_schema_lists_known_tables_only() {
-    use rsr::rb::schema::inspect_schema;
+    use mixliner_lib::rb::schema::inspect_schema;
     let db = memory_db(
         "CREATE TABLE djmdContent (ID TEXT, Title TEXT); \
          CREATE TABLE djmdSongHistory (ID TEXT, ContentID TEXT, created_at TEXT); \

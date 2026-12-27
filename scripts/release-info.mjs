@@ -7,20 +7,20 @@
 //   node scripts/release-info.mjs [--tag v0.3.0] [--repository <URL>] [--notes <書き出す先>]
 //   --tag を渡すと、タグの版と Cargo.toml の版が一致しなければ止める。
 //   --repository を渡すと、Cargo.toml の repository と一致しなければ止める（ワークフローのリポジトリと比べる）。
-//   GITHUB_OUTPUT があれば version と repository をそこへ書く（GitHub Actions のステップの出力）。
+//   GITHUB_OUTPUT があれば version、repository、pack_id をそこへ書く（GitHub Actions のステップの出力）。
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Velopack のパッケージ ID。インストール先は %LOCALAPPDATA%\<この名前>。
-// アプリの名前（rekordbox-setlist-recorder）と同じにしない。%LOCALAPPDATA%\rekordbox-setlist-recorder は
+// アプリの名前（mixliner）と同じにしない。%LOCALAPPDATA%\mixliner は
 // WebView2 の一時フォルダと開発用のビルド先に使っていて、アンインストールでフォルダごと消されるため。
-export const PACK_ID = "RekordboxSetlistRecorder";
-export const PACK_TITLE = "rekordbox Setlist Recorder";
+export const PACK_ID = "TokageWorks.Mixliner";
+export const PACK_TITLE = "Mixliner";
 // Windows の「設定」→「アプリ」に出る発行元。指定しないとパッケージ ID になる
 export const PACK_AUTHORS = "tokage works";
-export const MAIN_EXE = "rekordbox-setlist-recorder.exe";
+export const MAIN_EXE = "mixliner.exe";
 
 function fail(message) {
   console.error(message);
@@ -89,7 +89,7 @@ function main() {
   const notesPath = option("--notes");
   if (notesPath) writeFileSync(notesPath, notes, "utf8");
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nrepository=${repository}\n`, "utf8");
+    appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nrepository=${repository}\npack_id=${PACK_ID}\n`, "utf8");
   }
   console.log(`版 ${version}、リポジトリ ${repository}`);
 }

@@ -20,7 +20,7 @@ pub type ArtworkFn<'a> = &'a dyn Fn(Option<&str>) -> Option<String>;
 /// 選ぶ欄に出す名前の長さの上限（文字数）
 const LABEL_MAX: usize = 40;
 
-/// テンプレートの `<meta name="rsr:label">`。無い、空、長すぎる、制御文字を含むときは None
+/// テンプレートの `<meta name="mixliner:label">`。無い、空、長すぎる、制御文字を含むときは None
 pub fn template_label(text: &str) -> Option<String> {
     let raw = meta_content(text, "label")?;
     let unescaped = entities::unescape(&raw);
@@ -31,7 +31,7 @@ pub fn template_label(text: &str) -> Option<String> {
     usable.then(|| label.to_string())
 }
 
-/// テンプレートの幅（`rsr:width`）
+/// テンプレートの幅（`mixliner:width`）
 pub fn template_width(text: &str) -> i64 {
     parse_template_meta(text).width
 }

@@ -1,6 +1,6 @@
 // 配布用の exe を作り、dist/ に置く。
 //
-// ビルド先は %ProgramData%\rekordbox-setlist-recorder\target にする（開発時の %LOCALAPPDATA% ではなく）。
+// ビルド先は %ProgramData%\mixliner\target にする（開発時の %LOCALAPPDATA% ではなく）。
 // 同梱してビルドする OpenSSL が、自分のビルド先のフォルダを文字列として exe に埋め込むため。
 // %LOCALAPPDATA% は C:\Users\<名前>\... なので、そのままだと配布する exe に Windows のユーザー名が入る。
 // （Rust のソースのパスは scripts/with-target.mjs が置き換えるが、C のコードが埋め込む文字列は置き換えられない）
@@ -12,16 +12,16 @@ import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 
-const NAME = "rekordbox-setlist-recorder";
+const NAME = "mixliner";
 const programData = process.env.ProgramData ?? "C:\\ProgramData";
-const targetDir = process.env.RSR_RELEASE_TARGET_DIR ?? join(programData, NAME, "target");
+const targetDir = process.env.MIXLINER_RELEASE_TARGET_DIR ?? join(programData, NAME, "target");
 
 function git(args) {
   const result = spawnSync("git", args, { encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-// 画面のステータスバーに出すビルドの情報（src-tauri/build.rs が RSR_BUILD_INFO を exe に入れる）。
+// 画面のステータスバーに出すビルドの情報（src-tauri/build.rs が MIXLINER_BUILD_INFO を exe に入れる）。
 // 版は exe の側で持つ（APP_PACK_VERSION か Cargo.toml）。パスは入れない（公開する exe にユーザー名が残るため）。
 function buildInfo() {
   const commit = git(["rev-parse", "HEAD"]);
@@ -39,7 +39,7 @@ function buildInfo() {
 const built = spawnSync("node", ["scripts/with-target.mjs", "tauri", "build", "--no-bundle", ...process.argv.slice(2)], {
   stdio: "inherit",
   shell: true,
-  env: { ...process.env, CARGO_TARGET_DIR: targetDir, RSR_BUILD_INFO: buildInfo() },
+  env: { ...process.env, CARGO_TARGET_DIR: targetDir, MIXLINER_BUILD_INFO: buildInfo() },
 });
 if (built.status !== 0) process.exit(built.status ?? 1);
 

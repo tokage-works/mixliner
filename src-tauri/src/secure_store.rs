@@ -9,7 +9,8 @@ use std::path::PathBuf;
 
 use crate::json_file::write_file_atomic;
 
-/// v0.1.0（Python 版）と同じ entropy。ほかのツールの key.dpapi とは共有しない
+/// v0.1.0（Python 版）と同じ entropy。ほかのツールの key.dpapi とは共有しない。
+/// 前のアプリ名のままだが、変えると保存済みの鍵を読めなくなるので変えない
 const ENTROPY: &[u8] = b"rekordbox-setlist-recorder";
 
 /// 1 つの秘密情報を保存する場所。画面側のテストで差し替えられるようにする。

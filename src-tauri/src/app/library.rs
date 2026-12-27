@@ -33,9 +33,9 @@ use crate::sync::lock;
 /// userData の中の、取り込んだデータの置き場所
 pub const LIBRARY_DIR: &str = "library";
 /// フォルダを選ぶダイアログの見出し
-const DIALOG_TITLE: &str = "取り込むフォルダを選ぶ（書き出した rsr-data_… のフォルダ）";
+const DIALOG_TITLE: &str = "取り込むフォルダを選ぶ（書き出した mixliner-data_… のフォルダ）";
 /// 選んだフォルダの名前が使えないときの名前
-const FALLBACK_NAME: &str = "rsr-data";
+const FALLBACK_NAME: &str = "mixliner-data";
 /// 写している途中のフォルダの名前の頭。is_entry_id が受けない（一覧に出ない）
 const PARTIAL_PREFIX: &str = ".importing-";
 /// アートワークを並べて読む数
@@ -509,7 +509,11 @@ mod tests {
 
     #[test]
     fn entry_ids_are_single_plain_names() {
-        for good in ["rsr-data_2026-11", "rsr-data_2026-11_2", "セット 1"] {
+        for good in [
+            "mixliner-data_2026-11",
+            "mixliner-data_2026-11_2",
+            "セット 1",
+        ] {
             assert!(is_entry_id(good), "{good}");
         }
         for bad in ["", ".", "..", ".hidden", "a/b", r"a\b", "C:x", "a\0b"] {
@@ -536,8 +540,8 @@ mod tests {
     #[test]
     fn base_name_falls_back_when_unusable() {
         assert_eq!(
-            entry_base_name(Path::new(r"C:\x\rsr-data_2026-11")),
-            "rsr-data_2026-11"
+            entry_base_name(Path::new(r"C:\x\mixliner-data_2026-11")),
+            "mixliner-data_2026-11"
         );
         assert_eq!(entry_base_name(Path::new(r"C:\")), FALLBACK_NAME);
     }

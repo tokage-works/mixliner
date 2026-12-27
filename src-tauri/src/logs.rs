@@ -72,13 +72,13 @@ impl LogFile {
     }
 }
 
-/// ログファイル（`<user_data>/logs/rsr.log`）を開く。失敗してもアプリは止めない。
+/// ログファイル（`<user_data>/logs/mixliner.log`）を開く。失敗してもアプリは止めない。
 pub fn setup(user_data: &Path) {
     let folder = user_data.join("logs");
     if fs::create_dir_all(&folder).is_err() {
         return;
     }
-    let path = folder.join("rsr.log");
+    let path = folder.join("mixliner.log");
     let Ok((file, size)) = open_append(&path) else {
         return;
     };
@@ -186,7 +186,7 @@ mod tests {
         event("app_started");
         failure("key_failed", Some("OSError"));
         failure("plain_failure", None);
-        let text = fs::read_to_string(dir.path().join("logs").join("rsr.log")).unwrap();
+        let text = fs::read_to_string(dir.path().join("logs").join("mixliner.log")).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 3, "{text:?}");
         let re =
@@ -206,10 +206,10 @@ mod tests {
             event(&long);
         }
         let log = dir.path().join("logs");
-        assert!(log.join("rsr.log.1").exists());
-        assert!(log.join("rsr.log.2").exists());
-        assert!(!log.join("rsr.log.3").exists());
-        for name in ["rsr.log", "rsr.log.1", "rsr.log.2"] {
+        assert!(log.join("mixliner.log.1").exists());
+        assert!(log.join("mixliner.log.2").exists());
+        assert!(!log.join("mixliner.log.3").exists());
+        for name in ["mixliner.log", "mixliner.log.1", "mixliner.log.2"] {
             let size = fs::metadata(log.join(name)).unwrap().len();
             assert!(size < MAX_BYTES, "{name} {size}");
         }
