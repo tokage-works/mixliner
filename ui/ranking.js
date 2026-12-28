@@ -7,7 +7,8 @@
 const REASONS = {
   ...COMMON_REASONS,
   db_missing: "rekordbox の DB が見つかりません。設定で場所を指定できます。",
-  key_unresolved: "DB の鍵を自動で取得できませんでした。メインの画面の設定から入力できます。",
+  key_unresolved:
+    "rekordbox のデータを開く鍵を取得できませんでした。インターネットにつないで、メインの画面で F5 を押してください。",
   key_error: "DB を開けませんでした。鍵が違う可能性があります。",
   schema_error: "DB の形式が想定と違うため読めません。",
   busy: "DB が使用中です。少し待ってから再読み込みしてください。",

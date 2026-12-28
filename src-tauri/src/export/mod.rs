@@ -228,14 +228,48 @@ mod tests {
     }
 
     #[test]
-    fn youtube_first_not_zero_warning() {
-        // 基準を 1 曲目にして、先頭に 0 でない曲が来る状況は作れないため、2 曲目基準で確認
-        let tracks = spaced(4, 120.0);
+    fn formats_that_need_zero_get_it_when_first_track_starts_later() {
+        let tracks = spaced(2, 120.0);
         let mut req = make_request(&tracks);
-        req.base_index = 1;
+        // 0:00 から始まるなら、何も足さない
+        assert!(!ok("youtube", &req, None).text.contains("Intro"));
+        assert!(!ok("mixcloud_cue", &req, None).text.contains("INDEX 00"));
+
+        req.lead = chrono::TimeDelta::seconds(10);
         let res = ok("youtube", &req, None);
-        assert!(!res.warnings.iter().any(|w| w.contains("先頭が 0:00")));
-        assert!(lines(&res.text)[0].starts_with("0:00 "));
+        assert_eq!(
+            lines(&res.text),
+            ["0:00 Intro", "0:10 Artist1 - 曲1", "2:10 Artist2 - 曲2"]
+        );
+        // 足した行もチャプターに数えるので、出るのは説明の 1 件だけ
+        assert_eq!(res.warnings.len(), 1);
+        assert!(res.warnings[0].contains("「0:00 Intro」の行を足しました"));
+
+        let cue = ok("mixcloud_cue", &req, None);
+        let index: Vec<&str> = cue.text.lines().filter(|l| l.contains("INDEX")).collect();
+        assert_eq!(
+            index,
+            [
+                "\t\tINDEX 00 00:00:00",
+                "\t\tINDEX 01 00:10:00",
+                "\t\tINDEX 01 02:10:00"
+            ]
+        );
+        assert_eq!(cue.warnings.len(), 1);
+        assert!(cue.warnings[0].contains("INDEX 00 00:00:00"));
+
+        // ほかの形式は 0:00 が要らないので、何も知らせない
+        assert!(ok("csv", &req, None).warnings.is_empty());
+        assert!(ok("json", &req, None).warnings.is_empty());
+
+        // 1 時間以上なら、足す行も桁をそろえる
+        req.lead = chrono::TimeDelta::seconds(3600);
+        assert_eq!(lines(&ok("youtube", &req, None).text)[0], "0:00:00 Intro");
+
+        // 頭の間が 10 秒未満なら、足してもチャプターにならないことを知らせる
+        req.lead = chrono::TimeDelta::seconds(5);
+        let res = ok("youtube", &req, None);
+        assert!(res.warnings[1].starts_with("1 行目「Intro」は 10 秒未満"));
     }
 
     #[test]

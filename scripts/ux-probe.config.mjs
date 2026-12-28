@@ -118,7 +118,7 @@ export default {
               tab: state.tab,
               djName: document.getElementById("dj-name").value,
               template: document.getElementById("template")?.value ?? null,
-              rows: state.rows.map((r) => ({ n: r.index + 1, offset: r.offset, base: r.isBase, shifted: r.shifted, edited: r.edited, title: r.values.title })),
+              rows: state.rows.map((r) => ({ n: r.index + 1, offset: r.offset, base: r.isBase, shifted: r.offsetChanged, edited: r.edited, title: r.values.title })),
             })`)
           : where === "templates"
             ? await page.run(`({

@@ -67,16 +67,17 @@ impl PreviewState {
     fn rows(&self, played: PlayedTime, zone: &str) -> Vec<Value> {
         let (edited, _) = self.edited();
         let base = start_time(edited[self.base_index].created_at_utc, played.seconds);
+        let zero = base - self.edits.lead();
         let hours = edited.iter().any(|track| {
             let start = start_time(track.created_at_utc, played.seconds);
-            (start - base).num_seconds() >= 3600
+            (start - zero).num_seconds() >= 3600
         });
         edited
             .iter()
             .enumerate()
             .map(|(index, track)| {
                 let start = start_time(track.created_at_utc, played.seconds);
-                let offset = (start - base).num_microseconds().unwrap_or(0) as f64 / 1e6;
+                let offset = (start - zero).num_microseconds().unwrap_or(0) as f64 / 1e6;
                 let mut values = Map::new();
                 for field in EDIT_FIELDS {
                     values.insert(field.to_string(), Value::String(field_text(track, field)));
@@ -86,8 +87,10 @@ impl PreviewState {
                     "offset": format_offset(offset, hours),
                     "clock": format_clock(start, zone),
                     "isBase": index == self.base_index,
-                    "beforeBase": index < self.base_index,
-                    "offsetEditable": index > self.base_index,
+                    // 0:00 より前の曲は書き出しに入らない（split_negative と同じ条件）
+                    "beforeZero": offset < 0.0,
+                    "offsetEditable": index >= self.base_index,
+                    "offsetChanged": self.edits.is_offset_changed(index),
                     "shifted": self.edits.is_shifted(index),
                     "values": Value::Object(values),
                     "edited": self.edits.edited_fields(index),
@@ -131,6 +134,7 @@ impl PreviewInputs {
             state.title.as_deref(),
         );
         request.dj_name = state.dj_name(&self.settings);
+        request.lead = state.edits.lead();
         request.next_created_at = Some(&self.next_created_at);
         request
     }
@@ -327,6 +331,9 @@ impl Application {
     }
 
     /// プレビューに出す HTML と、テンプレートの情報。options で選び直した値を覚える。
+    ///
+    /// `artworkKnown`（画面が受け取り済みのアートワークの数）があれば、HTML にはアートワークの代わりに目印を入れ、
+    /// まだ渡していない分だけを `artwork` に入れる。書き出す HTML（save_preview_html）には使わない。
     pub fn get_preview(&self, options: &Value) -> Value {
         sanitize(self.get_preview_impl(options))
     }
@@ -334,10 +341,15 @@ impl Application {
     fn get_preview_impl(&self, options: &Value) -> Value {
         // テンプレートを読む前に覚える（読んだ後の変更を見落とさないため）
         self.remember_templates();
-        let rendered = match self.render_preview(options, None) {
+        let artwork_known = options
+            .get("artworkKnown")
+            .and_then(Value::as_u64)
+            .and_then(|known| usize::try_from(known).ok());
+        let rendered = match self.render_preview(options, None, artwork_known.is_some()) {
             Ok(rendered) => rendered,
             Err(reason) => return fail(reason),
         };
+        let artwork = artwork_known.map(|known| rendered.state.artwork.uris_from(known));
         let settings = self.settings();
         let state = &rendered.state;
         let played = self.preview_played(state, &settings);
@@ -362,6 +374,7 @@ impl Application {
         json!({
             "ok": true,
             "html": rendered.result.text,
+            "artwork": artwork.unwrap_or_default(),
             "width": rendered.meta.width,
             "columns": columns,
             "templates": json_strings(&sorted_names(&scan)),
@@ -483,7 +496,7 @@ impl Application {
             table_width: int_or_none(raw.get("tableWidth")),
             body_width: int_or_none(raw.get("bodyWidth")),
         });
-        let rendered = match self.render_preview(&Value::Null, layout.as_ref()) {
+        let rendered = match self.render_preview(&Value::Null, layout.as_ref(), false) {
             Ok(rendered) => rendered,
             Err(reason) => return fail(reason),
         };
@@ -647,10 +660,12 @@ impl Application {
     /// プレビューの選択（テンプレート、タイトル、DJ 名、隠す列）と編集を反映して HTML を作る。
     ///
     /// テンプレートと隠す列は、テンプレートごとに設定へ保存する。キー表記は設定の値を使う。
+    /// mark_artwork なら、アートワークの代わりに目印を入れる（get_preview の artworkKnown）。
     fn render_preview(
         &self,
         options: &Value,
         layout: Option<&Layout>,
+        mark_artwork: bool,
     ) -> Result<Rendered, &'static str> {
         let empty = Map::new();
         let options = options.as_object().unwrap_or(&empty);
@@ -736,7 +751,13 @@ impl Application {
         let mut request = inputs.request(&state);
         request.hidden_columns = Some(&hidden);
         let artwork = Arc::clone(&state.artwork);
-        let loader = move |path: Option<&str>| artwork.data_uri(path);
+        let loader = move |path: Option<&str>| {
+            if mark_artwork {
+                artwork.mark(path)
+            } else {
+                artwork.data_uri(path)
+            }
+        };
         request.artwork = Some(&loader);
         request.key_notation = &settings.key_notation;
         request.layout = layout;

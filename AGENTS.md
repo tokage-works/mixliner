@@ -74,9 +74,11 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - 履歴は曲から作り直す（曲数は取り込んだ曲だけ）。ID か時刻の読めない曲、重なる ID は除いて知らせる。`format_version` が新しいものは読まない。
 - HTML セトリの保存はセトリ編集・画像化の画面だけ（メインの右クリックには無い）。設定の `htmlTemplate` は読み書きだけ残している。
 - セトリ編集・画像化：右クリックの「セトリ編集・画像化…」で別ウィンドウ（`ui/preview.html`）を開く。「編集」と「画像」のタブ。
-  - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前は不可、前の曲より前は不可）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
+  - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前の曲は不可、前の曲より前は不可）。基準の曲の経過（`lead`。1 曲目を 0:10 にするなど）は、曲の時刻を変えずに 0:00 の位置だけを前にずらす（`ExportRequest.lead`。開始時刻は変わらない）。最初の曲が 0:00 より後なら、YouTube は `0:00 Intro` の行、CUE は `INDEX 00 00:00:00` を足して、完了の通知で知らせる（経過を直すときには尋ねない。決定 2026-12-28）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
   - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
   - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、画像のタブなら送り終えてから画像を作り直す。編集のタブにいる間は作り直さず、画像のタブへ移るときと、画像か HTML を書き出すときに `ensureFrame` で作り直す（`editRev` と `shownRev` が違えば古い）。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
+  - `get_preview` は 1 つずつ動かす（`load` の `loadQueue`。並べると設定に保存する順が入れ替わりうる）。待っている分は、同じ項目を変えるものどうしだけまとめる。
+  - アートワークは、開いている間に 1 枚 1 回だけ画面へ渡す（2026-12-28）。`get_preview` に `artworkKnown`（受け取り済みの数）を付けると、HTML には目印（`ArtworkLoader::mark`）が入り、まだ渡していない分だけが `artwork` に来る。画面は `blob:` の URL にして目印と置き換える（`fillArtwork`）。毎回 data URI で埋めると、300 曲で 100 MB を超えて 2 秒ほどかかった。保存する HTML は、これまでどおり data URI で埋める。
   - 直した値が受け付けられなかったら（`state.rejected`）、次の書き出しを 1 回止めて知らせる。
   - 書き出しは、送っている編集、タイトルと DJ 名、始めてある読み直し（テンプレート、列）が済むのを待ってから行う（`run`）。
   - テンプレートは 59 種。`default`、`rekordbox`、`emo-dark`、`emo-light` と、2026-12-14 に足した `playlist`、`flyer`、`harmonic`、`receipt`、`liner`、`cassette`、2026-12-20 に足した Electro Swing 向けの `swing-deco`、`swing-marquee`、`swing-shellac`、`swing-speakeasy`、`swing-playbill`、`swing-dancecard`、Kawaii Future 向けの `kawaii-magical`、`kawaii-sticker`、`kawaii-profile`、2026-12-27 に足した音楽ジャンル別の 40 種（`house-`、`techno-`、`dnb-`、`hiphop-`、`citypop-`、`hard-`、`anison-`）。由来は `docs/DESIGN.md` の「足したテンプレート」「Electro Swing 向けのテンプレート」「Kawaii Future 向けのテンプレート」「音楽ジャンル別のテンプレート」。emo の 2 種はアートワークをカードの背景に薄く敷く（ぼかしと膜で文字を読めるようにする）。
@@ -138,6 +140,7 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 
 - 例外：2026-12-27 の改名で、出力の中のツール名（`mixliner`）と、HTML の `mixliner:`、`data-mixliner-` を変えた。期待値は、前の期待値の同じ語だけを置き換えた。
 - 例外：2026-12-28 に、`emo-dark` と `emo-light` の CSS のコメントから制作のメモを消した（書き出した HTML に残るため）。期待値も同じ所だけを置き換えた。
+- 例外：2026-12-28 に、YouTube と CUE の警告の文「基準より前に始まった N 曲を…」を「0:00 より前に始まった N 曲を…」に変えた。期待値も同じ語だけを置き換えた。
 - 例外：JSON は 2026-11-26 にキー（`meta.dj_name`、`tracks[].end_utc`）を足した（ランダムダンスの集計に使う。`docs/output-formats.md`）。既存のキーと値は同じ。期待値は行を足して直した。
 
 ### 画面との境界
@@ -166,8 +169,10 @@ v0.1.0（Python 版）と、出力（テストの期待値 `tests/snapshots/expe
 - 子ウィンドウを「あるか調べて、無ければ作る」のは `opening` のロックの中で行う（ダブルクリックで 2 つできないように）。作る間は UI スレッドを待つので、UI スレッドからは取らない。
 - Enter や Esc を見るキーの処理は、IME の変換中（`isImeKey`）には何もしない。
 - 操作（キー、フォーカス、スクロール、Esc）の決まりは `docs/DESIGN.md` の「操作」。一覧や欄を作り直す処理を足すときは、フォーカスとスクロールの位置を残す。項目をマウスで光らせるときは `isRealMove` を見る（描き直すと、止まっているマウスにも動きのイベントが来る）。
-- ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読んで、`ui/styles.css` の `--bg`（ライト `#e9ecf1`、ダーク `#101318`）から選ぶ（`shell::window_background`）。値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
-- CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。
+- ウィンドウは最初の読み込みが終わるまで隠す。ウィンドウと WebView の地の色は、作るときに設定の `theme` に合わせて、`ui/styles.css` の `--bg`（ライト `#e9ecf1`、ダーク `#101318`）から選ぶ（`shell::window_background`）。`system` なら OS のアプリのテーマ（レジストリの `AppsUseLightTheme`）を読み、値が無ければライト、読めなければダーク。色を変えたら `shell.rs` と CSS をそろえる（`tests/ui.rs` が確かめる）。
+- 画面のテーマ（設定の `theme`。`system`、`light`、`dark`。2026-12-28）：`Host::set_theme` が `AppHandle::set_theme` を呼び、タイトルバーが変わる。明るさが変わったウィンドウに来る `ThemeChanged` で、地の色と、ページの `<html data-theme>` を変える（`theme_script`）。最初の値は `initialization_script` で渡し、`ui/theme.js` が最初の描画より前に付ける。CSS と JS は `data-theme` だけを見て、`prefers-color-scheme` は使わない（InPrivate の WebView2 は、アプリが指定した明るさをそこに反映しない。2026-12-28 に実機で確かめた。`tests/ui.rs` が検査する）。ウィンドウごとの `theme` は指定しない（指定すると、アプリ全体の変更が効かなくなる）。
+- CSP を付ける（`tauri.conf.json`）。テンプレートの `<style>` のため、`style-src` だけ `'unsafe-inline'` を許す。`img-src` は `data:` と、画面が作る `blob:`（セトリ編集・画像化のアートワーク）まで。
+- ページの中身は CPU で描く（`BROWSER_ARGS` の `--disable-gpu-rasterization`。2026-12-28）。GPU では、初めて出すテンプレートのたびに画面全体が 0.1〜0.3 秒止まり、起動のたびに繰り返す（GPU プロセスの描画の確定が初回だけ長い。シェーダーのコンパイルと、その結果を残さない InPrivate のためと考えられる）。外すときは、初めて出すテンプレートを続けて切り替え、フレームの間隔を測ってから決める。`tests/guards.rs` が確かめる。
 - セトリの iframe は `sandbox="allow-same-origin"` で、テンプレートのスクリプトは動かない（コンソールに「Blocked script execution in 'about:srcdoc'」と出るのは、Tauri が差し込むスクリプトが止められているためで、正常）。
 
 ### 鍵の取得

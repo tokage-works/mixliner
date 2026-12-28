@@ -78,6 +78,33 @@ pub fn is_template_name(text: &str) -> bool {
         && !text.ends_with(is_space)
 }
 
+/// 画面のテーマ（明るさ）。書き出す画像と HTML には関わらない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ThemeChoice {
+    /// Windows の設定（アプリのモード）に合わせる
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeChoice {
+    /// settings.json と画面で使う名前
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ThemeChoice::System => "system",
+            ThemeChoice::Light => "light",
+            ThemeChoice::Dark => "dark",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        [Self::System, Self::Light, Self::Dark]
+            .into_iter()
+            .find(|choice| choice.as_str() == text)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PreviewLayout {
     /// 隠す列の id。None ならテンプレートの既定（mixliner:hidden）を使う
@@ -128,6 +155,8 @@ pub struct Settings {
     pub ranking_template: String,
     /// ランキングに出す件数（RANKING_COUNTS のどれか）
     pub ranking_count: i64,
+    /// 画面のテーマ
+    pub theme: ThemeChoice,
 }
 
 impl Settings {
@@ -159,6 +188,7 @@ impl Settings {
         map.insert("keyNotation".to_string(), text(&self.key_notation));
         map.insert("rankingTemplate".to_string(), text(&self.ranking_template));
         map.insert("rankingCount".to_string(), Value::from(self.ranking_count));
+        map.insert("theme".to_string(), text(self.theme.as_str()));
         Value::Object(map)
     }
 }
@@ -200,6 +230,7 @@ pub fn default_settings() -> Settings {
         key_notation: KEY_NOTATIONS[0].to_string(),
         ranking_template: "chart".to_string(),
         ranking_count: RANKING_COUNTS[0],
+        theme: ThemeChoice::default(),
     }
 }
 
@@ -334,6 +365,13 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
             result.ranking_count = count;
         }
     }
+    if let Some(theme) = raw
+        .get("theme")
+        .and_then(Value::as_str)
+        .and_then(ThemeChoice::parse)
+    {
+        result.theme = theme;
+    }
     result
 }
 
@@ -440,6 +478,7 @@ mod tests {
         assert_eq!(d.preview_template, "default");
         assert!(d.preview_layouts.is_empty());
         assert_eq!(d.key_notation, "alphanumeric");
+        assert_eq!(d.theme, ThemeChoice::System);
         // Python 版が読む同梱ファイルと同じ内容（2 件の https）
         assert_eq!(d.key_sources.len(), 2);
         assert!(d.key_sources.iter().all(|url| is_https_url(url)));
@@ -780,6 +819,25 @@ mod tests {
     }
 
     #[test]
+    fn theme_accepts_known_values_only() {
+        for (name, theme) in [
+            ("system", ThemeChoice::System),
+            ("light", ThemeChoice::Light),
+            ("dark", ThemeChoice::Dark),
+        ] {
+            let got = norm(json!({"theme": name}));
+            assert_eq!(got.theme, theme);
+            assert_eq!(got.to_json()["theme"], name);
+        }
+        let mut base = default_settings();
+        base.theme = ThemeChoice::Dark;
+        for bad in [json!("Dark"), json!(""), json!(null), json!(1), json!(true)] {
+            let got = normalize(&json!({"theme": bad}), &base);
+            assert_eq!(got.theme, ThemeChoice::Dark, "{bad}");
+        }
+    }
+
+    #[test]
     fn load_uses_given_default_zone_only_when_unsaved() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -844,7 +902,8 @@ mod tests {
   },
   "keyNotation": "classic",
   "rankingTemplate": "chart",
-  "rankingCount": 10
+  "rankingCount": 10,
+  "theme": "dark"
 }
 "##;
 
@@ -862,6 +921,7 @@ mod tests {
         s.played_time_override = Some(15);
         s.key_sources = Vec::new();
         s.key_notation = "classic".to_string();
+        s.theme = ThemeChoice::Dark;
         s.preview_layouts = vec![
             ("default".to_string(), layout(Some(&[]), &[])),
             (
@@ -905,7 +965,8 @@ mod tests {
   "previewLayouts": {},
   "keyNotation": "alphanumeric",
   "rankingTemplate": "chart",
-  "rankingCount": 10
+  "rankingCount": 10,
+  "theme": "system"
 }
 "##;
         // 取得元の URL はソースに書かない決まりなので、同梱のファイルから差し込む
@@ -942,7 +1003,8 @@ mod tests {
                 "previewLayouts",
                 "keyNotation",
                 "rankingTemplate",
-                "rankingCount"
+                "rankingCount",
+                "theme"
             ]
         );
         let layout_json = layout(None, &[("b", 20), ("a", 30)]).to_json();

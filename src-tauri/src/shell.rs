@@ -21,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::runtime::{self, WINDOW_TITLE};
+use crate::settings::ThemeChoice;
 
 /// 閉じたウィンドウのプロセスが後始末で残る時間の上限
 pub const PREVIOUS_EXIT_TIMEOUT: Duration = Duration::from_secs(12);
@@ -35,7 +36,7 @@ Microsoft Edge WebView2 ランタイムが必要です。\
 /// ライトの地の色（ui/styles.css の :root の --bg。docs/DESIGN.md の bg）。
 /// どちらかを変えたら、もう一方もそろえる（tests/ui.rs が一致を確かめる）
 pub const BACKGROUND_LIGHT: (u8, u8, u8) = (0xE9, 0xEC, 0xF1);
-/// ダークの地の色（ui/styles.css の prefers-color-scheme: dark の --bg）。そろえ方はライトと同じ
+/// ダークの地の色（ui/styles.css の data-theme="dark" の --bg）。そろえ方はライトと同じ
 pub const BACKGROUND_DARK: (u8, u8, u8) = (0x10, 0x13, 0x18);
 
 /// アプリのテーマの設定（HKCU の Personalize の AppsUseLightTheme）を読んだ結果。
@@ -57,7 +58,7 @@ pub fn background_for(setting: ThemeSetting) -> (u8, u8, u8) {
     }
 }
 
-/// アプリのテーマの設定を読む。WebView2 の prefers-color-scheme も同じ設定に従う。
+/// Windows のアプリのテーマの設定を読む。設定のテーマが「Windows の設定に合わせる」のときに使う。
 pub fn read_theme_setting() -> ThemeSetting {
     let mut value: u32 = 0;
     let mut size = std::mem::size_of::<u32>() as u32;
@@ -81,9 +82,13 @@ pub fn read_theme_setting() -> ThemeSetting {
     }
 }
 
-/// いまの OS のテーマに合うウィンドウの地の色。ウィンドウを作るたびに読む。
-pub fn window_background() -> (u8, u8, u8) {
-    background_for(read_theme_setting())
+/// 設定のテーマに合うウィンドウの地の色。ウィンドウを作るたびに求める。
+pub fn window_background(theme: ThemeChoice) -> (u8, u8, u8) {
+    match theme {
+        ThemeChoice::Light => BACKGROUND_LIGHT,
+        ThemeChoice::Dark => BACKGROUND_DARK,
+        ThemeChoice::System => background_for(read_theme_setting()),
+    }
 }
 
 /// エラーのダイアログを出す。
@@ -302,8 +307,14 @@ mod tests {
     #[test]
     fn reading_theme_setting_does_not_fail() {
         // 実行した PC の設定によって結果は変わる。落ちずに、どれかの色になることだけを見る
-        let color = window_background();
+        let color = window_background(ThemeChoice::System);
         assert!(color == BACKGROUND_LIGHT || color == BACKGROUND_DARK);
+    }
+
+    #[test]
+    fn chosen_theme_wins_over_windows() {
+        assert_eq!(window_background(ThemeChoice::Light), BACKGROUND_LIGHT);
+        assert_eq!(window_background(ThemeChoice::Dark), BACKGROUND_DARK);
     }
 
     #[test]

@@ -23,6 +23,7 @@ use mixliner_lib::rb::key::resolver::KeyResolver;
 use mixliner_lib::rb::paths::PlatformEnv;
 use mixliner_lib::rb::schema::{HistoryError, SchemaError};
 use mixliner_lib::secure_store::KeyStore;
+use mixliner_lib::settings::ThemeChoice;
 use mixliner_lib::source::{DbSource, SourceError};
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -75,6 +76,8 @@ struct HostState {
     fail_open_folder: bool,
     opened_urls: Vec<&'static str>,
     fail_open_url: bool,
+    /// set_theme に渡されたテーマ（呼ばれた順）
+    themes: Vec<ThemeChoice>,
     /// confirm_discard が返す答え（true = 消してよい）
     discard_choice: bool,
     discards: Vec<(WindowKind, Discard)>,
@@ -265,6 +268,11 @@ impl Host for FakeHost {
             s.opened_urls.push(url);
             Ok(())
         })
+    }
+
+    fn set_theme(&self, theme: ThemeChoice) {
+        self.run_hook();
+        self.with(|s| s.themes.push(theme));
     }
 
     fn confirm_discard(&self, window: WindowKind, discard: Discard) -> bool {
@@ -1655,6 +1663,7 @@ fn get_preview_switches_template_title_and_columns() {
         [
             "ok",
             "html",
+            "artwork",
             "width",
             "columns",
             "templates",
@@ -2109,6 +2118,41 @@ fn copy_preview_image_and_save_html() {
     assert!(!fs::read_to_string(&target)
         .unwrap()
         .contains("table{width:1900px"));
+}
+
+/// 画面には、アートワークを 1 回だけ渡す。HTML には目印を入れ、目印を戻すと data URI を埋めた HTML と同じになる
+#[test]
+fn preview_sends_each_artwork_once() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let whole = app.get_preview(&json!({"template": "rekordbox", "hiddenColumns": []}));
+    assert_eq!(whole["artwork"], json!([]));
+    let first = app.get_preview(&json!({"artworkKnown": 0}));
+    let uris: Vec<&str> = first["artwork"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|uri| uri.as_str().unwrap())
+        .collect();
+    assert!(!uris.is_empty());
+    let mut html = str_of(&first, "html").to_string();
+    assert!(!html.contains("data:image/"));
+    for (index, uri) in uris.iter().enumerate() {
+        assert!(uri.starts_with("data:image/"));
+        html = html.replace(&format!("mixliner-artwork:{index};"), uri);
+    }
+    assert!(!html.contains("mixliner-artwork:"));
+    // 書き出した時刻は呼ぶたびに変わるので、曲の行だけを比べる
+    let rows = |html: &str| {
+        let body = &html[html.find("<tbody").unwrap()..html.find("</tbody>").unwrap()];
+        body.to_string()
+    };
+    assert_eq!(rows(&html), rows(str_of(&whole, "html")));
+    // 受け取り済みなら送らない。目印は同じ番号のまま
+    let again = app.get_preview(&json!({"artworkKnown": uris.len()}));
+    assert_eq!(again["artwork"], json!([]));
+    assert!(str_of(&again, "html").contains("mixliner-artwork:0;"));
 }
 
 #[test]
@@ -3287,16 +3331,53 @@ fn preview_offset_edit_shifts_following_tracks() {
     assert_eq!(app.copy_preview_export(&json!("youtube"))["ok"], true);
     assert!(p.env.host.last_copied().contains("12:00 "));
 
-    // 前の曲より前、基準の曲、読めない経過は断る
+    // 前の曲より前、0:00 より前、読めない経過は断る
     let reason = |options: Value| app.edit_preview(&options)["reason"].clone();
     assert_eq!(reason(json!({"index": 2, "offset": "4:00"})), "bad_offset");
-    assert_eq!(reason(json!({"index": 0, "offset": "1:00"})), "bad_request");
+    assert_eq!(reason(json!({"index": 0, "offset": "-0:10"})), "bad_offset");
     assert_eq!(reason(json!({"index": 2, "offset": "1:2"})), "bad_offset");
     assert_eq!(reason(json!({"index": 2, "offset": 720})), "bad_offset");
 
     // すべて戻す
     let reset = edit_rows(&app.edit_preview(&json!({"reset": true})));
     assert_eq!(offsets(&reset), offsets(&before));
+    assert_eq!(app.get_preview(&json!({}))["edited"], false);
+}
+
+#[test]
+fn preview_first_track_can_start_after_zero() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let before = edit_rows(&app.get_preview(&json!({})));
+    assert_eq!(before[0]["offsetEditable"], true);
+    // 1 曲目を 0:10 にすると、後ろの曲の経過も 10 秒遅れる。開始時刻は変わらない
+    let after = edit_rows(&app.edit_preview(&json!({"index": 0, "offset": "0:10"})));
+    assert_eq!(after[0]["offset"], "0:10");
+    assert_eq!(after[2]["offset"], "15:10");
+    for (row, old) in after.iter().zip(&before) {
+        assert_eq!(row["clock"], old["clock"]);
+        assert_eq!(row["offsetChanged"], true);
+        assert_eq!(row["shifted"], false);
+    }
+    let data = app.get_preview(&json!({}));
+    assert_eq!(data["edited"], true);
+    assert!(str_of(&data, "html").contains("15:10"));
+
+    // どの形式の経過にも入る
+    let copied = |format: &str| {
+        assert_eq!(app.copy_preview_export(&json!(format))["ok"], true);
+        p.env.host.last_copied()
+    };
+    // YouTube と CUE は 0:00 から始める決まりなので、0:00 の行を足す
+    assert!(copied("youtube").starts_with("0:00 Intro\n0:10 "));
+    assert!(copied("mixcloud_cue").contains("INDEX 00 00:00:00\n\t\tINDEX 01 00:10:00"));
+    let exported: Value = serde_json::from_str(&copied("json")).unwrap();
+    assert_eq!(exported["tracks"][0]["offset_sec"], 10.0);
+
+    // 0:00 に戻すと、編集が無くなる
+    let back = edit_rows(&app.edit_preview(&json!({"index": 0, "offset": "0:00"})));
+    assert_eq!(back, before);
     assert_eq!(app.get_preview(&json!({}))["edited"], false);
 }
 
@@ -3394,6 +3475,24 @@ fn month_query_uses_start_time() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn theme_setting_is_applied_when_it_changes() {
+    let env = Env::new();
+    let themes = || env.host.with(|s| s.themes.clone());
+    assert_eq!(env.app.theme(), ThemeChoice::System);
+    let result = env.app.set_settings(&json!({"theme": "dark"}));
+    assert_eq!(result["settings"]["theme"], "dark");
+    assert_eq!(env.app.theme(), ThemeChoice::Dark);
+    assert_eq!(themes(), [ThemeChoice::Dark]);
+    // 同じ値、ほかの項目、知らない値では、ウィンドウに触れない
+    env.app.set_settings(&json!({"theme": "dark"}));
+    env.app.set_settings(&json!({"djName": "x"}));
+    env.app.set_settings(&json!({"theme": "blue"}));
+    assert_eq!(themes(), [ThemeChoice::Dark]);
+    env.app.set_settings(&json!({"theme": "system"}));
+    assert_eq!(themes(), [ThemeChoice::Dark, ThemeChoice::System]);
 }
 
 #[test]

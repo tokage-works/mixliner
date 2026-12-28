@@ -18,30 +18,65 @@ use crate::rb::paths::resolve_artwork_path;
 /// data URI にする画像の最大サイズ（2 MiB）
 pub const MAX_ARTWORK_BYTES: u64 = 2 * 1024 * 1024;
 
+/// 読んだ画像の覚え
+#[derive(Default)]
+struct Cache {
+    /// image_path -> uris の番号（読めなかったものは None も覚える）
+    index: HashMap<String, Option<usize>>,
+    /// 読めた画像の data URI（読んだ順。足すだけで、並べ替えも削除もしない）
+    uris: Vec<String>,
+}
+
 pub struct ArtworkLoader {
     share_dir: Option<String>,
-    /// image_path -> data URI（読めなかったものは None も覚える）
-    cache: Mutex<HashMap<String, Option<String>>>,
+    cache: Mutex<Cache>,
 }
 
 impl ArtworkLoader {
     pub fn new(share_dir: Option<String>) -> Self {
         ArtworkLoader {
             share_dir,
-            cache: Mutex::new(HashMap::new()),
+            cache: Mutex::new(Cache::default()),
         }
     }
 
     pub fn data_uri(&self, image_path: Option<&str>) -> Option<String> {
+        let index = self.index_of(image_path)?;
+        self.lock().uris.get(index).cloned()
+    }
+
+    /// data URI の代わりに HTML に入れる目印。画面が、番号の画像（`uris_from`）に置き換える。
+    /// 画像の文字列は曲数に比例して大きくなるので、作り直すたびに運ばないため（preview.js の fillArtwork）
+    pub fn mark(&self, image_path: Option<&str>) -> Option<String> {
+        self.index_of(image_path)
+            .map(|index| format!("mixliner-artwork:{index};"))
+    }
+
+    /// `known` 番目から後の画像の data URI（読んだ順）
+    pub fn uris_from(&self, known: usize) -> Vec<String> {
+        self.lock().uris.get(known..).unwrap_or_default().to_vec()
+    }
+
+    /// 画像の番号。まだなら読む
+    fn index_of(&self, image_path: Option<&str>) -> Option<usize> {
         let share_dir = self.share_dir.as_deref().filter(|dir| !dir.is_empty())?;
         let image_path = image_path.filter(|path| !path.is_empty())?;
-        if let Some(cached) = self.lock().get(image_path) {
-            return cached.clone();
+        if let Some(known) = self.lock().index.get(image_path) {
+            return *known;
         }
         // 読み込みの間はロックを持たない
-        let result = load(share_dir, image_path);
-        self.lock().insert(image_path.to_string(), result.clone());
-        result
+        let loaded = load(share_dir, image_path);
+        let mut cache = self.lock();
+        // 待つ間に、ほかの呼び出しが読み終えていればそれを使う
+        if let Some(known) = cache.index.get(image_path) {
+            return *known;
+        }
+        let index = loaded.map(|uri| {
+            cache.uris.push(uri);
+            cache.uris.len() - 1
+        });
+        cache.index.insert(image_path.to_string(), index);
+        index
     }
 
     /// 画像の中身と拡張子（"jpg" か "png"）。data_uri と同じ確認をする。覚えない（書き出しで 1 回ずつ読むため）
@@ -52,7 +87,7 @@ impl ArtworkLoader {
         Some((data, extension))
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Option<String>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Cache> {
         self.cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

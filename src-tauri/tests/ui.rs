@@ -173,6 +173,7 @@ fn app_js_parses() {
 
 #[test]
 fn menubar_js_parses() {
+    node_check("theme.js");
     node_check("menubar.js");
 }
 
@@ -373,7 +374,7 @@ fn window_background_matches_css_bg() {
     // ウィンドウと WebView の地（shell.rs）は、読み込み後の CSS の地と同じ色にする
     let css = read_ui("styles.css");
     let dark_at = css
-        .find("@media (prefers-color-scheme: dark)")
+        .find(":root[data-theme=\"dark\"]")
         .expect("styles.css にダークの指定");
     assert_eq!(
         bg_token(&css[..dark_at]),
@@ -390,6 +391,28 @@ fn window_background_matches_css_bg() {
         if name != "styles.css" {
             assert_eq!(bg_token(&text), None, "{name} が --bg を上書きしています");
         }
+    }
+}
+
+#[test]
+fn pages_take_brightness_from_data_theme() {
+    // InPrivate の WebView2 は、設定で選んだテーマを prefers-color-scheme に反映しない
+    for kind in ["css", "js"] {
+        for (name, text) in ui_files(kind) {
+            assert!(
+                !text.contains("(prefers-color-scheme"),
+                "{name} が prefers-color-scheme を見ています"
+            );
+        }
+    }
+    // 最初の描画より前に決まるよう、どの画面も theme.js を CSS より先に読む
+    for (name, text) in ui_files("html") {
+        let theme = text.find("<script src=\"theme.js\">");
+        let css = text.find("<link rel=\"stylesheet\"");
+        assert!(
+            theme.is_some() && theme < css,
+            "{name} が theme.js を CSS より先に読んでいません"
+        );
     }
 }
 

@@ -1,6 +1,6 @@
 /* トークンは docs/DESIGN.md の値だけを使う */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #e9ecf1;
   --pane: #f7f8fa;
   --surface: #ffffff;
@@ -37,31 +37,31 @@
   --font-icon: "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101318;
-    --pane: #171b22;
-    --surface: #212731;
-    --fg: #e9edf3;
-    --muted: #98a1b0;
-    --line: #262c36;
-    --stroke: #303744;
-    --control: #1c212a;
-    --control-hover: #242a35;
-    --hover: #1f242d;
-    --current: #232a37;
-    --menu-active: #2e3644;
-    --select: #223150;
-    --select-hover: #253658;
-    --accent: #7ea6f5;
-    --on-accent: #0e1a33;
-    --wave: #35486f;
-    --cue: #f0ae4a;
-    --warn: #ff9479;
-    --track: #0a0c10;
-    --thumb: #5d6675;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%2398a1b0' stroke-width='1.2'/%3E%3C/svg%3E");
-  }
+/* 明るさは data-theme で決まる（theme.js） */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101318;
+  --pane: #171b22;
+  --surface: #212731;
+  --fg: #e9edf3;
+  --muted: #98a1b0;
+  --line: #262c36;
+  --stroke: #303744;
+  --control: #1c212a;
+  --control-hover: #242a35;
+  --hover: #1f242d;
+  --current: #232a37;
+  --menu-active: #2e3644;
+  --select: #223150;
+  --select-hover: #253658;
+  --accent: #7ea6f5;
+  --on-accent: #0e1a33;
+  --wave: #35486f;
+  --cue: #f0ae4a;
+  --warn: #ff9479;
+  --track: #0a0c10;
+  --thumb: #5d6675;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%2398a1b0' stroke-width='1.2'/%3E%3C/svg%3E");
 }
 
 * {

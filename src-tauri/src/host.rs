@@ -12,8 +12,8 @@ use serde_json::Value;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
 use tauri::{
-    AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Manager, RunEvent, State, Theme, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -29,10 +29,13 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use crate::app::{AppOptions, Application, Discard, Host, WindowKind};
 use crate::capture::{self, CaptureError, Clip, Scale};
 use crate::runtime::{self, WINDOW_TITLE};
+use crate::settings::ThemeChoice;
 use crate::update::{apply_pending_on_startup, Updater};
 use crate::window_state::{self, Rect, Screens, WindowStates, WINDOW_FILE};
 use crate::{clipboard, freeze, json_file, logs, migrate, shell};
 
+/// ページに明るさを渡す名前（ui/theme.js が読む）
+const THEME: &str = "__MIXLINER_THEME__";
 const STARTUP_ERROR: &str = "起動できませんでした。詳しくはログを確認してください。";
 const MAIN_LABEL: &str = "main";
 const PREVIEW_LABEL: &str = "preview";
@@ -46,9 +49,14 @@ const TEMPLATES_TITLE: &str = "テンプレートの管理";
 const MAIN_SIZE: (f64, f64) = (1180.0, 700.0);
 const MAIN_MIN_SIZE: (f64, f64) = (820.0, 520.0);
 const CHILD_MIN_SIZE: (f64, f64) = (640.0, 480.0);
-/// wry の既定の指定に、端でのゴムのような伸び（ElasticOverscroll）の無効を足す
+/// wry の既定の指定に、次の 2 つを足す。
+/// - 端でのゴムのような伸び（ElasticOverscroll）の無効。
+/// - ページの中身を GPU ではなく CPU で描く（--disable-gpu-rasterization）。GPU では、初めて出す模様や影のたびに
+///   画面全体が 0.1〜0.3 秒止まり、起動のたびに繰り返す（2026-12-28 にテンプレートの切り替えで測った）。
+///   シェーダーのコンパイルと、その結果を残さない InPrivate のためと考えられる。重ね合わせは GPU のまま
 const BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll";
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,ElasticOverscroll \
+     --disable-gpu-rasterization";
 /// 画面が出るまで待つ時間。過ぎたら WebView2 の案内を出して終わる。
 /// インストール直後の初回起動は、ウイルス対策の走査と WebView2 の初期化が重なって遅いことがあるので長めにする
 const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
@@ -75,6 +83,8 @@ struct TauriHost {
     opening: Mutex<()>,
     /// テンプレートの管理を、最後にセトリ編集・画像化から開いたか（閉じたらそこへ戻す）
     templates_from_preview: AtomicBool,
+    /// 設定のテーマ。ウィンドウを作るときの地の色に使う
+    theme: Mutex<ThemeChoice>,
 }
 
 impl TauriHost {
@@ -91,6 +101,7 @@ impl TauriHost {
             asking: AtomicBool::new(false),
             opening: Mutex::new(()),
             templates_from_preview: AtomicBool::new(false),
+            theme: Mutex::new(ThemeChoice::default()),
         }
     }
 
@@ -514,6 +525,20 @@ impl Host for TauriHost {
         shell_open(url)
     }
 
+    fn set_theme(&self, theme: ThemeChoice) {
+        *self.theme.lock().unwrap_or_else(PoisonError::into_inner) = theme;
+        let Some(handle) = self.handle.get() else {
+            return;
+        };
+        // ここで変わるのはタイトルバー。明るさが変わったウィンドウには ThemeChanged が来るので、
+        // ページと地の色はそこで合わせる
+        handle.set_theme(match theme {
+            ThemeChoice::System => None,
+            ThemeChoice::Light => Some(Theme::Light),
+            ThemeChoice::Dark => Some(Theme::Dark),
+        });
+    }
+
     fn confirm_discard(&self, window: WindowKind, discard: Discard) -> bool {
         if self.asking.swap(true, Ordering::SeqCst) {
             return false;
@@ -569,6 +594,25 @@ fn navigation_allowed(url: &Url) -> bool {
         && url.port().is_none()
 }
 
+/// ページの data-theme の値
+fn theme_name(dark: bool) -> &'static str {
+    if dark {
+        "dark"
+    } else {
+        "light"
+    }
+}
+
+/// 開いているページの明るさを変える。読み直しても戻らないよう、sessionStorage にも残す（ui/theme.js が読む）
+fn theme_script(dark: bool) -> String {
+    let name = theme_name(dark);
+    format!(
+        "sessionStorage.setItem(\"theme\", \"{name}\"); \
+         document.documentElement.dataset.theme = \"{name}\"; \
+         window.dispatchEvent(new Event(\"themechange\"));"
+    )
+}
+
 /// メインとセトリ画像のウィンドウに共通の設定。
 fn base_builder<'a>(
     handle: &'a AppHandle,
@@ -576,10 +620,18 @@ fn base_builder<'a>(
     url: WebviewUrl,
     storage: &std::path::Path,
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    // 画面の地の色（ui/styles.css の --bg）を OS のテーマに合わせて選ぶ。
+    // 画面の地の色（ui/styles.css の --bg）をテーマに合わせて選ぶ。
     // 読み込みの前に、テーマと違う色（白や黒）が光らないようにする
-    let (red, green, blue) = shell::window_background();
+    let theme = *handle
+        .state::<Arc<TauriHost>>()
+        .theme
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let background = shell::window_background(theme);
+    let (red, green, blue) = background;
+    let name = theme_name(background == shell::BACKGROUND_DARK);
     WebviewWindowBuilder::new(handle, label, url)
+        .initialization_script(format!("window.{THEME} = \"{name}\";"))
         // 最初の読み込みが終わってから見せる（白い画面がちらつかないように）
         .visible(false)
         .background_color(Color(red, green, blue, 0xFF))
@@ -831,6 +883,7 @@ fn build_app(
     }));
     application.start();
 
+    let theme = application.theme();
     let setup_host = host.clone();
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -840,6 +893,8 @@ fn build_app(
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = setup_host.handle.set(handle.clone());
+            // ウィンドウを作る前に決める（作ってからでは、違う明るさが一瞬見える）
+            setup_host.set_theme(theme);
             let built = base_builder(
                 &handle,
                 MAIN_LABEL,
@@ -875,11 +930,17 @@ fn build_app(
                     }
                     return;
                 }
-                // 開いている間に OS のテーマが変わったら、地の色も合わせる（広げたときに前の色が見えないように）
-                WindowEvent::ThemeChanged(_) => {
+                // 開いている間に設定か OS のテーマが変わったら、地の色（広げたときに見える）とページを合わせる
+                WindowEvent::ThemeChanged(theme) => {
                     let current = window.app_handle().get_webview_window(window.label());
                     if let Some(current) = current {
-                        let (red, green, blue) = shell::window_background();
+                        let dark = matches!(theme, Theme::Dark);
+                        let (red, green, blue) = if dark {
+                            shell::BACKGROUND_DARK
+                        } else {
+                            shell::BACKGROUND_LIGHT
+                        };
+                        let _ = current.eval(theme_script(dark));
                         let _ = current.set_background_color(Some(Color(red, green, blue, 0xFF)));
                     }
                     return;

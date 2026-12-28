@@ -511,6 +511,8 @@ fn webview_violations(host_rs: &str, conf: &Value) -> Vec<String> {
         ".on_download(",
         "SetAreDefaultContextMenusEnabled(false)",
         "SetAreBrowserAcceleratorKeysEnabled(false)",
+        // 無いと、初めて出すテンプレートのたびに画面全体が止まる（host.rs の BROWSER_ARGS）
+        "--disable-gpu-rasterization",
     ] {
         if !host_rs.contains(required) {
             found.push(format!("host.rs に {required} がありません"));
@@ -1252,7 +1254,7 @@ fn remote_load_check_detects_violations() {
 
 #[test]
 fn webview_check_detects_violations() {
-    let host_rs = ".incognito(true) .data_directory(a) .on_navigation(a) .on_new_window(|_, _| NewWindowResponse::Deny) .on_download(a) SetAreDefaultContextMenusEnabled(false) SetAreBrowserAcceleratorKeysEnabled(false)";
+    let host_rs = ".incognito(true) .data_directory(a) .on_navigation(a) .on_new_window(|_, _| NewWindowResponse::Deny) .on_download(a) SetAreDefaultContextMenusEnabled(false) SetAreBrowserAcceleratorKeysEnabled(false) --disable-gpu-rasterization";
     let conf = serde_json::json!({
         "app": {"windows": [], "security": {"csp": "default-src 'self'; script-src 'self'"}},
         "bundle": {"active": false}

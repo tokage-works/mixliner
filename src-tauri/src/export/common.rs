@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::model::{PlayedTime, PlayedTrack};
 use crate::timing::{format_offset, start_time, to_local};
@@ -32,6 +32,8 @@ pub struct ExportRequest<'a> {
     pub tool_version: &'a str,
     /// tracks の中で 0:00 にする曲の位置
     pub base_index: usize,
+    /// base_index の曲の経過。0 でなければ、その曲の開始よりこの長さだけ前を 0:00 にする
+    pub lead: TimeDelta,
     /// HTML のタイトル。None なら先頭の曲の現地日付から作る
     pub title: Option<&'a str>,
     /// 出力に入れる DJ 名
@@ -65,6 +67,7 @@ impl<'a> ExportRequest<'a> {
             exported_at_utc,
             tool_version,
             base_index: 0,
+            lead: TimeDelta::zero(),
             title: None,
             dj_name: "",
             hidden_columns: None,
@@ -146,7 +149,7 @@ pub fn build_entries<'a>(request: &ExportRequest<'a>) -> Result<Vec<Entry<'a>>, 
         .iter()
         .map(|t| start_time(t.created_at_utc, sec))
         .collect();
-    let base = starts[request.base_index];
+    let zero = starts[request.base_index] - request.lead;
     Ok(request
         .tracks
         .iter()
@@ -156,7 +159,7 @@ pub fn build_entries<'a>(request: &ExportRequest<'a>) -> Result<Vec<Entry<'a>>, 
             index: i + 1,
             track,
             start_utc,
-            offset_sec: total_seconds(start_utc, base),
+            offset_sec: total_seconds(start_utc, zero),
         })
         .collect())
 }
@@ -170,7 +173,7 @@ fn total_seconds(a: DateTime<Utc>, b: DateTime<Utc>) -> f64 {
     }
 }
 
-/// 基準より前に始まった曲を除き、警告を返す。
+/// 0:00 より前に始まった曲を除き、警告を返す。
 pub fn split_negative(entries: Vec<Entry<'_>>) -> (Vec<Entry<'_>>, Vec<String>) {
     let total = entries.len();
     let kept: Vec<Entry<'_>> = entries
@@ -180,7 +183,9 @@ pub fn split_negative(entries: Vec<Entry<'_>>) -> (Vec<Entry<'_>>, Vec<String>) 
     let dropped = total - kept.len();
     let mut warnings = Vec::new();
     if dropped > 0 {
-        warnings.push(format!("基準より前に始まった {dropped} 曲を除外しました。"));
+        warnings.push(format!(
+            "0:00 より前に始まった {dropped} 曲を除外しました。"
+        ));
     }
     (kept, warnings)
 }

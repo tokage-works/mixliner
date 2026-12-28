@@ -49,6 +49,7 @@ use crate::rb::schema::HistoryError;
 use crate::secure_store::{KeyStore, SecureStore};
 use crate::settings::{
     clean_dj_name, load_settings_detailed, normalize, save_settings, Settings, SettingsIssue,
+    ThemeChoice,
 };
 use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
@@ -264,6 +265,8 @@ pub trait Host: Send + Sync {
     fn open_folder(&self, path: &str) -> std::io::Result<()>;
     /// 既定のブラウザで開く。url は links.rs に固定したものだけ
     fn open_url(&self, url: &'static str) -> std::io::Result<()>;
+    /// 開いているすべてのウィンドウと、これから開くウィンドウのテーマを変える
+    fn set_theme(&self, theme: ThemeChoice);
     /// 直した内容を消してよいか尋ねる。消してよければ true。すでに尋ねている間は false
     fn confirm_discard(&self, window: WindowKind, discard: Discard) -> bool;
     /// メインのウィンドウを閉じる（閉じるボタンと同じ。直した内容が残っていれば尋ねる）
@@ -588,6 +591,11 @@ impl Application {
 
     fn settings(&self) -> Settings {
         lock(&self.state).settings.clone()
+    }
+
+    /// 設定の画面のテーマ。起動のとき、ウィンドウを作る前に使う
+    pub fn theme(&self) -> ThemeChoice {
+        lock(&self.state).settings.theme
     }
 
     /// 名前で呼び分ける。知らない名前と、その窓に許可されていない名前は None。
@@ -1004,6 +1012,7 @@ impl Application {
             return fail("bad_request");
         }
         let source_changed;
+        let theme_changed;
         let updated;
         {
             // 書く順番を守る。複製、変更、保存の間に別の保存が入らないよう、最後まで持つ
@@ -1013,6 +1022,7 @@ impl Application {
                 updated = normalize(patch, &state.settings);
                 source_changed = updated.db_path_override != state.settings.db_path_override
                     || updated.key_sources != state.settings.key_sources;
+                theme_changed = updated.theme != state.settings.theme;
             }
             // state のロックの外で書く。失敗したらメモリは変えない
             if save_settings(&self.settings_path, &updated).is_err() {
@@ -1031,6 +1041,10 @@ impl Application {
                 &self.key_store,
             );
             *lock(&self.source) = source;
+        }
+        if theme_changed {
+            // 続けて保存されたときに古い方で終わらないよう、今の値を渡す
+            self.host.set_theme(self.theme());
         }
         let mut map = Map::new();
         map.insert("ok".to_string(), Value::Bool(true));

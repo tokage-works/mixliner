@@ -26,6 +26,9 @@ pub(super) struct PreviewEdits {
     text: BTreeMap<(usize, &'static str), Option<String>>,
     /// 曲の位置 -> その曲から後ろをずらす量（マイクロ秒）
     shifts: BTreeMap<usize, i64>,
+    /// 基準の曲の経過（秒、0 以上）。0:00 が基準の曲の開始より何秒前かを表す。
+    /// 曲の時刻は変えない（掛けた時刻は同じで、録音や動画の頭が早いだけのため）
+    lead: i64,
 }
 
 fn field_id(name: &str) -> Option<&'static str> {
@@ -66,7 +69,7 @@ fn set_field(track: &mut PlayedTrack, field: &str, value: Option<String>) {
 
 impl PreviewEdits {
     pub fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.shifts.is_empty()
+        self.text.is_empty() && self.shifts.is_empty() && self.lead == 0
     }
 
     /// 文字を上書きする。元の値と同じなら上書きを消す。
@@ -108,8 +111,28 @@ impl PreviewEdits {
         self.shifts.range(..=index).map(|(_, micros)| micros).sum()
     }
 
+    /// その曲の開始時刻がずれているか
     pub fn is_shifted(&self, index: usize) -> bool {
         self.total_shift(index) != 0
+    }
+
+    /// その曲の経過が元と違うか
+    pub fn is_offset_changed(&self, index: usize) -> bool {
+        self.total_shift(index) + self.lead * 1_000_000 != 0
+    }
+
+    /// 基準の曲の経過（書き出しの ExportRequest.lead に渡す）
+    pub fn lead(&self) -> TimeDelta {
+        TimeDelta::seconds(self.lead)
+    }
+
+    /// 基準の曲の経過を変える。すべての曲の経過が同じだけずれる。0:00 より前にはできない。
+    fn set_lead(&mut self, seconds: i64) -> Result<(), &'static str> {
+        if seconds < 0 {
+            return Err("bad_offset");
+        }
+        self.lead = seconds;
+        Ok(())
     }
 
     /// 編集を当てた曲と、各曲の次の曲の時刻。
@@ -146,8 +169,8 @@ impl PreviewEdits {
         (tracks, next)
     }
 
-    /// 曲の経過（基準の曲からの秒数）を変える。後ろの曲もすべて同じだけずれる。
-    /// 基準の曲とそれより前の曲は変えられない。前の曲より前にはできない。
+    /// 曲の経過（0:00 からの秒数）を変える。後ろの曲もすべて同じだけずれる。
+    /// 基準の曲より前の曲は変えられない。前の曲より前にはできない。
     pub fn set_offset(
         &mut self,
         original: &[PlayedTrack],
@@ -155,12 +178,15 @@ impl PreviewEdits {
         index: usize,
         offset_seconds: i64,
     ) -> Result<(), &'static str> {
-        if index <= base_index || index >= original.len() {
+        if index < base_index || index >= original.len() {
             return Err("bad_request");
         }
+        if index == base_index {
+            return self.set_lead(offset_seconds);
+        }
         let (edited, _) = self.apply(original, &[]);
-        let base = edited[base_index].created_at_utc;
-        let target = base + TimeDelta::seconds(offset_seconds);
+        let zero = edited[base_index].created_at_utc - self.lead();
+        let target = zero + TimeDelta::seconds(offset_seconds);
         if target <= edited[index - 1].created_at_utc {
             return Err("bad_offset");
         }
@@ -176,7 +202,7 @@ impl PreviewEdits {
     }
 
     /// 曲の経過を seconds 秒ずらす（負なら早める）。後ろの曲もすべて同じだけずれる。
-    /// 基準の曲とそれより前の曲は変えられない。前の曲より前にはできない。
+    /// 基準の曲より前の曲は変えられない。前の曲より前にはできない。
     pub fn shift(
         &mut self,
         original: &[PlayedTrack],
@@ -184,8 +210,11 @@ impl PreviewEdits {
         index: usize,
         seconds: i64,
     ) -> Result<(), &'static str> {
-        if index <= base_index || index >= original.len() {
+        if index < base_index || index >= original.len() {
             return Err("bad_request");
+        }
+        if index == base_index {
+            return self.set_lead(self.lead + seconds);
         }
         let (edited, _) = self.apply(original, &[]);
         let target = edited[index].created_at_utc + TimeDelta::seconds(seconds);
@@ -280,9 +309,8 @@ mod tests {
         // 戻すと、ずれが消える
         edits.shift(&original, 0, 2, -30).unwrap();
         assert!(!edits.is_shifted(2));
-        // 前の曲より前にはできない。基準の曲は変えられない
+        // 前の曲より前にはできない
         assert_eq!(edits.shift(&original, 0, 2, -120), Err("bad_offset"));
-        assert_eq!(edits.shift(&original, 0, 0, 10), Err("bad_request"));
     }
 
     #[test]
@@ -298,13 +326,37 @@ mod tests {
         edits.set_offset(&original, 0, 3, 400).unwrap();
         let (edited, _) = edits.apply(&original, &[]);
         assert_eq!(minutes(&edited), vec![0, 120, 210, 400]);
-        // 前の曲より前にはできない。基準の曲は変えられない
+        // 前の曲より前にはできない。基準の曲より前の曲は変えられない
         assert_eq!(edits.set_offset(&original, 0, 2, 120), Err("bad_offset"));
-        assert_eq!(edits.set_offset(&original, 0, 0, 10), Err("bad_request"));
-        assert_eq!(edits.set_offset(&original, 1, 1, 10), Err("bad_request"));
+        assert_eq!(edits.set_offset(&original, 1, 0, 10), Err("bad_request"));
         // 元に戻すとずれが消える
         edits.set_offset(&original, 0, 2, 240).unwrap();
         edits.set_offset(&original, 0, 3, 360).unwrap();
+        assert!(edits.is_empty());
+    }
+
+    #[test]
+    fn base_offset_moves_the_zero_point() {
+        let original = tracks();
+        let mut edits = PreviewEdits::default();
+        // 1 曲目を 0:10 にしても、曲の時刻は変わらない
+        edits.set_offset(&original, 0, 0, 10).unwrap();
+        assert_eq!(edits.lead(), TimeDelta::seconds(10));
+        assert!(!edits.is_empty());
+        let (edited, _) = edits.apply(&original, &[]);
+        assert_eq!(minutes(&edited), vec![0, 120, 240, 360]);
+        assert!(edits.is_offset_changed(3) && !edits.is_shifted(3));
+        // ほかの曲の経過は、ずらした後の 0:00 から数える。2 曲目（2:10）を 2:00 に戻す
+        edits.set_offset(&original, 0, 1, 120).unwrap();
+        let (edited, _) = edits.apply(&original, &[]);
+        assert_eq!(minutes(&edited), vec![0, 110, 230, 350]);
+        assert!(!edits.is_offset_changed(1) && edits.is_shifted(1));
+        edits.shift(&original, 0, 1, 10).unwrap();
+        // ずらす量でも動かせる。0:00 より前にはできない
+        edits.shift(&original, 0, 0, 5).unwrap();
+        assert_eq!(edits.lead(), TimeDelta::seconds(15));
+        assert_eq!(edits.shift(&original, 0, 0, -16), Err("bad_offset"));
+        edits.shift(&original, 0, 0, -15).unwrap();
         assert!(edits.is_empty());
     }
 

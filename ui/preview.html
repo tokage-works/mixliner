@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>セトリ編集・画像化</title>
     <link rel="icon" href="data:," />
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="preview.css" />
   </head>
@@ -66,7 +67,7 @@
     <section id="editor" class="pv-editor" role="tabpanel" aria-labelledby="tab-edit" hidden>
       <div class="pv-editor-head">
         <p class="note">
-          経過を変えると、後ろの曲も同じだけずれます。直した内容は rekordbox には書き戻さず、このウィンドウを閉じると消えます。
+          経過を変えると、後ろの曲も同じだけずれます（0:00 の曲も 0:10 などにできます）。直した内容は rekordbox には書き戻さず、このウィンドウを閉じると消えます。
         </p>
         <button type="button" id="reset-edits" disabled>編集をすべて戻す</button>
       </div>
@@ -75,7 +76,7 @@
           <thead>
             <tr>
               <th class="num">#</th>
-              <th class="time" title="0:00 の曲からの経過（M:SS か H:MM:SS）。「+0:30」「-15」のように、ずらす量でも入れられる">経過</th>
+              <th class="time" title="0:00 からの経過（M:SS か H:MM:SS）。「+0:30」「-15」のように、ずらす量でも入れられる">経過</th>
               <th class="time">開始</th>
               <th>曲名</th>
               <th>アーティスト</th>

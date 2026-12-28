@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mixliner</title>
     <link rel="icon" href="data:," />
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -104,6 +105,14 @@
     <dialog id="settings-dialog" class="dialog">
       <form id="settings-form" method="dialog">
         <h2>設定</h2>
+        <label class="field">
+          画面のテーマ
+          <select id="theme">
+            <option value="system">Windows の設定に合わせる</option>
+            <option value="light">ライト</option>
+            <option value="dark">ダーク</option>
+          </select>
+        </label>
         <fieldset>
           <legend>再生時間設定（履歴に記録されるまでの秒数）</legend>
           <label class="choice">

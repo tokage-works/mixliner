@@ -6,7 +6,7 @@ use crate::export::common::{
     build_entries, make_file_name, split_negative, ExportError, ExportRequest, ExportResult,
 };
 use crate::model::display_title;
-use crate::timing::{start_time, to_local};
+use crate::timing::{format_offset, start_time, to_local};
 
 /// CUE の TRACK 番号の上限
 const CUE_MAX_TRACKS: usize = 99;
@@ -105,7 +105,7 @@ pub fn render_mixcloud_cue(request: &ExportRequest) -> Result<ExportResult, Expo
     }
     for (i, e) in entries.iter().enumerate() {
         let number = i + 1;
-        // 基準以降の曲だけなので 0 以上
+        // 0:00 以降の曲だけなので 0 以上
         let total = e.offset_sec.floor() as i64;
         let (minutes, seconds) = (total.div_euclid(60), total.rem_euclid(60));
         lines.push(format!("\tTRACK {number:02} AUDIO"));
@@ -114,6 +114,15 @@ pub fn render_mixcloud_cue(request: &ExportRequest) -> Result<ExportResult, Expo
             "\t\tPERFORMER \"{}\"",
             value(e.track.artist.as_deref().unwrap_or(""))
         ));
+        // CUE は、ファイルの最初の INDEX を 00:00:00 にする決まり。最初の曲が後から始まるなら、
+        // 曲の前の間（INDEX 00）を 0:00 に置く
+        if i == 0 && total > 0 {
+            lines.push("\t\tINDEX 00 00:00:00".to_string());
+            warnings.push(format!(
+                "最初の曲が {} からなので、曲の前の間として「INDEX 00 00:00:00」を足しました（CUE は 0:00 から始める決まりのため）。",
+                format_offset(e.offset_sec, false)
+            ));
+        }
         lines.push(format!("\t\tINDEX 01 {minutes:02}:{seconds:02}:00"));
     }
     Ok(ExportResult {

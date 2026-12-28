@@ -136,6 +136,13 @@ fn is_column_id(text: &str) -> bool {
 
 /// Python の `html.escape(text, quote=True)`
 pub fn html_escape(text: &str) -> String {
+    // 置き換える文字が無ければ、そのまま写す（アートワークの data URI は 1 つで数百 KB ある）
+    if !text
+        .bytes()
+        .any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\''))
+    {
+        return text.to_string();
+    }
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

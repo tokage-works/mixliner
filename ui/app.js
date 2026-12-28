@@ -7,7 +7,8 @@ const REASONS = {
   ...COMMON_REASONS,
   db_missing:
     "rekordbox の DB が見つかりません。設定で場所を指定できます。rekordbox の無い PC では、メニューの「ファイル」→「データを取り込む…」で、書き出したデータを開けます。",
-  key_unresolved: "DB の鍵を自動で取得できませんでした。設定の「データベースの鍵」から入力できます。",
+  key_unresolved:
+    "rekordbox のデータを開く鍵を取得できませんでした。インターネットにつないで F5 を押してください。それでも開けないときは、設定の「データベースの鍵」から入力できます。",
   key_error: "DB を開けませんでした。鍵が違う可能性があります。設定から鍵を入力できます。",
   schema_error: "DB の形式が想定と違うため読めません。",
   busy: "DB が使用中です。少し待ってから再読み込みしてください。",
@@ -730,7 +731,8 @@ async function loadTracks(query, title, { auto = false } = {}) {
   const keepSelection = shownQuery === JSON.stringify(query);
   shownQuery = JSON.stringify(query);
   const previous = keepSelection ? new Set(state.selected) : new Set();
-  state.title = title;
+  // 読んでいる間に履歴の一覧が新しくなっていれば、見出し（最後の曲の時刻が入る）もそれに合わせる
+  state.title = (query.kind === "session" && sessionTitle(query.key)) || title;
   state.tracks = result.tracks;
   const ids = new Set(state.tracks.map((t) => t.id));
   state.selected = new Set([...previous].filter((id) => ids.has(id)));
@@ -1219,6 +1221,7 @@ async function openSettings() {
     return;
   }
   const s = data.settings;
+  $("theme").value = s.theme;
   const manual = s.playedTimeOverride !== null;
   for (const radio of document.querySelectorAll('input[name="played-mode"]')) {
     radio.checked = radio.value === (manual ? "manual" : "file");
@@ -1238,7 +1241,8 @@ async function openSettings() {
   $("key-sources").value = s.keySources.join("\n");
   $("settings-error").hidden = true;
   await renderKeyState();
-  $("settings-dialog").showModal();
+  // 続けて押されて、先の 1 回がもう開いていたら何もしない
+  if (!$("settings-dialog").open) $("settings-dialog").showModal();
 }
 
 // 鍵の状態。値そのものは画面に出さず、読み戻す API もない
@@ -1291,6 +1295,7 @@ async function saveSettings(event) {
   // Rust 側（settings.rs の is_https_url）は https でない行を捨てる。保存の後にそのことを知らせる
   const dropped = keySources.filter((line) => !isHttpsUrl(line)).length;
   const result = await call("set_settings", {
+    theme: $("theme").value,
     playedTimeOverride: manual ? seconds : null,
     displayTimeZone: $("time-zone").value,
     djName: $("dj-name").value.trim(),
@@ -1510,7 +1515,7 @@ function menuModel() {
         { label: "カーソルの曲を 0:00 にする", disabled: state.cursor < 0, run: () => setBase(state.cursor) },
         { label: "0:00 の指定を解除", disabled: state.baseId === null, run: () => setBase(-1) },
         { separator: true },
-        { label: "設定…", run: openSettings },
+        { label: "設定…", shortcut: "Ctrl+,", run: openSettings },
       ],
     },
     {
@@ -1751,6 +1756,7 @@ async function reload() {
 async function autoReload() {
   // 取り込んだデータは変わらない
   if (sessionsLoading > 0 || lastStatus?.bundle) return;
+  const before = tracksRequest;
   if (!(await loadSessions({ auto: true }))) return;
   const query = lastQuery?.query;
   const opened =
@@ -1763,6 +1769,9 @@ async function autoReload() {
     return;
   }
   renderMonthBar();
+  // 待つ間に別の履歴が開かれていれば（戻るクリックで選んだなど）、もう新しい曲を読んでいる。
+  // 重ねて読むと、先の結果が捨てられて表示が遅れる
+  if (tracksRequest !== before) return;
   await loadTracks(query, query.kind === "month" ? lastQuery.title : sessionTitle(query.key), { auto: true });
 }
 
@@ -1831,7 +1840,7 @@ function bindEvents() {
   });
   new ResizeObserver(layoutTimeline).observe(canvas);
   // 明るさのテーマが変わったら、色を取り直して描く
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintTimeline);
+  window.addEventListener("themechange", paintTimeline);
   body.addEventListener("keydown", trackListKey);
   $("table-wrap").addEventListener("mousedown", clickEmptyArea);
   $("session-list").addEventListener("keydown", sessionListKey);
@@ -1895,6 +1904,9 @@ function bindEvents() {
       event.preventDefault();
       // 押し続けている間の繰り返しでは読み直さない
       if (!event.repeat) reload();
+    } else if (event.key === "," && event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      if (!event.repeat) openSettings();
     } else if (event.key.toLowerCase() === "a" && event.ctrlKey && !isTextField(event.target)) {
       event.preventDefault();
       selectAll();

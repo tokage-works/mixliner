@@ -12,7 +12,7 @@ const REASONS = {
   export_failed: "セトリを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
   too_large: "画像が大きすぎます。大きさを 1x にするか、曲を減らしてください。",
-  bad_offset: "経過は M:SS か H:MM:SS（ずらすなら +0:30 や -15）で、前の曲より後の時間にしてください。",
+  bad_offset: "経過は M:SS か H:MM:SS（ずらすなら +0:30 や -15）で、0:00 以降の、前の曲より後の時間にしてください。",
   bad_value: "BPM は 0 より大きい数で入力してください。",
   bad_format: "書き出しの形式が正しくありません。",
   open_failed: "ウィンドウを開けませんでした。",
@@ -66,18 +66,83 @@ let trackCount = 0;
 
 // 最後に始めた読み直し（テンプレート、列、タイトルなど）の完了
 let loading = Promise.resolve(true);
+// 順番を待っている読み直し。1 つずつ動かす（並べて動かすと、設定に保存する順が入れ替わりうるため）
+const loadQueue = [];
+let loadRunning = false;
 
 // 画像と編集表を読み直す。失敗したときだけ false。
 // previous は、直前に呼んだ update_preview_layout の結果（保存できたかを一緒に知らせるため）
-function load(options, previous) {
-  loading = loadPreview(options, previous);
+function load(options = {}, previous) {
+  const token = ++state.request;
+  const last = loadQueue.at(-1);
+  if (last && !last.previous && !previous && canMerge(last.options, options)) {
+    // キーを押し続けたときなどに、もう見ない分まで順に作らない
+    last.options = { ...last.options, ...options };
+    last.token = token;
+  } else {
+    const item = { options, previous, token };
+    item.done = new Promise((resolve) => (item.resolve = resolve));
+    loadQueue.push(item);
+  }
+  loading = loadQueue.at(-1).done;
+  if (!loadRunning) runLoads();
   return loading;
 }
 
-async function loadPreview(options, previous) {
-  const token = ++state.request;
+// 待っている読み直しとまとめてよいか。同じ項目を変えるものどうしと、何も変えない読み直しだけ。
+// 隠す列はその時のテンプレートの分として保存されるので、テンプレートの変更とはまとめない
+function canMerge(waiting, next) {
+  const names = (options) => Object.keys(options).sort().join();
+  return !names(waiting) || !names(next) || names(waiting) === names(next);
+}
+
+async function runLoads() {
+  loadRunning = true;
+  while (loadQueue.length) {
+    const item = loadQueue.shift();
+    let done = false;
+    try {
+      done = await loadPreview(item);
+    } catch (error) {
+      // 1 つが失敗しても、待っている分を続ける
+      console.error(error);
+    }
+    item.resolve(done);
+  }
+  loadRunning = false;
+}
+
+// 受け取ったアートワーク（番号の順の blob: の URL）。枠を作り直すたびに画像の文字列を運び、読み直させないため。
+// 別の曲で開き直すとページごと読み直されるので、そのときに空になる
+const artworkUrls = [];
+
+// 古い WebView2 には Uint8Array.fromBase64 が無い
+function decodeBase64(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+function keepArtwork(uris) {
+  for (const uri of uris) {
+    const type = uri.slice("data:".length, uri.indexOf(";"));
+    const bytes = decodeBase64(uri.slice(uri.indexOf(",") + 1));
+    artworkUrls.push(URL.createObjectURL(new Blob([bytes], { type })));
+  }
+}
+
+// HTML の目印（Rust の ArtworkLoader::mark）を、画像の URL に置き換える
+function fillArtwork(html) {
+  return html.replace(/mixliner-artwork:(\d+);/g, (mark, index) => artworkUrls[index] ?? "");
+}
+
+async function loadPreview({ options, previous, token }) {
   const rev = state.editRev;
-  const data = await call("get_preview", options || {});
+  const data = await call("get_preview", { ...options, artworkKnown: artworkUrls.length });
+  // 描かない応答のアートワークも覚える（次からは送られてこない）
+  if (data.ok) keepArtwork(data.artwork);
   if (token !== state.request) return true;
   if (!data.ok) {
     showToast(reasonText(data.reason), [], true);
@@ -92,7 +157,7 @@ async function loadPreview(options, previous) {
   // 読んでいる間に受け付けられた編集があれば、この応答の行は古いかもしれないので、表はそのままにする
   if (rev === state.editRev) renderEditor(data.tracks || [], data.edited);
   state.shownRev = rev;
-  showFrame(data.html, data.width);
+  showFrame(fillArtwork(data.html), data.width);
   const warnings = [...(data.warnings || [])];
   if (takeUnsaved(data) || (previous && takeUnsaved(previous))) warnings.push(UNSAVED_MESSAGE);
   if (warnings.length) showToast("注意", warnings, true);
@@ -459,8 +524,9 @@ function startResize(event, id, grip) {
   document.addEventListener("keydown", cancel);
 }
 
+// 待っている読み直しの後で戻す（テンプレートの変更を追い越すと、前のテンプレートの幅を消すため）
 function resetWidths() {
-  loading = clearWidths();
+  loading = loading.then(clearWidths);
   return loading;
 }
 
@@ -554,20 +620,21 @@ function buildEditRow(row) {
 }
 
 function updateEditRow(tr, row) {
-  tr.classList.toggle("before-base", row.beforeBase);
+  tr.classList.toggle("before-zero", row.beforeZero);
   tr.classList.toggle("base", row.isBase);
   const offsetCell = tr.cells[1];
   let offsetInput = offsetCell.querySelector("input");
   if (row.offsetEditable && !offsetInput) {
     offsetCell.textContent = "";
     offsetInput = editInput(row, "offset", row.offset, false);
+    if (row.isBase) offsetInput.title = "動画や録音の頭に間があるときは、この曲が始まる時間（0:10 など）にします。YouTube と CUE には、書き出すときに 0:00 の行を足します";
     offsetCell.append(offsetInput);
   } else if (!row.offsetEditable) {
-    offsetCell.textContent = row.isBase ? `${row.offset}（基準）` : row.offset;
+    offsetCell.textContent = row.offset;
     offsetInput = null;
   }
   if (offsetInput) refreshInput(offsetInput, row.offset);
-  offsetCell.classList.toggle("is-shifted", row.shifted);
+  offsetCell.classList.toggle("is-shifted", row.offsetChanged);
   tr.cells[2].textContent = row.clock;
   tr.cells[2].classList.toggle("is-shifted", row.shifted);
   EDIT_FIELDS.forEach((field, i) => {
@@ -967,9 +1034,11 @@ function applyHeader() {
   return headerApplied;
 }
 
-function scheduleHeader() {
+// 変換中は、確定（compositionend）してから反映する（途中の文字で画像を作り直さない）
+function scheduleHeader(event) {
   clearTimeout(headerTimer);
   headerPending = true;
+  if (event.isComposing) return;
   headerTimer = setTimeout(applyHeader, 400);
 }
 
@@ -997,8 +1066,10 @@ function start() {
   syncTyping();
   setTab(state.tab);
   $("template").addEventListener("change", () => load({ template: $("template").value }));
-  $("title").addEventListener("input", scheduleHeader);
-  $("dj-name").addEventListener("input", scheduleHeader);
+  for (const id of ["title", "dj-name"]) {
+    $(id).addEventListener("input", scheduleHeader);
+    $(id).addEventListener("compositionend", scheduleHeader);
+  }
   $("tab-edit").addEventListener("click", () => setTab("edit"));
   $("tab-image").addEventListener("click", () => setTab("image"));
   document.querySelector(".pv-tabs").addEventListener("keydown", onTabKey);

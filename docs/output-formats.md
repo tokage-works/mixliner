@@ -1,6 +1,6 @@
 # 出力形式の調査メモ
 
-2026-11-02 の調査をもとに実装した。各サービスの条件は公式の文書では確認できておらず、第三者の情報。実際のサービスにアップロードしての確認はしていない。
+2026-11-02 の調査をもとに実装した。各サービスの条件は、YouTube のチャプターを除いて公式の文書では確認できておらず、第三者の情報。実際のサービスにアップロードしての確認はしていない。
 
 ## Mixcloud（CUE）
 
@@ -24,8 +24,9 @@ FILE "<タイトル>.wav" WAVE
 - `PERFORMER`（先頭）：DJ 名。セトリ編集・画像化から書き出すときは、その画面の入力欄の値。メイン画面からは設定の DJ 名（取り込んだデータの曲なら、書き出したときの DJ 名。無ければ設定の DJ 名）。
 - `FILE`：`<タイトル>.wav`。`/ : * ? " < > |` は `_` にする（`\` は置き換えない）。
 - 値の中の `"` は `'` にする（CUE にエスケープがないため）。改行は空白にする。
-- `INDEX`：基準の曲からの経過時間を切り捨てて `分:秒:00` にする。分は 60 以上でもそのまま（89:09:00、100 分以上は 3 桁）。
-- 基準より前に始まった曲は除き、警告を出す。TRACK 番号は残った曲で 01 から振る。
+- `INDEX`：0:00 からの経過時間を切り捨てて `分:秒:00` にする。分は 60 以上でもそのまま（89:09:00、100 分以上は 3 桁）。
+- 最初の曲が 0:00 より後に始まるときは、その曲の `INDEX 01` の前に `INDEX 00 00:00:00`（曲の前の間）を足して知らせる。ファイルの最初の INDEX は `00:00:00` という決まりのため（[Cue-Sheet Syntax](https://totalsonic.net/cuesheetsyntax.html)。CUE 一般の説明で、Mixcloud の条件は未確認）。
+- 0:00 より前に始まった曲は除き、警告を出す。TRACK 番号は残った曲で 01 から振る。
 - 99 曲を超えると警告を出す。番号はそのまま 3 桁で出す。
 
 以前の版にあった Mixcloud のテキストと sections JSON の出力は廃止した。参考として、Mixcloud の API の情報を残す（どれも公式の文書では未確認）。
@@ -50,18 +51,20 @@ FILE "<タイトル>.wav" WAVE
 - 昇順に並ぶ
 - 1 時間を超える動画は `H:MM:SS`
 
-チャプターにしない単なるタイムスタンプ（コメント欄など）なら、これらの条件は要らない。
+チャプターにしない単なるタイムスタンプ（コメント欄など）なら、これらの条件は要らない（公式のヘルプにあるのは概要欄のチャプターの条件だけで、コメント欄の決まりは書かれていない）。
 
 今の実装（`src-tauri/src/export/youtube.rs`）：
 
 - 出力は 1 種類。チャプター用とそれ以外を選ぶ機能はない。
 - 1 行は `経過時間 アーティスト - 曲名`（アーティストがなければ曲名だけ）。UTF-8、改行は LF、最後は改行で終わる。
-- 経過時間は基準の曲からの時間を切り捨てる。1 時間以上の曲があれば、全行を `H:MM:SS` にする。
-- 基準より前に始まった曲は除き、警告を出す。
-- 上の条件に合わないとき（先頭が `0:00` でない、3 曲未満、間隔が 10 秒未満、昇順でない）は警告を出すだけで、出力は止めない。
+- 経過時間は 0:00 からの時間を切り捨てる。1 時間以上の曲があれば、全行を `H:MM:SS` にする。
+- 0:00 より前に始まった曲は除き、警告を出す。
+- 最初の曲が 0:00 より後に始まるときは、先頭に `0:00 Intro` の行を足して知らせる（1 時間以上の曲があれば `0:00:00 Intro`）。この行もチャプターの 1 つに数える。
+- 上の条件に合わないとき（3 つ未満、間隔が 10 秒未満、昇順でない）は警告を出すだけで、出力は止めない。
 
 出典：
 
+- [動画のチャプター（YouTube ヘルプ）](https://support.google.com/youtube/answer/9884579?hl=en)（0:00 から、3 つ以上、昇順、10 秒以上。2026-12-28 に確認）
 - [How to Add Chapters to a YouTube Video（Storyblocks）](https://www.storyblocks.com/resources/tutorials/how-to-add-chapters-to-youtube-video)
 - [YouTube – Adding Video Chapters（Dickinson College）](https://blogs.dickinson.edu/mediacenter/2026/01/12/youtube-adding-video-chapters/)
 - [YouTube chapters requirements（AdaptlyPost）](https://adaptlypost.com/blog/youtube-chapters-requirements)
@@ -121,7 +124,7 @@ mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mix
 
 ## その他
 
-- **CSV / JSON**：実装済み（`src-tauri/src/export/tabular.rs`）。基準より前に始まった曲も除かず、`offset_sec` を負の値で出す。
+- **CSV / JSON**：実装済み（`src-tauri/src/export/tabular.rs`）。0:00 より前に始まった曲も除かず、`offset_sec` を負の値で出す。
   - CSV の列：`index`、`start_local`、`start_utc`、`created_at_utc`、`played_time_sec`、`offset_sec`、`title`、`artist`、`album`、`genre`、`bpm`、`key`、`song_history_id`、`content_id`、`history_id`、`spotify_track_id`。UTF-8（BOM つき）、改行は CRLF。
   - JSON：`meta`（`tool`、`tool_version`、`exported_at_utc`、`time_zone`、`played_time_sec`、`played_time_source`、`base_song_history_id`、`start_formula`、`dj_name`）と `tracks`。`tracks` の各要素は CSV と同じ項目に、`end_utc`（`start_utc` の次）、`encrypted_fields`、`track_no`、`length_seconds` を足したもの。UTF-8、最後は改行で終わる。
     - `meta.dj_name`：書き出すたびに画面の入力欄で入れる DJ 名（初期値は前に入れた値、まだなら設定の DJ 名）。前後の空白を除いて 200 文字まで。空なら `null`。
@@ -129,6 +132,8 @@ mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mix
     - 2026-11-26 に `meta.dj_name` と `tracks[].end_utc` を足した。既存のキー、値、順番、書式は変えていない。
   - 時刻は `start_utc`、`end_utc`、`created_at_utc` が `YYYY-MM-DDTHH:MM:SS.mmmZ`、`start_local` が表示の時刻帯の時差つき。
   - `start_utc` と `end_utc` は `created_at − playedTime` の推定で、誤差は検証していない（`docs/rekordbox-history.md` の「検証が必要な仮説」の 1）。分かったらここに書き足す。
-- **相対キュー**：専用の形式はない。基準の曲からの経過時間は、YouTube と Mixcloud CUE（どちらも基準より前の曲は除く）、CSV と JSON（負の値で出す）に入る。録音の開始を基準にする機能はない。
+- **相対キュー**：専用の形式はない。経過時間は、YouTube と Mixcloud CUE（どちらも 0:00 より前の曲は除く）、CSV と JSON（負の値で出す）に入る。
+  - 0:00 は基準の曲の開始。セトリ編集・画像化で基準の曲の経過を 0:10 などにすると、その分だけ前が 0:00 になり、すべての形式の経過に入る。`start_utc`、`start_local`、`created_at_utc`、CUE の `REM DATE` は変わらない。
+  - 録音ファイルの開始を自動で基準にする機能はない。
 - **ランダムダンスの集計用形式**：上の JSON を使う（VRChat のダンス人数ログと時刻で突き合わせる別ツールが読む）。1 台の PC で複数の DJ が回すときは、DJ ごとに曲を選んで書き出し、`meta.dj_name` で分ける。
 - **公開用の HTML セトリ**：実装済み（`src-tauri/src/export/html.rs`）。同梱のテンプレートは 59 種（`templates/setlist/`。一覧は `docs/usage.md`、由来と色は `docs/DESIGN.md`）。ユーザーのフォルダに置いて足したり差し替えたりできる。

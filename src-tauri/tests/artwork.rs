@@ -119,6 +119,30 @@ fn results_are_cached() {
     assert_eq!(loader.data_uri(Some(ARTWORK)), first);
 }
 
+/// 目印の番号は読めた順で、同じ画像には同じ番号。渡していない分だけを取り出せる
+#[test]
+fn marks_point_at_uris_in_order() {
+    let (_dir, share) = share();
+    fs::write(share.join("d.png"), b"png").unwrap();
+    let loader = loader(&share);
+    assert_eq!(loader.mark(Some("/missing.png")), None);
+    assert_eq!(loader.mark(None), None);
+    let first = loader.data_uri(Some(ARTWORK)).unwrap();
+    assert_eq!(
+        loader.mark(Some("/d.png")).as_deref(),
+        Some("mixliner-artwork:1;")
+    );
+    assert_eq!(
+        loader.mark(Some(ARTWORK)).as_deref(),
+        Some("mixliner-artwork:0;")
+    );
+    let second = loader.data_uri(Some("/d.png")).unwrap();
+    assert_eq!(loader.uris_from(0), [first, second.clone()]);
+    assert_eq!(loader.uris_from(1), [second]);
+    assert!(loader.uris_from(2).is_empty());
+    assert!(loader.uris_from(99).is_empty());
+}
+
 /// リンクを辿った先が share の外なら読まない（作れる環境だけ）
 #[test]
 fn symlink_pointing_outside_is_none() {

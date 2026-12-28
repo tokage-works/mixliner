@@ -273,13 +273,13 @@ body.capturing .pv-drop-panel {
   font-weight: 600;
 }
 
-/* 0:00 の曲。メインの表と同じ色 */
-.pv-edit-table tr.base td:nth-child(2) {
+/* 0:00 の曲。メインの表と同じ色。0:00 から動かしたら、直した欄の色にする */
+.pv-edit-table tr.base td:nth-child(2):not(.is-shifted) input {
   color: var(--cue);
 }
 
-/* 0:00 の曲より前の曲は書き出しに入らない */
-.pv-edit-table tr.before-base td {
+/* 0:00 より前の曲は書き出しに入らない */
+.pv-edit-table tr.before-zero td {
   opacity: 0.5;
 }
 
