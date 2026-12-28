@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 use chrono::offset::LocalResult;
 use chrono::{DateTime, Months, NaiveDate, Offset, TimeDelta, TimeZone, Utc};
 
-use crate::model::{display_line, display_title, PlayedTrack, Session};
+use crate::model::{display_line, display_title, PlayedTrack};
+use crate::rewind::Play;
 use crate::timing::{resolve_zone, start_time, to_local};
 
 /// 数える期間
@@ -77,6 +78,31 @@ pub fn period_range(period: &RankPeriod, now: DateTime<Utc>, zone: &str) -> Opti
     }
 }
 
+/// 1 つ前の期間（前の年、またはその前の 12 か月）
+pub fn previous_range(range: &PeriodRange, period: &RankPeriod, zone: &str) -> Option<PeriodRange> {
+    let first_day = match period {
+        RankPeriod::Year(year) => NaiveDate::from_ymd_opt(year.checked_sub(1)?, 1, 1)?,
+        RankPeriod::Recent => range.first_day.checked_sub_months(Months::new(12))?,
+    };
+    Some(PeriodRange {
+        from: local_midnight(first_day, zone)?,
+        to: range.from,
+        first_day,
+        last_day: range.first_day.pred_opt()?,
+    })
+}
+
+/// 1 つのセットとみなすまとまり。HistoryID が無い記録は、表示の時刻帯での開始日ごとに 1 つ
+pub(crate) fn set_key(track: &PlayedTrack, played_seconds: i64, zone: &str) -> String {
+    match track.history_id.as_deref().filter(|id| !id.is_empty()) {
+        Some(id) => format!("history:{id}"),
+        None => {
+            let start = start_time(track.created_at_utc, played_seconds);
+            format!("date:{}", to_local(start, zone).format("%Y-%m-%d"))
+        }
+    }
+}
+
 /// ランキングの 1 行
 #[derive(Debug, Clone, PartialEq)]
 pub struct RankEntry {
@@ -127,11 +153,7 @@ pub fn rank(
             continue;
         }
         play_count += 1;
-        // history_id が無い記録は、表示の時刻帯での開始日ごとに 1 つのセットとみなす
-        let set_key = match track.history_id.as_deref().filter(|id| !id.is_empty()) {
-            Some(id) => format!("history:{id}"),
-            None => format!("date:{}", to_local(start, zone).format("%Y-%m-%d")),
-        };
+        let set_key = set_key(track, played_seconds, zone);
         all_sets.insert(set_key.clone());
         let Some(content_id) = track.content_id.as_deref().filter(|id| !id.is_empty()) else {
             continue;
@@ -189,14 +211,17 @@ pub fn rank(
 }
 
 /// 履歴がある年（表示の時刻帯）。新しい順。
-pub fn years(sessions: &[Session], played_seconds: i64, zone: &str) -> Vec<i32> {
+pub fn years(plays: &[Play], played_seconds: i64, zone: &str) -> Vec<i32> {
     use chrono::Datelike;
-    let mut found: Vec<i32> = Vec::new();
-    for session in sessions {
-        for utc in [session.first_utc, session.last_utc] {
-            found.push(to_local(start_time(utc, played_seconds), zone).year());
-        }
-    }
+    let zone = resolve_zone(zone);
+    let mut found: Vec<i32> = plays
+        .iter()
+        .map(|play| {
+            start_time(play.created_at_utc, played_seconds)
+                .with_timezone(&zone)
+                .year()
+        })
+        .collect();
     found.sort_unstable_by(|a, b| b.cmp(a));
     found.dedup();
     found
@@ -437,23 +462,22 @@ mod tests {
 
     #[test]
     fn years_are_unique_and_newest_first() {
-        let s = |a: DateTime<Utc>, b: DateTime<Utc>| Session {
+        let s = |at: DateTime<Utc>| Play {
+            created_at_utc: at,
             history_id: None,
-            name: None,
-            track_count: 1,
-            first_utc: a,
-            last_utc: b,
+            content_id: None,
         };
-        let sessions = vec![
-            s(utc(2024, 5, 1, 0, 0, 0), utc(2024, 5, 1, 1, 0, 0)),
-            s(utc(2026, 1, 1, 0, 0, 0), utc(2026, 1, 1, 1, 0, 0)),
-            // 開始と終了が別の年（東京の 2025/12/31 23:59 から翌日）
-            s(utc(2025, 12, 31, 14, 59, 0), utc(2025, 12, 31, 15, 30, 0)),
+        let plays = vec![
+            s(utc(2024, 5, 1, 0, 0, 0)),
+            s(utc(2024, 5, 1, 1, 0, 0)),
+            // 東京の 2025/12/31 23:59 と翌日
+            s(utc(2025, 12, 31, 14, 59, 0)),
+            s(utc(2025, 12, 31, 15, 30, 0)),
         ];
-        assert_eq!(years(&sessions, 0, "Asia/Tokyo"), vec![2026, 2025, 2024]);
-        assert_eq!(years(&sessions, 0, "UTC"), vec![2026, 2025, 2024]);
+        assert_eq!(years(&plays, 0, "Asia/Tokyo"), vec![2026, 2025, 2024]);
+        assert_eq!(years(&plays, 0, "UTC"), vec![2025, 2024]);
         // 再生時間設定のずれで前の年になる
-        let edge = vec![s(utc(2026, 1, 1, 0, 0, 5), utc(2026, 1, 1, 0, 0, 5))];
+        let edge = vec![s(utc(2026, 1, 1, 0, 0, 5))];
         assert_eq!(years(&edge, 15, "UTC"), vec![2025]);
         assert!(years(&[], 15, "UTC").is_empty());
     }

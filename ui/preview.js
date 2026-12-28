@@ -808,6 +808,8 @@ async function withClip(action) {
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
   await call("freeze_preview", true);
+  // 撮る間は表示の幅が枠まで広がる。上のバーの折り返しが変わって枠がずれないよう、今の幅にとどめる
+  document.body.style.width = `${document.documentElement.clientWidth}px`;
   document.body.classList.add("capturing");
   window.scrollTo(0, 0);
   try {
@@ -826,6 +828,7 @@ async function withClip(action) {
     });
   } finally {
     document.body.classList.remove("capturing");
+    document.body.style.width = "";
     window.scrollTo(scrollX, scrollY);
     await nextFrame();
     await call("freeze_preview", false);

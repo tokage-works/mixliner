@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>よく掛けた曲</title>
+    <title>Rewind</title>
     <link rel="icon" href="data:," />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="styles.css" />
@@ -13,12 +13,13 @@
     <header class="pv-bar">
       <div class="pv-row">
         <div class="pv-tabs" role="tablist" aria-label="表示">
-          <button type="button" id="tab-list" role="tab" aria-selected="true" aria-controls="list">一覧</button>
+          <button type="button" id="tab-summary" role="tab" aria-selected="true" aria-controls="summary">まとめ</button>
+          <button type="button" id="tab-list" role="tab" aria-selected="false" aria-controls="list">よく掛けた曲</button>
           <button type="button" id="tab-image" role="tab" aria-selected="false" aria-controls="stage">画像</button>
         </div>
         <p id="info" class="pv-info"></p>
         <div class="pv-actions">
-          <button type="button" id="copy-text">テキストをコピー</button>
+          <button type="button" id="copy-text" hidden>テキストをコピー</button>
           <button type="button" id="copy-image">画像をコピー</button>
           <button type="button" id="save-image" class="primary">画像を保存…</button>
         </div>
@@ -28,7 +29,7 @@
           期間
           <select id="period"></select>
         </label>
-        <label class="pv-field" title="画像とテキストに出す数（一覧にはすべての順位を出す）">
+        <label id="count-field" class="pv-field" hidden title="テキストに出す数（一覧にはすべての順位を出す）">
           件数
           <select id="count"></select>
         </label>
@@ -37,6 +38,20 @@
             テンプレート
             <select id="template"></select>
           </label>
+          <label id="heatmap-field" class="pv-field" title="DJ した時間を、日、週、月のどれでまとめて描くか。自動は、DJ した日の多さで選ぶ">
+            ヒートマップ
+            <select id="heatmap">
+              <option value="auto">自動</option>
+              <option value="day">日ごと</option>
+              <option value="week">週ごと</option>
+              <option value="month">月ごと</option>
+              <option value="off">なし</option>
+            </select>
+          </label>
+          <label class="pv-field">
+            <input type="checkbox" id="djs" />
+            DJ 回数を入れる
+          </label>
           <fieldset class="pv-scale">
             <legend>画像の大きさ</legend>
             <label><input type="radio" name="scale" value="1" checked /> 標準（1x）</label>
@@ -44,9 +59,67 @@
           </fieldset>
         </div>
       </div>
+      <p id="image-note" class="note" role="status" hidden></p>
     </header>
 
-    <section id="list" class="rk-list" role="tabpanel" aria-labelledby="tab-list">
+    <section id="summary" class="rw" role="tabpanel" aria-labelledby="tab-summary">
+      <header class="rw-head">
+        <h1 id="rw-heading"></h1>
+        <p id="rw-none" class="note" hidden>この期間に掛けた曲はありません。</p>
+        <dl id="rw-totals" class="rw-totals"></dl>
+        <p id="rw-previous" class="note" hidden></p>
+      </header>
+
+      <section id="rw-calendar" class="rw-calendar" aria-label="カレンダー">
+        <div id="calendar" class="cal" role="group" aria-label="履歴のある日。矢印キーで移り、Enter でその日の履歴を開きます"></div>
+        <div class="cal-foot">
+          <p id="cal-note"></p>
+          <p class="cal-legend" aria-hidden="true">
+            DJ した時間
+            <span>20 分未満</span>
+            <i class="cal-day" data-level="1"></i>
+            <i class="cal-day" data-level="2"></i>
+            <i class="cal-day" data-level="3"></i>
+            <i class="cal-day" data-level="4"></i>
+            <span>2 時間以上</span>
+          </p>
+        </div>
+      </section>
+
+      <div id="rw-tops" class="rw-tops">
+        <section id="top-songs">
+          <header>
+            <h2>よく掛けた曲</h2>
+            <button type="button" id="all-songs" class="rw-more">すべて見る</button>
+            <span>掛けた数</span>
+          </header>
+          <ol></ol>
+        </section>
+        <section id="top-artists">
+          <header>
+            <h2>よく掛けたアーティスト</h2>
+            <span>曲数</span>
+          </header>
+          <ol></ol>
+        </section>
+      </div>
+
+      <section id="rw-records">
+        <h2 id="rw-records-title"></h2>
+        <dl id="records" class="rw-records"></dl>
+      </section>
+
+      <section id="rw-career">
+        <h2>活動歴</h2>
+        <p id="career-line"></p>
+        <div id="career-years" class="rw-years"></div>
+        <p class="note">
+          rekordbox に残っている履歴での数です。20 分以上続けて掛けたものを、DJ した 1 回と数えます（練習も含みます）。
+        </p>
+      </section>
+    </section>
+
+    <section id="list" class="rk-list" role="tabpanel" aria-labelledby="tab-list" hidden>
       <p id="empty" class="note" hidden>この期間に掛けた曲はありません。</p>
       <table id="rank-table" hidden>
         <thead>
@@ -68,12 +141,13 @@
     <main id="stage" class="pv-stage is-offstage" role="tabpanel" aria-labelledby="tab-image">
       <div class="pv-canvas">
         <!-- テンプレートのスクリプトは動かさない。この枠の範囲がそのまま画像になる -->
-        <iframe id="frame" sandbox="allow-same-origin" tabindex="-1" title="よく掛けた曲"></iframe>
+        <iframe id="frame" sandbox="allow-same-origin" tabindex="-1" title="Rewind の画像"></iframe>
       </div>
     </main>
 
     <div id="toast" class="toast" role="status" hidden></div>
     <script src="common.js"></script>
+    <script src="calendar.js"></script>
     <script src="ranking.js"></script>
   </body>
 </html>

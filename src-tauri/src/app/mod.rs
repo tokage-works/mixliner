@@ -34,7 +34,7 @@ use crate::capture::{CaptureError, Clip, Scale};
 use crate::export::common::{ExportRequest, ExportResult};
 use crate::export::{format_spec, render};
 use crate::history::{
-    list_plays_in_range, list_sessions, list_tracks_in_range, list_tracks_in_session,
+    list_plays, list_plays_in_range, list_sessions, list_tracks_in_range, list_tracks_in_session,
 };
 use crate::jscompat::py_strip;
 use crate::json_file::write_file_atomic;
@@ -46,6 +46,7 @@ use crate::rb::paths::{
     share_dir_of, PlatformEnv,
 };
 use crate::rb::schema::HistoryError;
+use crate::rewind::Play;
 use crate::secure_store::{KeyStore, SecureStore};
 use crate::settings::{
     clean_dj_name, load_settings_detailed, normalize, save_settings, Settings, SettingsIssue,
@@ -148,9 +149,10 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
     "templates_changed",
 ];
 
-/// よく掛けた曲の画面から呼べる関数
+/// Rewind の画面から呼べる関数
 pub const RANKING_COMMANDS: &[&str] = &[
     "get_ranking",
+    "open_ranking_day",
     "update_ranking_layout",
     "copy_ranking_text",
     "save_ranking_image",
@@ -242,10 +244,12 @@ pub trait Host: Send + Sync {
     fn open_preview(&self, serial: u64) -> bool;
     /// セトリ画像のウィンドウが開いているか
     fn preview_is_open(&self) -> bool;
-    /// よく掛けた曲のウィンドウを開く（開いていれば読み直す）。serial は open_preview と同じ
+    /// Rewind のウィンドウを開く（開いていれば読み直す）。serial は open_preview と同じ
     fn open_ranking(&self, serial: u64) -> bool;
-    /// よく掛けた曲のウィンドウが開いているか
+    /// Rewind のウィンドウが開いているか
     fn ranking_is_open(&self) -> bool;
+    /// メインを前に出し、その履歴を開かせる。key は session_key の形
+    fn show_session(&self, key: &str) -> bool;
     /// テンプレートの管理のウィンドウを開く。開いていれば、読み直さずに前に出す（書きかけの文を消さないため）。
     /// from は開いた元のウィンドウ（閉じたらそこへ戻す）
     fn open_templates(&self, from: WindowKind) -> bool;
@@ -321,7 +325,7 @@ struct State {
     tracks_origin: Origin,
     preview: Option<PreviewState>,
     preview_serial: u64,
-    /// よく掛けた曲のウィンドウの内容（get_ranking が作る）
+    /// Rewind のウィンドウの内容（get_ranking が作る）
     ranking: Option<RankingState>,
     ranking_serial: u64,
     /// セトリ編集・画像化が最後に読んだときの、テンプレートのフォルダの様子（template_manager.rs）
@@ -647,6 +651,7 @@ impl Application {
             "copy_preview_export" => self.copy_preview_export(arg(0)),
             "save_preview_export" => self.save_preview_export(arg(0)),
             "get_ranking" => self.get_ranking(arg(0)),
+            "open_ranking_day" => self.open_ranking_day(arg(0)),
             "update_ranking_layout" => self.update_ranking_layout(arg(0)),
             "copy_ranking_text" => self.copy_ranking_text(),
             "save_ranking_image" => self.save_ranking_image(arg(0)),
@@ -750,6 +755,24 @@ impl Application {
         }
     }
 
+    /// wanted の曲と、全期間の再生の時刻。
+    fn read_tracks_and_plays(
+        &self,
+        origin: &Origin,
+        wanted: &TrackQuery,
+    ) -> Result<(Vec<PlayedTrack>, Vec<Play>), &'static str> {
+        match origin {
+            Origin::Db => self
+                .source()
+                .read(|db| Ok((wanted.read(db)?, list_plays(db)?)))
+                .map_err(|err| err.reason),
+            Origin::Bundle(bundle) => Ok((
+                wanted.pick(&bundle.tracks),
+                bundle.tracks.iter().map(Play::from).collect(),
+            )),
+        }
+    }
+
     // ---- 画面から呼ばれる処理（メイン） ----
 
     pub fn get_status(&self) -> Value {
@@ -760,6 +783,7 @@ impl Application {
         sanitize(json!({
             "version": TOOL_VERSION,
             "build": build_info_json(BUILD_INFO),
+            "theme": settings.theme.as_str(),
             "source": self.source().status(),
             "key": {
                 "stored": self.key_store.exists(),

@@ -13,6 +13,7 @@ use crate::jscompat::py_strip;
 use crate::model::{clean_date, normalize_rating, PlayedTrack, Session};
 use crate::rb::normalize::{build_track, text_or_null, ContentValues, SqlValue, TrackSource};
 use crate::rb::schema::{inspect_schema, name_column, quote_ident, table_columns, SchemaInfo};
+use crate::rewind::Play;
 use crate::timing::parse_created_at;
 
 pub use crate::rb::schema::{HistoryError, SchemaError};
@@ -313,6 +314,46 @@ pub fn list_sessions(db: &Connection) -> Result<Vec<Session>, HistoryError> {
     // 安定ソート。同時刻は出てきた順のまま
     sessions.sort_by_key(|session| std::cmp::Reverse(session.last_utc));
     Ok(sessions)
+}
+
+/// すべての記録の、時刻と ID だけ（DB の順のまま）。全期間を数えるために、曲の情報は読まない
+pub fn list_plays(db: &Connection) -> Result<Vec<Play>, HistoryError> {
+    snapshot(db, || {
+        let info = inspect_schema(db)?;
+        let cols = history_columns(&info);
+        if !has_column(cols, "created_at") {
+            return Ok(Vec::new());
+        }
+        let column = |name: &str| {
+            if has_column(cols, name) {
+                format!("h.{}", quote_ident(name))
+            } else {
+                "NULL".to_string()
+            }
+        };
+        let sql = format!(
+            "SELECT h.created_at, {}, {} FROM {} AS h WHERE {}",
+            column("HistoryID"),
+            column("ContentID"),
+            quote_ident("djmdSongHistory"),
+            live_clause(&info)
+        );
+        let mut plays = Vec::new();
+        let mut stmt = db.prepare(&sql)?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let values = read_row(row, 3)?;
+            let Some(created_at_utc) = values[0].as_text().and_then(parse_created_at) else {
+                continue;
+            };
+            plays.push(Play {
+                created_at_utc,
+                history_id: text_or_null(&values[1]),
+                content_id: text_or_null(&values[2]),
+            });
+        }
+        Ok(plays)
+    })
 }
 
 /// JOIN 1 回で曲を読み、created_at と rowid の順に並べる。マイタグは読まない（attach_my_tags）。

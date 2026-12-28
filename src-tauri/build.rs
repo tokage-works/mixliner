@@ -43,6 +43,7 @@ fn main() {
             "copy_preview_export",
             "save_preview_export",
             "get_ranking",
+            "open_ranking_day",
             "update_ranking_layout",
             "copy_ranking_text",
             "save_ranking_image",
@@ -82,7 +83,7 @@ fn silence_openssl_pdb_warning() {
     }
 }
 
-/// 同梱のテンプレート（templates/setlist/*.html と templates/ranking/*.html）をすべて exe に埋め込むための一覧を作る。
+/// 同梱のテンプレート（templates/ の setlist と rewind の *.html）をすべて exe に埋め込むための一覧を作る。
 /// フォルダに置いた .html は、名前を書き足さなくても同梱される。
 fn embed_templates() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -90,8 +91,8 @@ fn embed_templates() {
     code.push_str(&template_list(&manifest, "setlist", "BUNDLED_TEMPLATES"));
     code.push_str(&template_list(
         &manifest,
-        "ranking",
-        "BUNDLED_RANKING_TEMPLATES",
+        "rewind",
+        "BUNDLED_REWIND_TEMPLATES",
     ));
     let out =
         PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("bundled_templates.rs");

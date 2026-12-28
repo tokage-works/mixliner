@@ -1,5 +1,5 @@
-// よく掛けた曲のウィンドウ。Rust 側の関数は Tauri の invoke で呼ぶ（app/mod.rs の PREVIEW_COMMANDS 相当の一覧、
-// capabilities と一致させる）。集計、HTML、テキストは Rust 側で作る。ここでは入力の受け渡し、一覧と枠の表示、
+// Rewind（1 年のまとめ）のウィンドウ。Rust 側の関数は Tauri の invoke で呼ぶ（app/mod.rs の RANKING_COMMANDS、
+// capabilities と一致させる）。集計、HTML、テキストは Rust 側で作る。ここでは入力の受け渡し、まとめと一覧と枠の表示、
 // 撮影する範囲だけを扱う。画像の枠の描き方と撮影の手順は preview.js と同じ（列幅のつまみは無い）。
 "use strict";
 
@@ -13,12 +13,12 @@ const REASONS = {
   schema_error: "DB の形式が想定と違うため読めません。",
   busy: "DB が使用中です。少し待ってから再読み込みしてください。",
   io_error: "DB を読めませんでした。",
-  no_ranking: "ランキングがありません。再読み込みしてください。",
+  no_ranking: "まだ集計がありません。F5 で読み直してください。",
   template_missing: "テンプレートが見つかりません。",
-  export_failed: "ランキングを作れませんでした。",
   capture_failed: "画像を撮れませんでした。",
-  too_large: "画像が大きすぎます。大きさを 1x にするか、件数を減らしてください。",
+  too_large: "画像が大きすぎます。大きさを 1x にしてください。",
   open_failed: "ウィンドウを開けませんでした。",
+  source_changed: "メインの画面で別のデータを開いています。F5 で読み直してください。",
 };
 
 const state = {
@@ -26,8 +26,8 @@ const state = {
   busy: false,
   // 最後に受け取った要求の番号。古い応答は捨てる
   request: 0,
-  // "list"（一覧）か "image"（画像）
-  tab: "list",
+  // "summary"（まとめ）、"list"（よく掛けた曲）、"image"（画像）
+  tab: "summary",
   // 今の期間（"recent" か "2025" の形）
   period: "recent",
   // 最後に頼んだ期間。読み終える前や失敗の後の F5 でも、選んだ期間を読むため
@@ -35,16 +35,23 @@ const state = {
   // 画像の枠の既定の幅（テンプレートの幅）
   width: 0,
   // タブを離れたときのスクロールの位置（タブごと）
-  scroll: { list: 0, image: 0 },
+  scroll: { summary: 0, list: 0, image: 0 },
+  // 最後に受け取った集計（get_ranking の応答）
+  data: null,
+  // カレンダーで Tab が止まる日の番号（履歴のある日の中で）
+  day: 0,
+  // 画像についての一言（曲が少なくて図案がうまく出ないときなど）
+  note: null,
 };
 
-const CONTROLS = ["period", "count", "template"];
+const TABS = ["summary", "list", "image"];
+const CONTROLS = ["period", "count", "template", "heatmap", "djs"];
 const EXPORT_BUTTONS = ["copy-text", "save-image", "copy-image"];
 
 // ---- 読み込み ----
 
 // 設定を保存できなかったことは、この表示の間に 1 回だけ知らせる
-const UNSAVED_MESSAGE = "設定を保存できませんでした。テンプレートと件数は次の起動で元に戻ります。";
+const UNSAVED_MESSAGE = "設定を保存できませんでした。選んだ内容は次の起動で元に戻ります。";
 let unsavedWarned = false;
 
 function warnIfUnsaved(result) {
@@ -56,11 +63,13 @@ function warnIfUnsaved(result) {
 // 集計は 1 つずつ行う（途中で期間を変えたら、最後の期間だけを続けて集計する）
 const getRanking = newestOnly((period) => call("get_ranking", { period }));
 
-// 最後に始めた集計と、テンプレート・件数の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
+// 最後に始めた集計と、設定（テンプレート、件数など）の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
 let loaded = Promise.resolve();
 let arranged = Promise.resolve();
-// まだ済んでいないテンプレート・件数の変更の数
+// まだ済んでいない画像の設定の変更の数
 let arranging = 0;
+// 読み込みと設定の変更が失敗した回数。書き出しが、待っている間の失敗に気づくため
+let failures = 0;
 
 // period を省くと、最後に頼んだ期間を読み直す（F5）
 function load(period) {
@@ -75,21 +84,19 @@ async function loadPeriod(period, before) {
   const data = await getRanking(period);
   if (token !== state.request) return;
   if (!data.ok) {
+    failures++;
     // 一覧と画像は前の期間のままなので、選ぶ欄もそれに合わせる
     $("period").value = state.period;
     showToast(reasonText(data.reason), [], true);
     return;
   }
   state.period = data.period;
+  state.data = data;
   renderControls(data);
   renderEntries(data.entries || []);
-  $("info").textContent = [
-    data.source,
-    data.periodLabel,
-    `${data.setCount} セット`,
-    `${data.trackCount} 曲`,
-  ].join(" ・ ");
-  showFrame(data.html, data.width);
+  renderSummary(data);
+  renderInfo();
+  showImage(data);
   if (data.warnings && data.warnings.length) showToast("注意", data.warnings, true);
 }
 
@@ -118,7 +125,262 @@ function renderControls(data) {
   if (arranging) return;
   fillSelect($("count"), (data.counts || []).map((n) => [String(n), `上位 ${n} 曲`]), String(data.count));
   fillSelect($("template"), (data.templates || []).map((t) => [t.name, t.label]), data.template);
+  $("heatmap").value = data.heatmap;
+  $("djs").checked = data.djs;
+  renderFields();
 }
+
+// そのタブとテンプレートで効かない設定は出さない
+function renderFields() {
+  const image = state.tab === "image";
+  $("count-field").hidden = state.tab !== "list";
+  $("image-fields").hidden = !image;
+  $("heatmap-field").hidden = $("template").value !== "numbers";
+  $("image-note").hidden = !image || !state.note;
+  $("image-note").textContent = state.note ?? "";
+}
+
+// 数（セット、曲の種類）は「よく掛けた曲」の数え方なので、ほかのタブでは出さない（DJ した回数と混ざるため）
+function renderInfo() {
+  const { data } = state;
+  if (!data) return;
+  const parts = [data.source, data.periodLabel];
+  if (state.tab === "list") parts.push(`${data.setCount} セット`, `${data.trackCount} 曲`);
+  $("info").textContent = parts.join(" ・ ");
+}
+
+// ---- まとめ ----
+
+// まとめに出す順位の数
+const TOP_ROWS = 5;
+
+function element(name, className, text) {
+  const node = document.createElement(name);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// 数字を大きく、単位を小さくする（「4 時間 12 分」など）
+function figure(text) {
+  const dd = element("dd");
+  for (const part of text.split(/([\d,]+)/)) {
+    if (part) dd.append(/\d/.test(part) ? element("b", "", part) : element("span", "", part));
+  }
+  return dd;
+}
+
+function numberText(value) {
+  return value.toLocaleString("ja-JP");
+}
+
+// 「2026-08-15」を、年の期間なら「8/15」、直近 1 年なら「2026/8/15」に
+function dateText(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  return state.data.period === "recent" ? `${year}/${month}/${day}` : `${month}/${day}`;
+}
+
+function dayText(day) {
+  const weekday = CALENDAR_WEEKDAYS[weekdayOf(parseDay(day.date))];
+  const time = day.djs > 0 ? day.time : "20 分未満";
+  return [`${day.date}（${weekday}）`, time, `${numberText(day.songs)} 曲`].join(" ・ ");
+}
+
+function renderSummary(data) {
+  const { rewind } = data;
+  $("rw-heading").textContent = rewind.heading;
+  $("rw-none").hidden = rewind.songs > 0 || rewind.calendar.days.length > 0;
+  renderTotals(rewind);
+  renderCalendar(rewind.calendar);
+  const songs = (data.entries || []).map((e) => ({ rank: e.rank, name: e.title, sub: e.artist, count: numberText(e.sets) }));
+  renderTop("top-songs", songs);
+  renderTop("top-artists", rewind.artists.map((e) => ({ rank: e.rank, name: e.name, count: numberText(e.songs) })));
+  $("rw-tops").hidden = songs.length === 0;
+  renderRecords(rewind.records, rewind.djs);
+  renderCareer(rewind.career, data);
+}
+
+// 0 のものは出さない
+function renderTotals(rewind) {
+  const totals = [
+    ["DJ した回数", rewind.djs, `${numberText(rewind.djs)} 回`],
+    ["時間", rewind.djs, rewind.time],
+    ["曲数", rewind.songs, `${numberText(rewind.songs)} 曲`],
+    ["DJ した日", rewind.djDays, `${numberText(rewind.djDays)} 日`],
+  ].filter(([, value]) => value > 0);
+  $("rw-totals").replaceChildren(
+    ...totals.map(([label, , text]) => {
+      const item = element("div");
+      item.append(element("dt", "", label), figure(text));
+      return item;
+    }),
+  );
+  $("rw-totals").hidden = totals.length === 0;
+  const { previous } = rewind;
+  $("rw-previous").hidden = !previous;
+  $("rw-previous").textContent = previous
+    ? `${previous.label}は ${numberText(previous.djs)} 回 ・ ${previous.time}`
+    : "";
+}
+
+function renderTop(id, rows) {
+  const section = $(id);
+  section.hidden = rows.length === 0;
+  section.querySelector("ol").replaceChildren(
+    ...rows.slice(0, TOP_ROWS).map((row) => {
+      const item = element("li");
+      const name = element("span", "rw-name", row.name ?? "");
+      name.title = [row.name, row.sub].filter(Boolean).join(" ・ ");
+      if (row.sub) name.append(element("small", "", row.sub));
+      item.append(element("span", "rw-rank", String(row.rank)), name);
+      if (row.count) item.append(element("span", "rw-count", row.count));
+      return item;
+    }),
+  );
+}
+
+function renderRecords(records, djs) {
+  const { longest, mostSongs, month, weekday, streak } = records;
+  const items = [];
+  if (longest) items.push(["いちばん長い DJ", longest.time, dateText(longest.date)]);
+  if (mostSongs) items.push(["曲がいちばん多い日", `${numberText(mostSongs.songs)} 曲`, dateText(mostSongs.date)]);
+  // 1 回だけでは、多いも少ないも無い
+  if (month && djs > 1) {
+    const year = state.data.period === "recent" ? `${month.year} 年 ` : "";
+    items.push(["いちばん多い月", `${year}${month.month} 月`, `${month.djs} 回`]);
+  }
+  if (weekday && djs > 1) {
+    items.push(["いちばん多い曜日", `${CALENDAR_WEEKDAYS[weekday.weekday]}曜`, `${weekday.djs} 回`]);
+  }
+  if (streak && streak.weeks > 1) {
+    items.push(["続けて DJ した週", `${streak.weeks} 週`, `${dateText(streak.first)}〜${dateText(streak.last)}`]);
+  }
+  $("records").replaceChildren(
+    ...items.map(([label, value, note]) => {
+      const item = element("div");
+      const dd = element("dd", "", value);
+      dd.append(element("small", "", note));
+      item.append(element("dt", "", label), dd);
+      return item;
+    }),
+  );
+  $("rw-records").hidden = items.length === 0;
+  $("rw-records-title").textContent = state.data.period === "recent" ? "この 1 年の記録" : `${state.data.period} 年の記録`;
+}
+
+// 全期間の活動。年の行を押すと、その年に替わる
+function renderCareer(career, data) {
+  $("rw-career").hidden = !career;
+  if (!career) return;
+  const [year, month] = career.first.split("-").map(Number);
+  $("career-line").textContent =
+    `${year} 年 ${month} 月から ・ 通算 ${numberText(career.djs)} 回 ・ ${career.time}`;
+  const list = $("career-years");
+  const focused = document.activeElement?.closest?.("#career-years button")?.dataset.year;
+  const most = Math.max(1, ...career.years.map((y) => y.djs));
+  list.replaceChildren(
+    ...career.years.map((total) => {
+      const button = element("button");
+      button.type = "button";
+      button.dataset.year = String(total.year);
+      button.disabled = !data.years.includes(total.year);
+      if (String(total.year) === data.period) button.setAttribute("aria-current", "true");
+      const bar = element("span", "rw-bar");
+      bar.style.setProperty("--share", String(total.djs / most));
+      const count = element("span", "rw-count", `${numberText(total.djs)} 回`);
+      if (total.djs > 0) button.title = total.time;
+      button.append(element("span", "", String(total.year)), bar, count);
+      return button;
+    }),
+  );
+  if (focused) list.querySelector(`[data-year="${focused}"]`)?.focus({ preventScroll: true });
+}
+
+// ---- カレンダー ----
+
+function calendarDays() {
+  return state.data?.rewind.calendar.days ?? [];
+}
+
+function dayButton(day) {
+  return $("calendar").querySelector(`button[data-date="${day.date}"]`);
+}
+
+function renderCalendar(calendar) {
+  const box = $("calendar");
+  const focusedDate = box.contains(document.activeElement) ? document.activeElement.dataset.date : null;
+  drawCalendar(box, calendar, dayText);
+  const { days } = calendar;
+  // 読み直しても同じ日に止まる。無くなっていれば最後の日
+  const kept = days.findIndex((day) => day.date === focusedDate);
+  state.day = kept >= 0 ? kept : days.length - 1;
+  if (days.length) {
+    const button = dayButton(days[state.day]);
+    button.tabIndex = 0;
+    if (focusedDate) button.focus({ preventScroll: true });
+  }
+  showDayNote(null);
+}
+
+// 下の行。日を指していなければ、フォーカスのある日、それも無ければ日数
+function showDayNote(date) {
+  const days = calendarDays();
+  const focused = document.activeElement?.closest?.("#calendar button")?.dataset.date;
+  const day = days.find((d) => d.date === (date ?? focused));
+  $("cal-note").textContent = day ? dayText(day) : `履歴のある日 ${numberText(days.length)} 日`;
+}
+
+function focusDay(index) {
+  const days = calendarDays();
+  if (days[state.day]) dayButton(days[state.day]).tabIndex = -1;
+  state.day = index;
+  const button = dayButton(days[index]);
+  button.tabIndex = 0;
+  button.focus({ preventScroll: true });
+  button.scrollIntoView({ block: "nearest" });
+}
+
+function onCalendarKey(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const days = calendarDays();
+  if (!days.length) return;
+  const next = calendarStep(days, state.day, event.key);
+  if (next === null) return;
+  event.preventDefault();
+  if (next !== state.day) focusDay(next);
+}
+
+// メインの画面でその日の履歴を開く
+async function openDay(date) {
+  const day = calendarDays().find((d) => d.date === date);
+  if (!day) return;
+  const result = await call("open_ranking_day", day.key);
+  if (!result.ok) showToast(reasonText(result.reason), [], true);
+}
+
+function bindCalendar() {
+  const box = $("calendar");
+  const dateOf = (event) => event.target.closest("button")?.dataset.date ?? null;
+  box.addEventListener("keydown", onCalendarKey);
+  box.addEventListener("mousemove", (event) => {
+    if (isRealMove(event)) showDayNote(dateOf(event));
+  });
+  box.addEventListener("mouseleave", () => showDayNote(null));
+  box.addEventListener("focusin", (event) => {
+    const date = dateOf(event);
+    const index = calendarDays().findIndex((day) => day.date === date);
+    // マウスで押した日からも、矢印キーで続けて動ける
+    if (index >= 0 && index !== state.day) focusDay(index);
+    showDayNote(date);
+  });
+  box.addEventListener("focusout", () => setTimeout(() => showDayNote(null)));
+  box.addEventListener("click", (event) => {
+    const date = dateOf(event);
+    if (date) openDay(date);
+  });
+}
+
+// ---- 一覧 ----
 
 // 一覧（全順位）。曲名などは textContent で入れる
 function cell(tr, text, className) {
@@ -214,7 +476,14 @@ function fitFrame() {
   if (window.scrollX !== scrollX || window.scrollY !== scrollY) window.scrollTo(scrollX, scrollY);
 }
 
-// ---- テンプレートと件数 ----
+// ---- 設定（テンプレート、件数など） ----
+
+// 応答の HTML と一言を出す
+function showImage(result) {
+  state.note = result.note ?? null;
+  renderFields();
+  showFrame(result.html, result.width);
+}
 
 function updateLayout(options) {
   arranging++;
@@ -228,10 +497,11 @@ async function arrange(options, before) {
   const result = await call("update_ranking_layout", options);
   if (token !== state.request) return;
   if (!result.ok) {
+    failures++;
     showToast(reasonText(result.reason), [], true);
     return;
   }
-  showFrame(result.html, result.width);
+  showImage(result);
   warnIfUnsaved(result);
 }
 
@@ -241,14 +511,16 @@ function setTab(tab) {
   if (state.tab !== tab) state.scroll[state.tab] = window.scrollY;
   const changed = state.tab !== tab;
   state.tab = tab;
-  for (const id of ["list", "image"]) {
+  for (const id of TABS) {
     $(`tab-${id}`).setAttribute("aria-selected", String(tab === id));
     // Tab キーでは選んでいるタブだけに止まる。隣へは ← → で移る
     $(`tab-${id}`).tabIndex = tab === id ? 0 : -1;
   }
+  $("summary").hidden = tab !== "summary";
   $("list").hidden = tab !== "list";
-  // 画像だけの設定は、一覧のタブでは出さない
-  $("image-fields").hidden = tab !== "image";
+  $("copy-text").hidden = tab !== "list";
+  renderFields();
+  renderInfo();
   $("stage").classList.toggle("is-offstage", tab !== "image");
   if (tab === "image") fitFrame();
   if (changed) window.scrollTo(window.scrollX, state.scroll[tab]);
@@ -259,7 +531,8 @@ function onTabKey(event) {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
-  const tab = event.key === "ArrowLeft" ? "list" : "image";
+  const index = TABS.indexOf(state.tab) + (event.key === "ArrowLeft" ? -1 : 1);
+  const tab = TABS[Math.min(TABS.length - 1, Math.max(0, index))];
   if (state.tab !== tab) setTab(tab);
   $(`tab-${tab}`).focus();
 }
@@ -284,6 +557,8 @@ async function withClip(action) {
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
   await call("freeze_ranking", true);
+  // 撮る間は表示の幅が枠まで広がる。上のバーの折り返しが変わって枠がずれないよう、今の幅にとどめる
+  document.body.style.width = `${document.documentElement.clientWidth}px`;
   document.body.classList.add("capturing");
   window.scrollTo(0, 0);
   try {
@@ -302,6 +577,7 @@ async function withClip(action) {
     });
   } finally {
     document.body.classList.remove("capturing");
+    document.body.style.width = "";
     window.scrollTo(scrollX, scrollY);
     await nextFrame();
     await call("freeze_ranking", false);
@@ -316,8 +592,10 @@ async function run(task) {
   for (const id of [...EXPORT_BUTTONS, ...CONTROLS]) $(id).disabled = true;
   try {
     // 期間やテンプレートを変えた直後なら、その内容になってから書き出す
+    const before = failures;
     await Promise.all([loaded, arranged]);
-    await task();
+    // 変えられなかったら、前の内容のまま書き出さない（知らせは出ている）
+    if (failures === before) await task();
   } finally {
     state.busy = false;
     for (const id of [...EXPORT_BUTTONS, ...CONTROLS]) $(id).disabled = false;
@@ -327,7 +605,7 @@ async function run(task) {
   }
 }
 
-// 画像は画像のタブで撮る（一覧のタブにいたら切り替えて、描き終えるのを待つ）
+// 画像は画像のタブで撮る（ほかのタブにいたら切り替えて、描き終えるのを待つ）
 async function showImageTab() {
   if (state.tab !== "image") setTab("image");
   await waitFrameLoaded();
@@ -373,9 +651,24 @@ function start() {
   setTab(state.tab);
   $("period").addEventListener("change", () => load($("period").value));
   $("count").addEventListener("change", () => updateLayout({ count: Number($("count").value) }));
-  $("template").addEventListener("change", () => updateLayout({ template: $("template").value }));
-  $("tab-list").addEventListener("click", () => setTab("list"));
-  $("tab-image").addEventListener("click", () => setTab("image"));
+  $("template").addEventListener("change", () => {
+    updateLayout({ template: $("template").value });
+    renderFields();
+  });
+  $("heatmap").addEventListener("change", () => updateLayout({ heatmap: $("heatmap").value }));
+  $("djs").addEventListener("change", () => updateLayout({ djs: $("djs").checked }));
+  for (const id of TABS) $(`tab-${id}`).addEventListener("click", () => setTab(id));
+  bindCalendar();
+  $("all-songs").addEventListener("click", () => {
+    setTab("list");
+    $("tab-list").focus({ preventScroll: true });
+  });
+  $("career-years").addEventListener("click", (event) => {
+    const year = event.target.closest("button")?.dataset.year;
+    if (!year || state.busy || year === $("period").value) return;
+    $("period").value = year;
+    load(year);
+  });
   document.querySelector(".pv-tabs").addEventListener("keydown", onTabKey);
   $("copy-text").addEventListener("click", copyText);
   $("save-image").addEventListener("click", saveImage);

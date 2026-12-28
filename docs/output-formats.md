@@ -107,7 +107,7 @@ mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mix
 
 ## よく掛けた曲のテキスト
 
-よく掛けた曲のウィンドウの「テキストをコピー」で作る（`src-tauri/src/ranking.rs` の `ranking_text`）。改行は LF。
+Rewind のウィンドウの「よく掛けた曲」のタブにある「テキストをコピー」で作る（`src-tauri/src/ranking.rs` の `ranking_text`）。改行は LF。
 
 ```text
 直近 1 年によく掛けた曲 Top 3

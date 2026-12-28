@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ranking",
-  "description": "よく掛けた曲の画面から呼べる関数（app/mod.rs の RANKING_COMMANDS と一致させる）",
+  "description": "Rewind の画面から呼べる関数（app/mod.rs の RANKING_COMMANDS と一致させる）",
   "windows": [
     "ranking"
   ],
   "permissions": [
     "allow-get-ranking",
+    "allow-open-ranking-day",
     "allow-update-ranking-layout",
     "allow-copy-ranking-text",
     "allow-save-ranking-image",

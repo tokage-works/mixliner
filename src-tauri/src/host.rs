@@ -41,7 +41,7 @@ const MAIN_LABEL: &str = "main";
 const PREVIEW_LABEL: &str = "preview";
 const PREVIEW_TITLE: &str = "セトリ編集・画像化";
 const RANKING_LABEL: &str = "ranking";
-const RANKING_TITLE: &str = "よく掛けた曲";
+const RANKING_TITLE: &str = "Rewind";
 const TEMPLATES_LABEL: &str = "templates";
 const TEMPLATES_TITLE: &str = "テンプレートの管理";
 /// メインの既定の大きさ（中身、論理ピクセル）。幅は曲の表の全部の列が横スクロールなしで入る大きさ。
@@ -229,9 +229,15 @@ impl TauriHost {
             .title(title)
             .inner_size(size.0, size.1)
             .min_inner_size(CHILD_MIN_SIZE.0, CHILD_MIN_SIZE.1);
-        // メインより手前に出し、最小化も連動させる
-        let Ok(builder) = builder.parent(&main) else {
-            return false;
+        // メインより手前に出し、最小化も連動させる。Rewind だけは、日を押すとメインで履歴を開くので、
+        // 手前に残ってその履歴を隠さないよう、所有者を付けない
+        let builder = if label == RANKING_LABEL {
+            builder
+        } else {
+            match builder.parent(&main) {
+                Ok(builder) => builder,
+                Err(_) => return false,
+            }
         };
         match builder.build() {
             Ok(window) => {
@@ -327,7 +333,7 @@ fn shell_open(target: &str) -> std::io::Result<()> {
 /// 閉じるボタンや Alt+F4 が押された。直した内容が残っていれば、閉じるのを止めて尋ね、よければ閉じる。
 fn close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     let host = Arc::clone(&window.state::<Arc<TauriHost>>());
-    // よく掛けた曲とテンプレートの管理のウィンドウは、直した内容を持たない。確かめずに位置を覚えて閉じる
+    // Rewind とテンプレートの管理のウィンドウは、直した内容を持たない。確かめずに位置を覚えて閉じる
     if matches!(window.label(), RANKING_LABEL | TEMPLATES_LABEL)
         || !window.state::<Arc<Application>>().has_unsaved_edits()
     {
@@ -463,6 +469,15 @@ impl Host for TauriHost {
 
     fn ranking_is_open(&self) -> bool {
         self.ranking_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Ranking).is_some()
+    }
+
+    fn show_session(&self, key: &str) -> bool {
+        let Some(main) = self.window(WindowKind::Main) else {
+            return false;
+        };
+        let _ = main.unminimize();
+        let _ = main.set_focus();
+        main.eval(open_session_script(key)).is_ok()
     }
 
     fn open_templates(&self, from: WindowKind) -> bool {
@@ -610,6 +625,14 @@ fn theme_script(dark: bool) -> String {
         "sessionStorage.setItem(\"theme\", \"{name}\"); \
          document.documentElement.dataset.theme = \"{name}\"; \
          window.dispatchEvent(new Event(\"themechange\"));"
+    )
+}
+
+/// メインの画面に、履歴を開くよう知らせる（ui/app.js が受ける）
+fn open_session_script(key: &str) -> String {
+    format!(
+        "window.dispatchEvent(new CustomEvent(\"opensession\", {{ detail: {} }}));",
+        serde_json::Value::from(key)
     )
 }
 
@@ -806,6 +829,7 @@ commands!(
     copy_preview_export,
     save_preview_export,
     get_ranking,
+    open_ranking_day,
     update_ranking_layout,
     copy_ranking_text,
     save_ranking_image,

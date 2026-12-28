@@ -280,7 +280,7 @@ async function openTemplateManager() {
   if (!result.ok) showToast(reasonText(result.reason), [], true);
 }
 
-// よく掛けた曲のランキングは別ウィンドウで開く。開けなかったときだけ知らせる
+// Rewind（1 年のまとめ）は別ウィンドウで開く。開けなかったときだけ知らせる
 async function openRanking() {
   const result = await call("open_ranking");
   if (!result.ok) showToast(reasonText(result.reason), [], true);
@@ -690,6 +690,24 @@ async function openSession(key) {
   state.sessionKey = key;
   renderSessions();
   await loadTracks({ kind: "session", key }, sessionTitle(key));
+}
+
+// Rewind のカレンダーで日を押したとき（host.rs の open_session_script が知らせる）。その履歴を月ごと開く。
+// ダイアログを開いている間は、前に出るだけにする
+async function showSession(key) {
+  if (document.querySelector("dialog[open]")) return;
+  const find = () => state.sessions.find((session) => session.key === key);
+  // Rewind を開いた後に掛けた分は、まだ一覧に無いことがある
+  if (!find() && (await loadSessions()) !== true) return;
+  const session = find();
+  if (!session) {
+    showToast("その日の履歴が見つかりません。Rewind を F5 で読み直してください。", [], true);
+    return;
+  }
+  if (state.month !== monthOf(session)) setMonth(monthOf(session));
+  const opened = openSession(key);
+  focusSessions();
+  await opened;
 }
 
 // 月のすべての曲（開始時刻がその月の曲）を出す
@@ -1221,7 +1239,6 @@ async function openSettings() {
     return;
   }
   const s = data.settings;
-  $("theme").value = s.theme;
   const manual = s.playedTimeOverride !== null;
   for (const radio of document.querySelectorAll('input[name="played-mode"]')) {
     radio.checked = radio.value === (manual ? "manual" : "file");
@@ -1242,7 +1259,25 @@ async function openSettings() {
   $("settings-error").hidden = true;
   await renderKeyState();
   // 続けて押されて、先の 1 回がもう開いていたら何もしない
-  if (!$("settings-dialog").open) $("settings-dialog").showModal();
+  if ($("settings-dialog").open) return;
+  // ふだんは畳んでおき、データベースを開けないときだけ、直す欄を見せる
+  const failed = SETTINGS_REASONS.has(lastStatus?.source.lastError);
+  $("db-settings").open = failed;
+  $("settings-dialog").showModal();
+  $("settings-body").scrollTop = 0;
+  if (failed) $("db-settings").scrollIntoView({ block: "start" });
+  // スクロールする高さでは枠そのものにフォーカスが入るので、最初に触る欄を決める
+  const first = !failed
+    ? document.querySelector('input[name="played-mode"]:checked')
+    : $($("manual-key").hidden ? "db-path" : "key-input");
+  first.focus({ preventScroll: true });
+}
+
+// 画面のテーマ。選ぶとすぐ、開いているすべてのウィンドウに反映して保存する
+async function chooseTheme(theme) {
+  const result = await call("set_settings", { theme });
+  if (!result.ok) showToast(reasonText(result.reason), [], true);
+  await refreshStatus();
 }
 
 // 鍵の状態。値そのものは画面に出さず、読み戻す API もない
@@ -1286,6 +1321,7 @@ async function saveSettings(event) {
   if (manual && !/^\d{1,4}$/.test(typed)) {
     $("settings-error").textContent = "秒数は 0〜9999 の整数で入力してください。";
     $("settings-error").hidden = false;
+    $("played-manual").focus();
     return;
   }
   const keySources = $("key-sources")
@@ -1295,7 +1331,6 @@ async function saveSettings(event) {
   // Rust 側（settings.rs の is_https_url）は https でない行を捨てる。保存の後にそのことを知らせる
   const dropped = keySources.filter((line) => !isHttpsUrl(line)).length;
   const result = await call("set_settings", {
-    theme: $("theme").value,
     playedTimeOverride: manual ? seconds : null,
     displayTimeZone: $("time-zone").value,
     djName: $("dj-name").value.trim(),
@@ -1487,6 +1522,11 @@ function menuModel() {
       run: () => selectSource(entry.id),
     })),
   ];
+  const themes = [
+    ["system", "Windows の設定に合わせる"],
+    ["light", "ライト"],
+    ["dark", "ダーク"],
+  ].map(([theme, label]) => ({ label, checked: lastStatus?.theme === theme, run: () => chooseTheme(theme) }));
   const update = lastStatus?.update;
   return [
     {
@@ -1531,8 +1571,11 @@ function menuModel() {
         },
         { label: "次の月", disabled: !state.month || state.month >= months[0], run: () => stepMonth(1) },
         { separator: true },
-        { label: "よく掛けた曲…", run: openRanking },
+        { label: "Rewind（1 年のまとめ）…", run: openRanking },
         { label: "テンプレートの管理…", run: openTemplateManager },
+        { separator: true },
+        { heading: true, label: "画面のテーマ" },
+        ...themes,
         { separator: true },
         { heading: true, label: "一覧に出すデータ" },
         ...sources,
@@ -1878,6 +1921,7 @@ function bindEvents() {
     if (!$("menu").hidden) focusMenu($("menu"), false);
   });
   window.addEventListener("focus", autoReload);
+  window.addEventListener("opensession", (event) => showSession(event.detail));
   window.addEventListener("pointerdown", () => (pointerHeld = true), true);
   window.addEventListener("pointerup", releasePointer, true);
   window.addEventListener("pointercancel", releasePointer, true);
@@ -1930,6 +1974,10 @@ function bindEvents() {
   $("about-dialog").addEventListener("click", openLink);
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());
+  // 開いた項目が下に隠れたら、見える所までスクロールする
+  $("db-settings").addEventListener("toggle", () => {
+    if ($("db-settings").open) $("db-settings").scrollIntoView({ block: "nearest" });
+  });
   $("dj-cancel").addEventListener("click", () => $("dj-dialog").close());
   // 秒数の欄を押すか値を変えたら「手動で指定」にする。Tab で通っただけ（focus）では変えない
   for (const type of ["pointerdown", "input"]) {

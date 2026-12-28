@@ -21,6 +21,11 @@
   --cue: #8a5200;
   --warn: #a83a25;
   --track: #dbe0e8;
+  --heat-0: #dbe0e8;
+  --heat-1: #8ea8df;
+  --heat-2: #6385d0;
+  --heat-3: #3a62bb;
+  --heat-4: #17398a;
   --thumb: #8b93a1;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%23545b67' stroke-width='1.2'/%3E%3C/svg%3E");
   --plate: #16171a;
@@ -60,6 +65,11 @@
   --cue: #f0ae4a;
   --warn: #ff9479;
   --track: #0a0c10;
+  --heat-0: #1c212a;
+  --heat-1: #35486f;
+  --heat-2: #4d6dac;
+  --heat-3: #7ea6f5;
+  --heat-4: #c3d7ff;
   --thumb: #5d6675;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%2398a1b0' stroke-width='1.2'/%3E%3C/svg%3E");
 }
@@ -975,6 +985,69 @@ button.about-link:not(:disabled):hover {
 .field-row select {
   flex: 1;
   min-width: 0;
+}
+
+/* 設定：見出しと「保存」は動かさず、間の項目だけをスクロールさせる（低い画面でも「保存」が見えるように） */
+#settings-dialog[open] {
+  display: flex;
+}
+
+#settings-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 左右の余白は、スクロールバーとフォーカスの枠の分をダイアログの余白から借りる */
+.settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -20px;
+  padding: 2px 20px;
+  overflow-y: auto;
+}
+
+#settings-form .dialog-actions {
+  margin-top: 12px;
+}
+
+#settings-error {
+  margin: 8px 0 0;
+}
+
+/* 項目名を左、欄を右に置く。説明は欄の下 */
+.setting {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 8px;
+}
+
+.setting > .note {
+  grid-column: 2;
+  margin-top: 2px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+#db-settings > summary {
+  width: fit-content;
+  padding: 4px 0;
+}
+
+#db-settings[open] > summary {
+  margin-bottom: 4px;
+}
+
+#db-settings .manual-key {
+  margin-bottom: 8px;
 }
 
 .note {

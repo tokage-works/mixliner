@@ -56,13 +56,15 @@ struct HostState {
     /// セトリ編集・画像化の撮影と静止画
     captures: Vec<(Clip, Scale)>,
     freezes: Vec<bool>,
-    /// よく掛けた曲の撮影と静止画
+    /// Rewind の撮影と静止画
     ranking_captures: Vec<(Clip, Scale)>,
     ranking_freezes: Vec<bool>,
     /// capture に渡されたウィンドウの種類（呼ばれた順）
     capture_windows: Vec<WindowKind>,
     open_ranking_fails: bool,
     ranking_open: bool,
+    shown_sessions: Vec<String>,
+    show_session_fails: bool,
     ranking_serials: Vec<u64>,
     open_templates_fails: bool,
     templates_open: bool,
@@ -212,6 +214,14 @@ impl Host for FakeHost {
 
     fn ranking_is_open(&self) -> bool {
         self.with(|s| s.ranking_open)
+    }
+
+    fn show_session(&self, key: &str) -> bool {
+        self.run_hook();
+        self.with(|s| {
+            s.shown_sessions.push(key.to_string());
+            !s.show_session_fails
+        })
     }
 
     fn capture(
@@ -494,7 +504,7 @@ fn dispatch_matches_command_lists() {
     let env = Env::new();
     assert_eq!(MAIN_COMMANDS.len(), 20);
     assert_eq!(PREVIEW_COMMANDS.len(), 12);
-    assert_eq!(RANKING_COMMANDS.len(), 6);
+    assert_eq!(RANKING_COMMANDS.len(), 7);
     assert_eq!(TEMPLATES_COMMANDS.len(), 13);
     for name in MAIN_COMMANDS {
         assert!(
@@ -638,6 +648,7 @@ fn status_reports_played_time_from_rekordbox_settings() {
         [
             "version",
             "build",
+            "theme",
             "source",
             "key",
             "playedTime",
@@ -3482,8 +3493,13 @@ fn theme_setting_is_applied_when_it_changes() {
     let env = Env::new();
     let themes = || env.host.with(|s| s.themes.clone());
     assert_eq!(env.app.theme(), ThemeChoice::System);
+    assert_eq!(env.app.get_status()["theme"], "system");
+    env.app.set_settings(&json!({"djName": "DJ"}));
+    // メニューからはテーマだけを渡す。ほかの設定は変わらない
     let result = env.app.set_settings(&json!({"theme": "dark"}));
     assert_eq!(result["settings"]["theme"], "dark");
+    assert_eq!(result["settings"]["djName"], "DJ");
+    assert_eq!(env.app.get_status()["theme"], "dark");
     assert_eq!(env.app.theme(), ThemeChoice::Dark);
     assert_eq!(themes(), [ThemeChoice::Dark]);
     // 同じ値、ほかの項目、知らない値では、ウィンドウに触れない
@@ -4460,7 +4476,7 @@ fn preview_templates_are_grouped_by_the_meta() {
     assert_eq!(all, flat);
 }
 
-// ---- よく掛けた曲 ----
+// ---- Rewind（1 年のまとめ、よく掛けた曲） ----
 
 fn ranking_entries(result: &Value) -> Vec<Value> {
     result["entries"].as_array().unwrap().clone()
@@ -4539,17 +4555,17 @@ fn get_ranking_counts_sets_in_a_year() {
     assert_eq!(result["heading"], "2026 年によく掛けた曲");
     assert_eq!(result["periodLabel"], "2026/01/01〜2026/12/31");
     assert_eq!(result["source"], "rekordbox の履歴");
-    assert_eq!(result["template"], "chart");
+    assert_eq!(result["template"], "numbers");
     assert_eq!(result["count"], 10);
     assert_eq!(result["counts"], json!([10, 20, 30]));
     assert!(result["warnings"].as_array().unwrap().is_empty());
     assert!(result["width"].as_i64().unwrap() >= 320);
     let templates = result["templates"].as_array().unwrap();
     let names: Vec<&str> = templates.iter().map(|t| str_of(t, "name")).collect();
-    assert_eq!(names, ["chart", "kawaii", "podium", "swing"]);
+    assert_eq!(names, ["numbers", "record", "bpmkey", "titles"]);
     assert!(templates.iter().all(|t| !str_of(t, "label").is_empty()));
     let html = str_of(&result, "html");
-    assert!(html.contains("2026 年によく掛けた曲"), "{html}");
+    assert!(html.contains("Rewind"), "{html}");
     assert!(!html.contains("{{"));
 
     let entries = ranking_entries(&result);
@@ -4585,6 +4601,103 @@ fn get_ranking_counts_sets_in_a_year() {
     env.app.set_settings(&json!({"keyNotation": "classic"}));
     let classic = env.app.get_ranking(&json!({"period": 2026}));
     assert_eq!(ranking_entries(&classic)[2]["key"], "Am");
+}
+
+#[test]
+fn get_ranking_returns_the_rewind_of_the_year() {
+    let env = Env::new();
+    let result = env.app.get_ranking(&json!({"period": "2026"}));
+    let rewind = &result["rewind"];
+    assert_eq!(rewind["heading"], "Rewind 2026");
+    assert_eq!(rewind["calendar"]["first"], "2026-01-01");
+    // 今日より後は出さない
+    assert!(str_of(&rewind["calendar"], "last") <= "2026-12-31");
+    let days = rewind["calendar"]["days"].as_array().unwrap();
+    assert!(!days.is_empty());
+    let dates: Vec<&str> = days.iter().map(|d| str_of(d, "date")).collect();
+    assert!(dates.windows(2).all(|pair| pair[0] < pair[1]), "{dates:?}");
+    let djs: i64 = days.iter().map(|d| d["djs"].as_i64().unwrap()).sum();
+    assert_eq!(rewind["djs"], djs);
+    assert!(djs > 0, "{rewind}");
+    for day in days {
+        assert!((1..=4).contains(&day["level"].as_i64().unwrap()), "{day}");
+        assert_eq!(day["djs"] == 0, day["level"] == 1, "{day}");
+        assert!(day["songs"].as_i64().unwrap() > 0);
+    }
+    assert!(rewind["songs"].as_i64().unwrap() >= result["trackCount"].as_i64().unwrap());
+    assert!(rewind["previous"].is_null());
+    assert!(!rewind["artists"].as_array().unwrap().is_empty());
+    // ジャンルは rekordbox の欄が当てにならないので出さない
+    assert!(rewind.get("genres").is_none());
+    assert!(rewind["records"]["longest"]["time"].is_string());
+    assert_eq!(rewind["records"]["month"]["year"], 2026);
+    assert_eq!(rewind["career"]["djs"], rewind["djs"]);
+    assert_eq!(rewind["career"]["years"].as_array().unwrap().len(), 1);
+
+    // 履歴の無い年は、活動歴だけが残る
+    let empty = env.app.get_ranking(&json!({"period": "2024"}));
+    assert_eq!(empty["rewind"]["djs"], 0);
+    assert_eq!(empty["rewind"]["calendar"]["days"], json!([]));
+    assert_eq!(empty["rewind"]["calendar"]["last"], "2024-12-31");
+    assert!(empty["rewind"]["records"]["longest"].is_null());
+    assert_eq!(empty["rewind"]["career"], rewind["career"]);
+    let recent = env.app.get_ranking(&json!({}));
+    assert_eq!(recent["rewind"]["heading"], "Rewind 直近 1 年");
+}
+
+#[test]
+fn open_ranking_day_shows_a_history_of_the_calendar() {
+    let env = Env::new();
+    assert_eq!(
+        env.app.open_ranking_day(&json!("orphan"))["reason"],
+        "no_ranking"
+    );
+    let result = env.app.get_ranking(&json!({"period": "2026"}));
+    let days = result["rewind"]["calendar"]["days"].as_array().unwrap();
+    let keys: Vec<String> = days.iter().map(|d| str_of(d, "key").to_string()).collect();
+    for key in &keys {
+        assert_eq!(env.app.open_ranking_day(&json!(key)), json!({"ok": true}));
+    }
+    assert_eq!(env.host.with(|st| st.shown_sessions.clone()), keys);
+    // カレンダーに無い履歴、形の違うものは受けない
+    for bad in [json!("h:nothing"), json!("DAY1"), json!(1), json!(null)] {
+        assert_eq!(env.app.open_ranking_day(&bad)["reason"], "bad_request");
+    }
+    // 開くのは、メインの一覧にある履歴
+    let listed = env.app.list_sessions();
+    let listed: Vec<&str> = listed["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| str_of(s, "key"))
+        .collect();
+    assert!(keys.iter().all(|key| listed.contains(&key.as_str())));
+    env.host.with(|st| st.show_session_fails = true);
+    assert_eq!(
+        env.app.open_ranking_day(&json!(keys[0]))["reason"],
+        "open_failed"
+    );
+}
+
+#[test]
+fn open_ranking_day_stops_when_the_main_window_shows_other_data() {
+    let env = Env::new();
+    let first_key = |result: &Value| result["rewind"]["calendar"]["days"][0]["key"].clone();
+    let from_db = first_key(&env.app.get_ranking(&json!({"period": "2026"})));
+    let folder = export_month(&env, "2026-11");
+    assert_eq!(import(&env, &folder)["ok"], true);
+    assert_eq!(
+        env.app.open_ranking_day(&from_db)["reason"],
+        "source_changed"
+    );
+    let imported = first_key(&env.app.get_ranking(&json!({"period": "2026"})));
+    assert_eq!(env.app.open_ranking_day(&imported)["ok"], true);
+    assert_eq!(env.app.close_bundle()["ok"], true);
+    assert_eq!(
+        env.app.open_ranking_day(&imported)["reason"],
+        "source_changed"
+    );
+    assert_eq!(env.host.with(|st| st.shown_sessions.len()), 1);
 }
 
 #[test]
@@ -4636,40 +4749,46 @@ fn update_ranking_layout_saves_and_rerenders() {
         "no_ranking"
     );
     let first = env.app.get_ranking(&json!({"period": "2026"}));
-    let chart_html = str_of(&first, "html").to_string();
+    assert_eq!(first["template"], "numbers");
+    let first_html = str_of(&first, "html").to_string();
     let result = env
         .app
-        .update_ranking_layout(&json!({"template": "podium", "count": 20}));
+        .update_ranking_layout(&json!({"template": "record", "count": 20}));
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result["template"], "podium");
+    assert_eq!(result["template"], "record");
     assert_eq!(result["count"], 20);
     assert_eq!(result["saved"], true);
-    assert_ne!(str_of(&result, "html"), chart_html);
+    assert_ne!(str_of(&result, "html"), first_html);
     assert!(result["width"].as_i64().unwrap() >= 320);
     // 設定に保存される（作り直したアプリでも同じ）
     let settings = env.app.get_settings();
-    assert_eq!(settings["settings"]["rankingTemplate"], "podium");
+    assert_eq!(settings["settings"]["rankingTemplate"], "record");
     assert_eq!(settings["settings"]["rankingCount"], 20);
     let again = env.restart().get_settings();
-    assert_eq!(again["settings"]["rankingTemplate"], "podium");
+    assert_eq!(again["settings"]["rankingTemplate"], "record");
     assert_eq!(again["settings"]["rankingCount"], 20);
     // 次の get_ranking にも効く
     let next = env.app.get_ranking(&json!({"period": "2026"}));
-    assert_eq!(next["template"], "podium");
+    assert_eq!(next["template"], "record");
     assert_eq!(next["count"], 20);
     // どちらか片方だけでもよい
     let only_count = env.app.update_ranking_layout(&json!({"count": 10}));
-    assert_eq!(only_count["template"], "podium");
+    assert_eq!(only_count["template"], "record");
     assert_eq!(only_count["count"], 10);
     // 不正な値は保存しない
     for bad in [
         json!({"template": "nope"}),
-        json!({"template": "../chart"}),
+        json!({"template": "chart"}),
+        json!({"template": "../record"}),
         json!({"template": 1}),
         json!({"count": 15}),
         json!({"count": "10"}),
         json!({"count": 10.5}),
-        json!({"template": "chart", "count": 99}),
+        json!({"template": "titles", "count": 99}),
+        json!({"heatmap": "year"}),
+        json!({"heatmap": 7}),
+        json!({"djs": "true"}),
+        json!({"template": "titles", "djs": 1}),
         json!(null),
         json!([]),
     ] {
@@ -4680,24 +4799,60 @@ fn update_ranking_layout_saves_and_rerenders() {
         );
     }
     let settings = env.app.get_settings();
-    assert_eq!(settings["settings"]["rankingTemplate"], "podium");
+    assert_eq!(settings["settings"]["rankingTemplate"], "record");
     assert_eq!(settings["settings"]["rankingCount"], 10);
 }
 
 #[test]
-fn unknown_saved_ranking_template_falls_back_to_chart() {
+fn unknown_saved_ranking_template_falls_back_to_the_first() {
     let env = Env::new();
     fs::create_dir_all(&env.ud).unwrap();
+    // 0.5.0 にあったテンプレート
     fs::write(
         env.ud.join("settings.json"),
-        r#"{"rankingTemplate": "gone", "rankingCount": 30}"#,
+        r#"{"rankingTemplate": "chart", "rankingCount": 30}"#,
     )
     .unwrap();
     let app = env.restart();
     let result = app.get_ranking(&json!({"period": "2026"}));
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result["template"], "chart");
+    assert_eq!(result["template"], "numbers");
     assert_eq!(result["count"], 30);
+}
+
+#[test]
+fn rewind_image_options_are_saved_and_rerendered() {
+    let env = Env::new();
+    let first = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(first["heatmap"], "auto");
+    assert_eq!(first["djs"], false);
+    let caption = |result: &Value| {
+        ["day", "week", "month"]
+            .into_iter()
+            .find(|unit| str_of(result, "html").contains(&format!("DJ time by {unit}")))
+    };
+    for unit in ["day", "week", "month"] {
+        let result = env.app.update_ranking_layout(&json!({"heatmap": unit}));
+        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(result["heatmap"], unit);
+        assert_eq!(caption(&result), Some(unit));
+    }
+    let off = env
+        .app
+        .update_ranking_layout(&json!({"heatmap": "off", "djs": true}));
+    assert_eq!(caption(&off), None);
+    assert_eq!(off["djs"], true);
+    // 次の起動でも同じ。ほかの設定は変わらない
+    let app = env.restart();
+    let again = app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(again["heatmap"], "off");
+    assert_eq!(again["djs"], true);
+    assert_eq!(again["template"], "numbers");
+    // 曲が少なくて図案がうまく出ないときは、一言を返す
+    let sparse = app.update_ranking_layout(&json!({"template": "bpmkey"}));
+    assert!(str_of(&sparse, "note").contains("BPM とキー"), "{sparse}");
+    let numbers = app.update_ranking_layout(&json!({"template": "numbers"}));
+    assert!(numbers["note"].is_null());
 }
 
 #[test]
@@ -4765,7 +4920,7 @@ fn ranking_image_goes_through_the_ranking_window() {
     assert_eq!(fs::read(&target).unwrap(), PNG_BYTES);
     let call = env.host.with(|st| st.save_calls.last().cloned()).unwrap();
     assert_eq!(call.window, WindowKind::Ranking);
-    assert_eq!(call.file_name, "ranking_2026.png");
+    assert_eq!(call.file_name, "rewind_2026.png");
     assert_eq!(call.extension, "png");
     // ウィンドウの種類が撮影に渡る。セトリ側には入らない
     assert_eq!(
@@ -4784,7 +4939,7 @@ fn ranking_image_goes_through_the_ranking_window() {
         .unwrap()
         .file_name;
     assert!(
-        name.starts_with("ranking_recent_") && name.ends_with(".png") && name.len() == 27,
+        name.starts_with("rewind_recent_") && name.ends_with(".png") && name.len() == 26,
         "{name}"
     );
 

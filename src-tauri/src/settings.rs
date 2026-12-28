@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use crate::jscompat::{is_js_whitespace, py_strip};
 use crate::json_file::{read_json_detailed, write_file_atomic, JsonRead};
 use crate::logs;
+use crate::rewind::HeatmapUnit;
 use crate::timing::{is_known_zone, DEFAULT_TIME_ZONE};
 
 /// rekordbox の再生時間設定の範囲（設定ファイルの正規表現と同じく 4 桁まで）
@@ -32,7 +33,7 @@ pub const PREVIEW_COLUMNS_MAX: usize = 64;
 pub const PREVIEW_WIDTH_MIN: i64 = 16;
 pub const PREVIEW_WIDTH_MAX: i64 = 2000;
 pub const KEY_NOTATIONS: [&str; 2] = ["alphanumeric", "classic"];
-/// よく掛けた曲のランキングに出せる件数
+/// よく掛けた曲のテキストに出せる件数
 pub const RANKING_COUNTS: [i64; 3] = [10, 20, 30];
 
 /// 鍵の取得元は https の URL だけ（Now Playing の settings.py と同じ判定）。
@@ -151,10 +152,14 @@ pub struct Settings {
     pub preview_layouts: Vec<(String, PreviewLayout)>,
     /// キーの表記（"alphanumeric" = 8A、"classic" = Am）。メイン画面の一覧とセトリに使う
     pub key_notation: String,
-    /// よく掛けた曲のランキングで選んでいる同梱のテンプレートの名前
+    /// Rewind の画像で選んでいる同梱のテンプレートの名前
     pub ranking_template: String,
-    /// ランキングに出す件数（RANKING_COUNTS のどれか）
+    /// よく掛けた曲のテキストに出す件数（RANKING_COUNTS のどれか）
     pub ranking_count: i64,
+    /// Rewind の画像のヒートマップの 1 マス
+    pub rewind_heatmap: HeatmapUnit,
+    /// Rewind の画像に DJ した回数を入れる
+    pub rewind_djs: bool,
     /// 画面のテーマ
     pub theme: ThemeChoice,
 }
@@ -188,6 +193,11 @@ impl Settings {
         map.insert("keyNotation".to_string(), text(&self.key_notation));
         map.insert("rankingTemplate".to_string(), text(&self.ranking_template));
         map.insert("rankingCount".to_string(), Value::from(self.ranking_count));
+        map.insert(
+            "rewindHeatmap".to_string(),
+            text(self.rewind_heatmap.as_str()),
+        );
+        map.insert("rewindDjs".to_string(), Value::Bool(self.rewind_djs));
         map.insert("theme".to_string(), text(self.theme.as_str()));
         Value::Object(map)
     }
@@ -228,8 +238,10 @@ pub fn default_settings() -> Settings {
         preview_template: "default".to_string(),
         preview_layouts: Vec::new(),
         key_notation: KEY_NOTATIONS[0].to_string(),
-        ranking_template: "chart".to_string(),
+        ranking_template: "numbers".to_string(),
         ranking_count: RANKING_COUNTS[0],
+        rewind_heatmap: HeatmapUnit::default(),
+        rewind_djs: false,
         theme: ThemeChoice::default(),
     }
 }
@@ -364,6 +376,16 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
         if RANKING_COUNTS.contains(&count) {
             result.ranking_count = count;
         }
+    }
+    if let Some(unit) = raw
+        .get("rewindHeatmap")
+        .and_then(Value::as_str)
+        .and_then(HeatmapUnit::parse)
+    {
+        result.rewind_heatmap = unit;
+    }
+    if let Some(shown) = raw.get("rewindDjs").and_then(Value::as_bool) {
+        result.rewind_djs = shown;
     }
     if let Some(theme) = raw
         .get("theme")
@@ -637,14 +659,27 @@ mod tests {
     #[test]
     fn ranking_settings_validation() {
         let d = default_settings();
-        assert_eq!(d.ranking_template, "chart");
+        assert_eq!(d.ranking_template, "numbers");
         assert_eq!(d.ranking_count, 10);
-        let got = norm(json!({"rankingTemplate": "podium", "rankingCount": 30}));
-        assert_eq!(got.ranking_template, "podium");
+        assert_eq!(d.rewind_heatmap, HeatmapUnit::Auto);
+        assert!(!d.rewind_djs);
+        let got = norm(json!({"rankingTemplate": "record", "rankingCount": 30}));
+        assert_eq!(got.ranking_template, "record");
         assert_eq!(got.ranking_count, 30);
         let mut base = default_settings();
-        base.ranking_template = "swing".to_string();
+        base.ranking_template = "titles".to_string();
         base.ranking_count = 20;
+        base.rewind_heatmap = HeatmapUnit::Week;
+        base.rewind_djs = true;
+        for unit in HeatmapUnit::ALL {
+            let got = norm(json!({"rewindHeatmap": unit.as_str()}));
+            assert_eq!(got.rewind_heatmap, unit);
+        }
+        for bad in [json!(null), json!("year"), json!("Day"), json!(1)] {
+            let got = normalize(&json!({"rewindHeatmap": bad, "rewindDjs": bad}), &base);
+            assert_eq!(got.rewind_heatmap, HeatmapUnit::Week, "{bad}");
+            assert!(got.rewind_djs, "{bad}");
+        }
         for bad in [
             json!(null),
             json!(1),
@@ -655,7 +690,7 @@ mod tests {
             json!("a\n"),
         ] {
             let got = normalize(&json!({"rankingTemplate": bad}), &base);
-            assert_eq!(got.ranking_template, "swing", "{bad}");
+            assert_eq!(got.ranking_template, "titles", "{bad}");
         }
         for bad in [
             json!(null),
@@ -901,8 +936,10 @@ mod tests {
     }
   },
   "keyNotation": "classic",
-  "rankingTemplate": "chart",
+  "rankingTemplate": "numbers",
   "rankingCount": 10,
+  "rewindHeatmap": "auto",
+  "rewindDjs": false,
   "theme": "dark"
 }
 "##;
@@ -964,8 +1001,10 @@ mod tests {
   "previewTemplate": "default",
   "previewLayouts": {},
   "keyNotation": "alphanumeric",
-  "rankingTemplate": "chart",
+  "rankingTemplate": "numbers",
   "rankingCount": 10,
+  "rewindHeatmap": "auto",
+  "rewindDjs": false,
   "theme": "system"
 }
 "##;
@@ -1004,6 +1043,8 @@ mod tests {
                 "keyNotation",
                 "rankingTemplate",
                 "rankingCount",
+                "rewindHeatmap",
+                "rewindDjs",
                 "theme"
             ]
         );

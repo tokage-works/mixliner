@@ -26,7 +26,7 @@ const DEMO_DB = join(DEBUG, "examples", "demo_db.exe");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 開いている画面のうち、被験者に見せる 1 つ。子ウィンドウ（セトリ編集・画像化、テンプレートの管理、よく掛けた曲）が開いていればそれ。
+// 開いている画面のうち、被験者に見せる 1 つ。子ウィンドウ（セトリ編集・画像化、テンプレートの管理、Rewind）が開いていればそれ。
 // pick は 1 つずつ判定する関数なので、一覧は同期で読み、少しのあいだ覚える。
 let listed = { at: 0, best: null };
 function bestTarget() {

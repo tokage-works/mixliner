@@ -23,6 +23,7 @@ pub mod model;
 pub mod net;
 pub mod ranking;
 pub mod rb;
+pub mod rewind;
 pub mod runtime;
 pub mod secure_store;
 pub mod settings;

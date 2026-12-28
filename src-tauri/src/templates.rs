@@ -37,10 +37,10 @@ pub fn bundled() -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// 同梱のランキングのテンプレート（名前, 中身）。名前の順。改行は LF にそろえてある。
+/// 同梱の Rewind の画像のテンプレート（名前, 中身）。図案の計算は `export::rewind_image`。
 /// ユーザーのフォルダのものは受けない。
-pub fn bundled_ranking() -> Vec<(&'static str, String)> {
-    BUNDLED_RANKING_TEMPLATES
+pub fn bundled_rewind() -> Vec<(&'static str, String)> {
+    BUNDLED_REWIND_TEMPLATES
         .iter()
         .map(|(name, text)| (*name, normalize_newlines(text)))
         .collect()
@@ -119,19 +119,6 @@ mod tests {
         let mut sorted = names.clone();
         sorted.sort();
         assert_eq!(names, sorted);
-    }
-
-    #[test]
-    fn bundled_ranking_templates_include_the_shipped_ones() {
-        let names: Vec<String> = bundled_ranking()
-            .iter()
-            .map(|(name, _)| name.to_string())
-            .collect();
-        assert_eq!(names, ["chart", "kawaii", "podium", "swing"]);
-        for (name, text) in bundled_ranking() {
-            assert!(!text.contains(CR), "{name} に CR が残っている");
-            assert_eq!(crate::export::html::template_problem(&text), None, "{name}");
-        }
     }
 
     #[test]

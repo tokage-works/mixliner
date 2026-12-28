@@ -1,5 +1,5 @@
-/* よく掛けた曲のウィンドウ。上のバー、タブ、倍率、画像の枠は preview.css と同じ作りなので、
-   ここでは共通の部分を同じ書き方で足し、一覧の表だけを足す。トークンは styles.css のものだけを使う */
+/* Rewind のウィンドウ。上のバー、タブ、倍率、画像の枠は preview.css と同じ作りなので、
+   ここでは共通の部分を同じ書き方で足し、まとめと一覧の表だけを足す。トークンは styles.css のものだけを使う */
 
 html,
 body.ranking {
@@ -35,6 +35,11 @@ body.capturing .toast {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
+}
+
+/* 期間と同じ行に続けて並べる */
+#image-fields:not([hidden]) {
+  display: contents;
 }
 
 .pv-field {
@@ -126,6 +131,270 @@ body.capturing .toast {
   pointer-events: none;
   outline: 1px solid var(--line);
   background: var(--surface);
+}
+
+/* ---- まとめ ---- */
+.rw {
+  display: grid;
+  gap: 28px;
+  max-width: 1080px;
+  padding: 8px 16px 24px;
+}
+
+.rw > * {
+  min-width: 0;
+}
+
+.rw h1,
+.rw h2,
+.rw p,
+.rw dl,
+.rw dd,
+.rw ol {
+  margin: 0;
+  padding: 0;
+}
+
+.rw h1 {
+  font: 600 28px/1.3 var(--font-heading);
+}
+
+.rw h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rw .note {
+  margin-top: 4px;
+}
+
+.rw-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+}
+
+.rw .rw-totals {
+  margin-top: 12px;
+}
+
+.rw dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rw-totals b {
+  font: 600 32px/1.25 var(--font-heading);
+}
+
+.rw-totals span {
+  color: var(--muted);
+}
+
+/* 1 マスは幅に合わせて最大 16px。1 列目は曜日 */
+.cal {
+  display: grid;
+  grid-template-columns: 20px repeat(var(--weeks, 53), minmax(0, 16px));
+  gap: 3px;
+}
+
+.cal-label {
+  align-self: center;
+  overflow: visible;
+  color: var(--muted);
+  font-size: 11px;
+  /* 小さいマスの行を、文字の高さで広げない */
+  height: 0;
+  line-height: 0;
+  white-space: nowrap;
+}
+
+.cal-month {
+  height: auto;
+  line-height: 16px;
+}
+
+.cal-day {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--heat-0);
+  /* 貼り付いているバーの下に隠れないように */
+  scroll-margin-top: calc(var(--bar-height, 0px) + 8px);
+}
+
+.cal-day[data-level="1"],
+button.cal-day[data-level="1"]:not(:disabled):hover {
+  background: var(--heat-1);
+}
+
+.cal-day[data-level="2"],
+button.cal-day[data-level="2"]:not(:disabled):hover {
+  background: var(--heat-2);
+}
+
+.cal-day[data-level="3"],
+button.cal-day[data-level="3"]:not(:disabled):hover {
+  background: var(--heat-3);
+}
+
+.cal-day[data-level="4"],
+button.cal-day[data-level="4"]:not(:disabled):hover {
+  background: var(--heat-4);
+}
+
+button.cal-day:hover {
+  outline: 2px solid var(--fg);
+}
+
+.cal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cal-legend span {
+  margin: 0 5px;
+}
+
+.cal-legend .cal-day {
+  width: 12px;
+}
+
+.rw-tops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px 32px;
+}
+
+.rw-tops > section {
+  min-width: 0;
+}
+
+.rw-tops header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.rw-tops header span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rw-more {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.rw-tops li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 3px 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.rw-rank {
+  color: var(--muted);
+  text-align: right;
+}
+
+.rw-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rw-name small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.rw-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px 24px;
+}
+
+.rw .rw-records {
+  margin-top: 8px;
+}
+
+.rw-records dd {
+  font: 600 18px/1.4 var(--font-heading);
+}
+
+.rw-records small {
+  margin-left: 8px;
+  color: var(--muted);
+  font: 13px/1.4 var(--font-ui);
+}
+
+.rw-years {
+  display: grid;
+  max-width: 640px;
+  /* 行の余白の分だけ左へ出し、年の文字を見出しとそろえる */
+  margin: 8px 0 8px -8px;
+}
+
+.rw-years button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.rw-years button:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.rw-years button[aria-current] {
+  font-weight: 600;
+}
+
+.rw-bar::before {
+  display: block;
+  width: calc(var(--share) * 100%);
+  height: 12px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--wave);
+  content: "";
+}
+
+.rw-years button[aria-current] .rw-bar::before {
+  background: var(--accent);
+}
+
+.rw-years .rw-count {
+  text-align: right;
 }
 
 /* ---- 一覧 ---- */

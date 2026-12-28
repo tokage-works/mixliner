@@ -4,7 +4,7 @@ pub mod common;
 pub mod entities;
 pub mod html;
 pub mod mixcloud;
-pub mod ranking;
+pub mod rewind_image;
 pub mod tabular;
 pub mod template_ai;
 pub mod tracklist;

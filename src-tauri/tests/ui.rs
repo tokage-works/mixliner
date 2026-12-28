@@ -189,6 +189,7 @@ fn preview_js_parses() {
 
 #[test]
 fn ranking_js_parses() {
+    node_check("calendar.js");
     node_check("ranking.js");
 }
 

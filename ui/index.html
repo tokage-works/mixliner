@@ -105,93 +105,90 @@
     <dialog id="settings-dialog" class="dialog">
       <form id="settings-form" method="dialog">
         <h2>設定</h2>
-        <label class="field">
-          画面のテーマ
-          <select id="theme">
-            <option value="system">Windows の設定に合わせる</option>
-            <option value="light">ライト</option>
-            <option value="dark">ダーク</option>
-          </select>
-        </label>
-        <fieldset>
-          <legend>再生時間設定（履歴に記録されるまでの秒数）</legend>
-          <label class="choice">
-            <input type="radio" name="played-mode" value="file" />
-            <span id="played-file-label">rekordbox の設定を使う</span>
-          </label>
-          <label class="choice">
-            <input type="radio" name="played-mode" value="manual" />
-            手動で指定
-            <input type="text" id="played-manual" inputmode="numeric" maxlength="4" />
-            秒
-          </label>
-          <p class="note">
-            再生開始時刻は「履歴の記録時刻 − この秒数」で求めます。使った秒数は書き出したファイルに残します。
-          </p>
-        </fieldset>
-        <label class="field">
-          表示の時刻帯
-          <select id="time-zone">
-            <optgroup id="zones" label="よく使う">
-              <option>Asia/Tokyo</option>
-              <option>UTC</option>
-              <option>Asia/Seoul</option>
-              <option>Europe/London</option>
-              <option>Europe/Berlin</option>
-              <option>America/New_York</option>
-              <option>America/Los_Angeles</option>
-            </optgroup>
-          </select>
-        </label>
-        <label class="field">
-          DJ 名（Mixcloud CUE の PERFORMER、セトリの見出し）
-          <input type="text" id="dj-name" maxlength="200" spellcheck="false" />
-        </label>
-        <fieldset>
-          <legend>キーの表記（一覧とセトリ）</legend>
-          <label class="choice">
-            <input type="radio" name="key-notation" value="alphanumeric" />
-            数字（8A、12B）
-          </label>
-          <label class="choice">
-            <input type="radio" name="key-notation" value="classic" />
-            アルファベット（Am、F#）
-          </label>
-          <p class="note">CSV と JSON には rekordbox の値をそのまま書きます。</p>
-        </fieldset>
-        <label class="field">
-          master.db の場所（空なら自動）
-          <input type="text" id="db-path" spellcheck="false" />
-        </label>
-        <div class="field">
-          <label for="key-sources">鍵の取得元 URL（1 行に 1 つ、https のみ）</label>
-          <textarea id="key-sources" rows="3" spellcheck="false" aria-describedby="key-sources-note"></textarea>
-          <span id="key-sources-note" class="note">
-            保存済みの鍵と rekordbox の設定で開けないときだけアクセスします。取得した値は、実際に
-            master.db を開けた場合にだけ使います。
-          </span>
-        </div>
-        <fieldset>
-          <legend>データベースの鍵</legend>
-          <dl class="facts">
-            <dt>現在の取得元</dt>
-            <dd id="key-source">未取得</dd>
-            <dt>この PC への保存</dt>
-            <dd id="key-stored">保存なし</dd>
-          </dl>
-          <p id="key-no-encryption" class="note" hidden>
-            OS の暗号化機能を使えないため、鍵は保存しません。起動のたびに取得し直します。
-          </p>
-          <div id="manual-key" class="manual-key" hidden>
-            <label for="key-input">鍵を手動で入力</label>
-            <div class="manual-key-row">
-              <input id="key-input" type="password" spellcheck="false" autocomplete="off" />
-              <button type="button" id="key-submit">検証して使う</button>
+        <div id="settings-body" class="settings-body">
+          <fieldset>
+            <legend>再生時間設定（履歴に記録されるまでの秒数）</legend>
+            <div class="choices">
+              <label class="choice">
+                <input type="radio" name="played-mode" value="file" />
+                <span id="played-file-label">rekordbox の設定を使う</span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="played-mode" value="manual" />
+                手動で指定
+                <input type="text" id="played-manual" inputmode="numeric" maxlength="4" />
+                秒
+              </label>
             </div>
-            <span id="key-hint" class="note">自動で取得できなかったときだけ必要です。</span>
+            <p class="note">曲の開始時刻を「履歴の記録時刻 − この秒数」で求めます。</p>
+          </fieldset>
+          <div class="setting">
+            <label for="time-zone">表示の時刻帯</label>
+            <select id="time-zone">
+              <optgroup id="zones" label="よく使う">
+                <option>Asia/Tokyo</option>
+                <option>UTC</option>
+                <option>Asia/Seoul</option>
+                <option>Europe/London</option>
+                <option>Europe/Berlin</option>
+                <option>America/New_York</option>
+                <option>America/Los_Angeles</option>
+              </optgroup>
+            </select>
           </div>
-        </fieldset>
-        <p id="settings-error" class="error" hidden></p>
+          <div class="setting">
+            <label for="dj-name">DJ 名</label>
+            <input type="text" id="dj-name" maxlength="200" spellcheck="false" aria-describedby="dj-name-note" />
+            <p id="dj-name-note" class="note">Mixcloud CUE、セトリ、Rewind の画像に入ります。</p>
+          </div>
+          <div class="setting" role="radiogroup" aria-labelledby="key-notation-label" aria-describedby="key-notation-note">
+            <span id="key-notation-label">キーの表記</span>
+            <div class="choices">
+              <label class="choice">
+                <input type="radio" name="key-notation" value="alphanumeric" />
+                数字（8A、12B）
+              </label>
+              <label class="choice">
+                <input type="radio" name="key-notation" value="classic" />
+                アルファベット（Am、F#）
+              </label>
+            </div>
+            <p id="key-notation-note" class="note">一覧とセトリに使います（CSV と JSON は元の値）。</p>
+          </div>
+          <details id="db-settings">
+            <summary>データベースと鍵（自動で開けていれば変更は不要）</summary>
+            <div id="manual-key" class="manual-key" hidden>
+              <label for="key-input">鍵を手動で入力</label>
+              <div class="manual-key-row">
+                <input id="key-input" type="password" spellcheck="false" autocomplete="off" />
+                <button type="button" id="key-submit">検証して使う</button>
+              </div>
+              <span id="key-hint" class="note">自動で取得できなかったときだけ必要です。</span>
+            </div>
+            <dl class="facts">
+              <dt>鍵の取得元</dt>
+              <dd id="key-source">未取得</dd>
+              <dt>この PC への保存</dt>
+              <dd id="key-stored">保存なし</dd>
+            </dl>
+            <p id="key-no-encryption" class="note" hidden>
+              OS の暗号化機能を使えないため、鍵は保存しません。起動のたびに取得し直します。
+            </p>
+            <label class="field">
+              master.db の場所（空なら自動）
+              <input type="text" id="db-path" spellcheck="false" />
+            </label>
+            <div class="field">
+              <label for="key-sources">鍵の取得元 URL（1 行に 1 つ、https のみ）</label>
+              <textarea id="key-sources" rows="2" spellcheck="false" aria-describedby="key-sources-note"></textarea>
+              <span id="key-sources-note" class="note">
+                保存済みの鍵と rekordbox の設定で開けないときだけアクセスします。取得した値は、実際に
+                master.db を開けた場合にだけ使います。
+              </span>
+            </div>
+          </details>
+        </div>
+        <p id="settings-error" class="error" role="alert" hidden></p>
         <div class="dialog-actions">
           <button type="button" id="settings-cancel">キャンセル</button>
           <button type="submit" id="settings-save" class="primary" value="save">保存</button>

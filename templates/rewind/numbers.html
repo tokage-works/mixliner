@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:label" content="数字とヒートマップ">
+<title>Rewind {{period}}</title>
+<style>
+/* 数字を大きく並べ、DJ した時間のヒートマップを置く。黒に橙。図が無いとき（off）は文字を大きくして埋める */
+* { box-sizing: border-box; }
+html { background: #101113; }
+body { width: 1080px; margin: 0; background: #101113; color: #f5f5f6; font-family: Bahnschrift, "BIZ UDPGothic", "Yu Gothic UI", Meiryo, sans-serif; }
+h1, h2, p, ol { margin: 0; padding: 0; }
+li { list-style: none; }
+i { font-style: normal; }
+main { padding: 48px 64px 52px; }
+.hd { display: flex; justify-content: space-between; align-items: baseline; gap: 40px; font-size: 40px; line-height: 1.25; }
+h1 { font: inherit; font-weight: 600; white-space: nowrap; }
+h1 i { font-size: 32px; font-weight: 300; color: #a3a6ad; margin-left: .3em; }
+.hd p { min-width: 0; font-weight: 300; color: #a3a6ad; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack { margin: 22px 0 0 -6px; font-weight: 700; font-size: 150px; line-height: 1.03; letter-spacing: -.03em; }
+.stack span { display: block; white-space: nowrap; }
+.stack i { font-weight: 300; color: #a3a6ad; margin-left: .2em; }
+.four .stack { font-size: 124px; }
+section { margin-top: 38px; }
+h2 { font-size: 26px; font-weight: 300; color: #a3a6ad; margin-bottom: 6px; }
+.heat { margin-top: 34px; }
+svg { display: block; overflow: visible; }
+text { fill: #a3a6ad; font: 300 24px Bahnschrift; }
+.l0 { fill: #25272b; } .l1 { fill: #6e3510; } .l2 { fill: #b45210; } .l3 { fill: #f57c1c; } .l4 { fill: #ffc587; }
+.k0 { background: #25272b; } .k1 { background: #6e3510; } .k2 { background: #b45210; } .k3 { background: #f57c1c; } .k4 { background: #ffc587; }
+/* まだ来ていない日 */
+.f { fill: none; stroke: #2f3237; stroke-width: 2; }
+.cap { display: flex; align-items: center; justify-content: space-between; height: 40px; margin-bottom: 12px; font-size: 26px; font-weight: 300; color: #a3a6ad; }
+.cap h2 { margin: 0; }
+.key { display: flex; align-items: center; gap: 6px; font-size: 24px; }
+.key u { width: 22px; height: 22px; border-radius: 5px; }
+.key u:first-child { margin-left: 4px; }
+.key u:last-child { margin-right: 4px; }
+li { display: flex; align-items: baseline; gap: 20px; font-weight: 700; font-size: 39px; line-height: 1.29; white-space: nowrap; }
+li b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+li small { flex: none; max-width: 45%; font-size: 28px; font-weight: 300; color: #a3a6ad; overflow: hidden; text-overflow: ellipsis; }
+.n p { display: flex; flex-wrap: wrap; gap: 0 34px; font-weight: 700; font-size: 37px; line-height: 1.28; max-height: calc({{artist_lines}} * 1.28em); overflow: hidden; }
+.n span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n:not(:has(span)) { display: none; }
+.off main { padding: 64px 64px 76px; }
+.off .stack { font-size: 176px; margin-top: 34px; line-height: 1.08; }
+.off.four .stack { font-size: 148px; }
+.off section { margin-top: 60px; }
+.off li { font-size: 50px; line-height: 1.36; }
+.off h2 { font-size: 28px; margin-bottom: 10px; }
+.off small { font-size: 32px; }
+.off .n p { font-size: 46px; gap: 0 42px; }
+</style>
+</head>
+<body class="{{class}}">
+<main>
+<div class="hd"><h1>Rewind {{dates}}</h1><p style="font-size: {{dj_size}}px">{{dj}}</p></div>
+<p class="stack">{{stats}}</p>
+{{heatmap}}
+<section><h2>Most played</h2><ol>{{songs}}</ol></section>
+<section class="n"><h2>Artists</h2><p>{{artists}}</p></section>
+</main>
+</body>
+</html>

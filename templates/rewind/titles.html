@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="mixliner:width" content="1080">
+<meta name="mixliner:label" content="曲名">
+<title>Rewind {{period}}</title>
+<style>
+/* 掛けた曲の名前を敷き詰めた壁に、年を大きく抜く。青に桃色 */
+* { box-sizing: border-box; }
+html { background: #1b3fae; }
+body { position: relative; width: 1080px; height: {{height}}px; margin: 0; overflow: hidden; background: #1b3fae; color: #ffc2cc; font-family: Bahnschrift, "BIZ UDGothic", sans-serif; }
+svg { position: absolute; inset: 0; display: block; }
+.wall text { font: 600 {{wall_size}}px Bahnschrift, "BIZ UDGothic", sans-serif; font-stretch: condensed; font-kerning: none; fill: #fff; white-space: pre; }
+.wall .s { fill: #999; }
+.big text { font-family: Bahnschrift; font-weight: 700; }
+.solid { fill: #ffc2cc; }
+/* 大きな字の外と中の、曲名の色 */
+.ink { fill: #a9bdf5; }
+.cut { fill: #8a3a66; }
+p { margin: 0; }
+.row { position: absolute; left: 48px; right: 48px; display: flex; white-space: nowrap; line-height: 1; }
+.a { top: {{stats_top}}px; justify-content: space-between; font-size: 36px; font-weight: 600; }
+.a span { display: flex; align-items: baseline; gap: 10px; height: 74px; }
+.a b { font-size: 102px; font-weight: 700; line-height: 74px; }
+.d { top: {{dj_top}}px; justify-content: space-between; align-items: baseline; font-size: {{dj_size}}px; font-weight: 700; }
+.d b { overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: 700; }
+.d i, .k { font: 600 32px/1 Bahnschrift, "BIZ UDGothic", sans-serif; }
+.k { top: {{note_top}}px; }
+</style>
+</head>
+<body>
+<svg width="1080" height="{{height}}" viewBox="0 0 1080 {{height}}">
+<defs><mask id="w" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="{{height}}"><g class="wall">
+{{wall}}</g></mask></defs>
+<g class="big solid">{{rewind}}{{year}}</g>
+<g mask="url(#w)"><rect class="ink" width="1080" height="{{height}}"/><g class="big cut">{{year}}</g></g>
+</svg>
+<p class="row a">{{stats}}</p>
+<p class="row d"><b>{{dj}}</b>{{note}}</p>
+{{note_below}}
+</body>
+</html>
