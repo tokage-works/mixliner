@@ -1,7 +1,7 @@
 //! セトリ編集・画像化のウィンドウから呼ばれる処理（プレビューの描画、列の幅、編集、画像と HTML と
 //! テキストの形式の書き出し）。
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, Utc};
@@ -28,6 +28,8 @@ use crate::timing::{format_clock, format_offset, start_time, to_local};
 
 /// プレビューのタイトルの上限（文字数）
 const PREVIEW_TITLE_MAX: usize = 200;
+/// 曲や画像を複製せず、元の曲からの変更だけを直近の操作ごとに保持する
+const EDIT_HISTORY_LIMIT: usize = 100;
 /// 撮影する範囲の上限（px、倍率をかけた後）。大きすぎると WebView2 が撮れない
 const MAX_CAPTURE_WIDTH: f64 = 8000.0;
 const MAX_CAPTURE_HEIGHT: f64 = 32000.0;
@@ -45,7 +47,9 @@ pub(super) struct PreviewState {
     title: Option<String>,
     /// None なら設定の DJ 名
     dj_name: Option<String>,
-    edits: PreviewEdits,
+    edits: Arc<PreviewEdits>,
+    undo: VecDeque<Arc<PreviewEdits>>,
+    redo: Vec<Arc<PreviewEdits>>,
     /// 編集表に、まだ反映していない入力がある（画面が知らせる）
     typing: bool,
     artwork: Arc<ArtworkLoader>,
@@ -54,6 +58,67 @@ pub(super) struct PreviewState {
 }
 
 impl PreviewState {
+    /// 文字、経過、全件リセットをそれぞれ 1 操作とする。経過は表示文字列から逆算せず、
+    /// 後続曲のずれをマイクロ秒のまま復元する。失敗や同じ値の再入力では履歴を変えない。
+    fn edit(&mut self, options: &Map<String, Value>) -> Result<(), &'static str> {
+        let flag = |name| options.get(name) == Some(&Value::Bool(true));
+        if flag("undo") || flag("redo") {
+            if options.len() != 1 {
+                return Err("bad_request");
+            }
+            if flag("undo") {
+                if let Some(previous) = self.undo.pop_back() {
+                    self.redo.push(std::mem::replace(&mut self.edits, previous));
+                }
+            } else if let Some(next) = self.redo.pop() {
+                self.undo
+                    .push_back(std::mem::replace(&mut self.edits, next));
+            }
+            return Ok(());
+        }
+        let next = if flag("reset") {
+            PreviewEdits::default()
+        } else {
+            let index = options
+                .get("index")
+                .and_then(Value::as_u64)
+                .and_then(|index| usize::try_from(index).ok())
+                .ok_or("bad_request")?;
+            let mut edits = (*self.edits).clone();
+            match (options.get("field"), options.get("offset")) {
+                (Some(Value::String(field)), None) => {
+                    let value = options
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .ok_or("bad_request")?;
+                    edits.set_text(&self.tracks, index, field, value)?;
+                }
+                (None, Some(offset)) => {
+                    // 「+0:30」のような符号つきはずらす量、それ以外は経過そのもの
+                    let text = offset.as_str().unwrap_or("");
+                    if let Some(seconds) = parse_shift(text) {
+                        edits.shift(&self.tracks, self.base_index, index, seconds)?;
+                    } else if let Some(seconds) = parse_elapsed(text) {
+                        edits.set_offset(&self.tracks, self.base_index, index, seconds)?;
+                    } else {
+                        return Err("bad_offset");
+                    }
+                }
+                _ => return Err("bad_request"),
+            }
+            edits
+        };
+        if next != *self.edits {
+            if self.undo.len() == EDIT_HISTORY_LIMIT {
+                self.undo.pop_front();
+            }
+            self.undo
+                .push_back(std::mem::replace(&mut self.edits, Arc::new(next)));
+            self.redo.clear();
+        }
+        Ok(())
+    }
+
     /// 編集を当てた曲と、次の曲の時刻
     fn edited(&self) -> (Vec<PlayedTrack>, Vec<Option<DateTime<Utc>>>) {
         self.edits.apply(&self.tracks, &self.next_created_at)
@@ -317,7 +382,9 @@ impl Application {
                 base_index: selected.base_index,
                 title: selected.title,
                 dj_name: selected.dj_name,
-                edits: PreviewEdits::default(),
+                edits: Arc::default(),
+                undo: VecDeque::new(),
+                redo: Vec::new(),
                 typing: false,
                 artwork,
                 played,
@@ -387,6 +454,8 @@ impl Application {
             "djName": state.dj_name(&settings),
             "tracks": state.rows(played, &settings.display_time_zone),
             "edited": !state.edits.is_empty(),
+            "canUndo": !state.undo.is_empty(),
+            "canRedo": !state.redo.is_empty(),
             "formats": TEXT_FORMATS
                 .iter()
                 .filter_map(|id| format_spec(id).map(|spec| json!({"id": id, "label": spec.label})))
@@ -546,7 +615,7 @@ impl Application {
         !self.has_unsaved_edits() || self.host.confirm_discard(window, discard)
     }
 
-    /// 曲の文字か経過を編集する。`{index, field, value}`、`{index, offset}`、`{reset: true}`。
+    /// 曲の文字か経過を編集する。全件の reset、直前の操作の undo、redo も同じ順に処理する。
     /// 返り値は編集表の行（HTML は get_preview で作り直す）。
     pub fn edit_preview(&self, options: &Value) -> Value {
         sanitize(self.edit_preview_impl(options))
@@ -562,40 +631,7 @@ impl Application {
             let Some(preview) = guard.preview.as_mut() else {
                 return fail("no_preview");
             };
-            let result = if options.get("reset") == Some(&Value::Bool(true)) {
-                preview.edits = PreviewEdits::default();
-                Ok(())
-            } else {
-                let index = options
-                    .get("index")
-                    .and_then(Value::as_u64)
-                    .and_then(|index| usize::try_from(index).ok());
-                let original = Arc::clone(&preview.tracks);
-                match (index, options.get("field"), options.get("offset")) {
-                    (Some(index), Some(field), None) => {
-                        match (field.as_str(), options.get("value").and_then(Value::as_str)) {
-                            (Some(field), Some(value)) => {
-                                preview.edits.set_text(&original, index, field, value)
-                            }
-                            _ => Err("bad_request"),
-                        }
-                    }
-                    (Some(index), None, Some(offset)) => {
-                        // 「+0:30」のような符号つきはずらす量、それ以外は経過そのもの
-                        let base = preview.base_index;
-                        let text = offset.as_str().unwrap_or("");
-                        if let Some(seconds) = parse_shift(text) {
-                            preview.edits.shift(&original, base, index, seconds)
-                        } else if let Some(seconds) = parse_elapsed(text) {
-                            preview.edits.set_offset(&original, base, index, seconds)
-                        } else {
-                            Err("bad_offset")
-                        }
-                    }
-                    _ => Err("bad_request"),
-                }
-            };
-            if let Err(reason) = result {
+            if let Err(reason) = preview.edit(options) {
                 return fail(reason);
             }
             preview.clone()
@@ -605,6 +641,8 @@ impl Application {
             "ok": true,
             "tracks": state.rows(played, &settings.display_time_zone),
             "edited": !state.edits.is_empty(),
+            "canUndo": !state.undo.is_empty(),
+            "canRedo": !state.redo.is_empty(),
         })
     }
 

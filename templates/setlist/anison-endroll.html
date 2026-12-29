@@ -46,6 +46,17 @@ h1 { margin: 0; font-size: 36px; font-weight: 700; line-height: 1.25; letter-spa
 .by b { font-size: 21px; letter-spacing: .06em; }
 .by:has(b:empty) { visibility: hidden; }
 .next { font-family: "Yu Mincho", "BIZ UDPMincho", serif; font-weight: 600; font-size: 30px; line-height: 1; letter-spacing: .16em; }
+
+/* コンパクト版 */
+body { padding: 20px 24px; grid-template-columns: 192px 1fr; column-gap: 24px; }
+.stills { min-height: 108px; }
+.reel { row-gap: 10px; }
+.reel svg { width: 192px; height: 108px; }
+h1 { font-size: 29px; }
+.meta { margin: 6px 0 14px; }
+.last { margin-top: 12px; }
+.by b { font-size: 18px; }
+.next { font-size: 24px; }
 </style>
 </head>
 <body>

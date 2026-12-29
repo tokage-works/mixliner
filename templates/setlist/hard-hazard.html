@@ -63,6 +63,22 @@ h1 { margin: 0; padding: 20px 38px 20px; text-align: center; font-size: 34px; li
 .kn { display: inline-block; min-width: 2ch; text-align: right; }
 .kn:empty { display: none; }
 .bpm:not(:empty)::after { content: " BPM"; font-size: 12px; }
+
+/* コンパクト版 */
+body { min-height: 0; padding: 0 18px 0 0; display: grid; grid-template-columns: 200px minmax(0,1fr); grid-template-rows: auto 1fr; column-gap: 20px; }
+.post { position: relative; grid-row: span 2; width: 200px; padding: 18px 14px; }
+.list { padding-bottom: 16px; }
+.tri { padding: 8px; }
+.tri svg { width: 94px; height: 83px; margin-bottom: 4px; }
+.tri b { font-size: 28px; margin: 0; letter-spacing: 0; }
+.tri span { margin-top: 4px; font-size: 14px; }
+.work { margin-top: 18px; }
+.work div { min-height: 30px; }
+.work dt { width: 36px; font-size: 13px; }
+.work dd { font-size: 14px; padding: 4px; }
+header { margin: 16px 0 10px; }
+.cap { height: 40px; font-size: 27px; }
+h1 { padding: 10px 35px; font-size: 26px; }
 </style>
 </head>
 <body>

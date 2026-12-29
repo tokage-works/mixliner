@@ -26,47 +26,43 @@
             <p id="kind" class="note"></p>
           </div>
           <div class="tm-actions">
-            <button type="button" id="zoom" aria-pressed="false">実際の大きさ</button>
             <button type="button" id="rename" hidden>名前を変更…</button>
             <button type="button" id="delete" hidden>削除…</button>
-            <div class="tm-drop">
-              <button type="button" id="html-button" class="has-menu" aria-haspopup="true" aria-expanded="false" title="テンプレートの HTML を、自分で直すときに使う">HTML を書き出す</button>
-              <div id="html-menu" class="menu tm-drop-panel" role="menu" tabindex="-1" hidden></div>
-            </div>
           </div>
         </header>
+        <p id="broken" class="tm-broken" role="status" hidden></p>
         <div id="sample-box" class="tm-sample">
           <!-- テンプレートのスクリプトは動かさない。曲は架空のもの（Rust 側の sample.rs） -->
           <iframe id="sample" sandbox="allow-same-origin" tabindex="-1" title="見本"></iframe>
+          <button type="button" id="zoom" class="tm-zoom"></button>
         </div>
       </section>
 
-      <section class="tm-ai" aria-labelledby="ai-title">
-        <h2 id="ai-title">AI に頼んで作り変える</h2>
-        <p class="note">左で選んだテンプレートを元に、ChatGPT などの AI に自分用のものを作ってもらえます。色や雰囲気は大きく変えられるので、並べ方が近いものを選んでください。</p>
-        <ol class="tm-steps">
-          <li>
-            <label for="request" class="tm-step">変えたいことを書く</label>
-            <textarea id="request" rows="6" maxlength="4000" spellcheck="false" placeholder="例：全体を青と白の夏らしい色にして、曲名を大きくしてください。"></textarea>
-            <p class="tm-examples-label">押すと、例の文を足します</p>
-            <div id="examples" class="tm-examples"></div>
-          </li>
-          <li>
-            <span class="tm-step">依頼文をコピーして、AI に送る</span>
-            <div class="tm-buttons">
-              <button type="button" id="copy-prompt" class="primary">依頼文をコピー</button>
-              <button type="button" id="save-prompt">ファイルに保存…</button>
-            </div>
-            <p class="note">依頼文には、テンプレートの HTML と書き方の説明が入っています。曲や履歴の情報は入りません。</p>
-          </li>
-          <li>
-            <span class="tm-step">返ってきた答えを取り込む</span>
-            <div class="tm-buttons">
-              <button type="button" id="import">答えを貼り付けて取り込む…</button>
-            </div>
-          </li>
-        </ol>
-      </section>
+      <div class="tm-custom">
+        <section aria-labelledby="ai-title">
+          <h2 id="ai-title">AI を使ってカスタマイズ</h2>
+          <ol class="tm-steps">
+            <li>
+              <label for="request" class="tm-step">変えたいことを書く</label>
+              <textarea id="request" rows="5" maxlength="4000" spellcheck="false" placeholder="例：全体を青と白の夏らしい色にして、曲名を大きくしてください。"></textarea>
+              <div id="examples" class="tm-examples" role="group" aria-label="例の文を足す"></div>
+            </li>
+            <li>
+              <span class="tm-step">依頼文をコピーして、ChatGPT などに送る</span>
+              <button type="button" id="copy-prompt" class="primary" title="変えたいこと、テンプレートの HTML、書き方の説明をコピーする。曲や履歴の情報は入らない">依頼文をコピー</button>
+            </li>
+            <li>
+              <span class="tm-step">返ってきた答えを取り込む</span>
+              <button type="button" id="import">答えを貼り付け…</button>
+            </li>
+          </ol>
+        </section>
+        <section class="tm-hand" aria-labelledby="hand-title">
+          <h2 id="hand-title">HTML を自分で編集</h2>
+          <p id="hand-note" class="note"></p>
+          <button type="button" id="edit-html"></button>
+        </section>
+      </div>
     </main>
 
     <dialog id="import-dialog" class="dialog tm-import">
@@ -74,12 +70,9 @@
         <h2>テンプレートを取り込む</h2>
         <div class="tm-import-body">
           <div class="tm-import-left">
-            <label for="answer">AI の答えを、ここに貼り付けてください（Ctrl+V）。説明の文が混ざっていても構いません。</label>
+            <label for="answer">AI の答えを貼り付けてください（Ctrl+V）。説明の文が混ざっていても構いません。</label>
             <textarea id="answer" spellcheck="false"></textarea>
-            <div class="tm-buttons">
-              <button type="button" id="pick-file">ファイルから選ぶ…</button>
-              <button type="button" id="clear-answer" disabled>欄を空にする</button>
-            </div>
+            <button type="button" id="pick-file">ファイルから選ぶ…</button>
             <div id="review" class="tm-review" role="status" hidden>
               <p id="review-title"></p>
               <ul id="review-list"></ul>
@@ -90,8 +83,8 @@
             <p id="import-empty" class="note">貼り付けると、ここに見本が出ます。</p>
             <div id="import-box" class="tm-sample" hidden>
               <iframe id="import-sample" sandbox="allow-same-origin" tabindex="-1" title="取り込むテンプレートの見本"></iframe>
+              <button type="button" id="import-zoom" class="tm-zoom"></button>
             </div>
-            <button type="button" id="import-zoom" aria-pressed="false" hidden>実際の大きさ</button>
           </div>
         </div>
         <div class="tm-import-foot">

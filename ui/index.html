@@ -56,11 +56,20 @@
           </div>
         </div>
         <ul id="session-list" class="session-list"></ul>
+        <!-- Rewind（1 年のまとめ）への入口。履歴があるときだけ出し、一覧と一緒には流れない -->
+        <button type="button" id="rewind-link" class="rewind-link" hidden>
+          <svg class="rewind-icon" viewBox="0 0 22 16" width="22" height="16" aria-hidden="true">
+            <path fill="currentColor" d="M0 8 10 1v14zm11 0 10-7v14z" />
+          </svg>
+          <span id="rewind-name" class="rewind-name"></span>
+          <span id="rewind-meta" class="session-meta"></span>
+        </button>
       </aside>
 
       <section class="tracks" aria-labelledby="tracks-title">
         <div class="tracks-head">
           <h1 id="tracks-title">履歴を選んでください</h1>
+          <button type="button" id="edit-button" disabled title="選んだ曲をセトリ編集・画像化で開く">編集・画像化…</button>
           <button
             type="button"
             id="export-button"

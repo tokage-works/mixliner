@@ -1,5 +1,4 @@
-/* Rewind のウィンドウ。上のバー、タブ、倍率、画像の枠は preview.css と同じ作りなので、
-   ここでは共通の部分を同じ書き方で足し、まとめと一覧の表だけを足す。トークンは styles.css のものだけを使う */
+/* Rewind のウィンドウ。上のバーとタブはセトリ編集・画像化と共通の見た目にする。 */
 
 html,
 body.ranking {
@@ -34,7 +33,7 @@ body.capturing .toast {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: 8px 12px;
 }
 
 /* 期間と同じ行に続けて並べる */
@@ -80,60 +79,203 @@ body.capturing .toast {
   margin-left: auto;
 }
 
-.pv-scale {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* 折り返すときは DJ 回数・DJ 名・倍率を同じ行に置く。 */
+.rw-image-options {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+#djs {
   margin: 0;
-  padding: 0;
-  border: 0;
 }
 
-.pv-scale legend {
-  float: left;
-  padding: 0;
-  color: var(--muted);
-  white-space: nowrap;
+.pv-zoom {
+  margin-left: auto;
 }
 
-.pv-scale label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+#dj-dialog {
+  width: min(466px, calc(100vw - 32px));
+}
+
+#dj-dialog h2 {
+  margin-bottom: 4px;
+}
+
+#dj-note {
+  margin: 0 0 16px;
+}
+
+#dj-dialog .dialog-actions {
+  margin-top: 20px;
+}
+
+#dj-skip {
+  margin-right: auto;
 }
 
 .pv-info {
+  flex: 1;
+  min-width: 100px;
+  overflow: hidden;
   margin: 0;
   color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 3 枚で背景を共用する。選択中の背景と表示範囲の操作は同じ形にそろえる。 */
+.rw-options {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  background: var(--track);
+  border-radius: 6px;
+}
+
+.rw-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 10px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.rw-options button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--surface);
+  border-color: var(--stroke);
+}
+
+#scene button::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+[data-scene="night"]::before {
+  background: linear-gradient(150deg, #091635, #524178 55%, #ffc488);
+}
+[data-scene="noon"]::before {
+  background: linear-gradient(165deg, #0374c5, #77caff 62%, white 85%);
+}
+[data-scene="dusk"]::before {
+  background: linear-gradient(155deg, #865188, #e5676d 50%, #ffcf58);
 }
 
 .pv-stage {
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--bar-height, 0px));
+  padding: 6px 16px 12px;
+  gap: 12px;
 }
 
-.pv-stage.is-offstage {
-  position: fixed;
-  top: 0;
-  left: -100000px;
-  visibility: hidden;
+#image-empty {
+  margin: auto;
+}
+
+#image-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+}
+
+#parts {
+  align-self: center;
+}
+
+#parts button {
+  padding-inline: 16px;
+}
+
+#parts button span {
+  color: var(--muted);
+  font: 12px var(--font-code);
+}
+
+#parts button[aria-pressed="true"] span {
+  color: var(--accent);
 }
 
 .pv-canvas {
   position: relative;
-  width: max-content;
+  flex: none;
+  width: var(--preview-width, 0px);
+  height: var(--preview-height, 0px);
+  margin: auto;
+  overflow: clip;
 }
 
 #frame {
-  display: block;
-  border: 0;
-  /* 見るだけの枠。マウスを受けると、フォーカスが枠の中へ移って F5 などが画面に届かず、
-     テンプレートのリンクも動いてしまう */
+  display: flex;
+  width: max-content;
   pointer-events: none;
-  outline: 1px solid var(--line);
-  background: var(--surface);
+  transform: scale(var(--preview-scale, 1)) translateX(var(--preview-left, 0px));
+  transform-origin: top left;
 }
 
-/* ---- まとめ ---- */
+#frame canvas {
+  display: block;
+  flex: none;
+}
+
+#zoom-image,
+#zoom-image:not(:disabled):hover {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  outline-offset: -3px;
+  cursor: zoom-in;
+}
+
+#zoom-image.enlarged,
+#zoom-image.enlarged:not(:disabled):hover {
+  cursor: zoom-out;
+}
+
+/* 撮影は常に全景の左上から。表示中の 1 枚の位置、拡大率、スクロールには依存しない。 */
+body.capturing .pv-stage,
+body.capturing #image-view,
+body.capturing .pv-canvas {
+  display: block;
+  width: max-content;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+body.capturing #frame {
+  transform: none;
+}
+
+body.capturing #zoom-image,
+body.capturing #parts {
+  display: none;
+}
+
+@media (max-width: 1070px) {
+  .pv-row { gap: 6px 8px; }
+  .pv-field { gap: 4px; }
+  .pv-tabs button, .rw-options button { padding-inline: 8px; }
+}
+@media (max-width: 720px) {
+  #parts button { padding-inline: 8px; }
+  #parts button span { display: none; }
+  .pv-actions { flex-wrap: wrap; }
+}
+
+/* ---- データ ---- */
 .rw {
   display: grid;
   gap: 28px;

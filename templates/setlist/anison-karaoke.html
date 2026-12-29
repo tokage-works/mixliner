@@ -54,6 +54,24 @@ tbody tr:first-child .no::before { content: "演奏中"; font-size: 14px; }
 .kn:empty { display: none; }
 .keys { flex: 1; min-width: 100px; }
 .keys svg { display: block; width: 116px; height: 486px; margin: 0 auto; }
+
+/* コンパクト版 */
+body { padding: 12px; }
+.tv { border-width: 6px 6px 9px; border-radius: 7px; }
+.tv > .pitch { height: 32px; }
+.tv > .view { left: auto; right: 0; width: 462px; height: auto; bottom: -37px; opacity: .85;
+  mask-image: linear-gradient(90deg, transparent, black 10%); }
+.lyric { min-height: 114px; padding: 36px 18px 7px; }
+.line { font-size: 36px; }
+.line > *, .line > .sung { -webkit-text-stroke-width: 6px; }
+.credit { margin-top: 3px; font-size: 16px; -webkit-text-stroke-width: 4px; }
+.pad { margin-top: 8px; padding: 8px; border-radius: 11px; border-bottom-width: 4px; }
+.keys { display: none; }
+.tabs span, .tabs .on { padding: 4px 18px; font-size: 15px; }
+.tabs b { font-size: 18px; }
+table { width: 1038px; }
+th[data-col="title"] { width: 522px; }
+th[data-col="artist"] { width: 284px; }
 </style>
 </head>
 <body>

@@ -72,6 +72,21 @@ td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="c
 /* 門型の柱は街の手前を通り、高架の壁まで下りる */
 body::after { content: ""; position: absolute; left: 0; right: 0; bottom: 40px; height: 70px; background: var(--post); }
 .town { display: block; width: calc(100% + 60px); height: 104px; margin: 6px -30px 0; }
+
+/* コンパクト版 */
+body { padding-top: 15px; }
+header { min-height: 96px; padding: 8px 20px; gap: 16px; }
+.shield { width: 68px; height: 73px; }
+.shield svg { width: 100%; height: 100%; }
+.shield b { font-size: 32px; top: 25px; }
+.shield i { top: 6px; font-size: 12px; }
+h1 { font-size: 37px; }
+.meta { margin-top: 4px; font-size: 17px; }
+.up { width: 74px; height: 72px; }
+.beam { height: 19px; margin: 3px 0; }
+body::after { bottom: 20px; height: 40px; }
+.town { height: 59px; margin-top: 3px; }
+th[data-col="index"] { padding-left: 44px; }
 </style>
 </head>
 <body>

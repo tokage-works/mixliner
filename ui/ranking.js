@@ -1,6 +1,4 @@
-// Rewind（1 年のまとめ）のウィンドウ。Rust 側の関数は Tauri の invoke で呼ぶ（app/mod.rs の RANKING_COMMANDS、
-// capabilities と一致させる）。集計、HTML、テキストは Rust 側で作る。ここでは入力の受け渡し、まとめと一覧と枠の表示、
-// 撮影する範囲だけを扱う。画像の枠の描き方と撮影の手順は preview.js と同じ（列幅のつまみは無い）。
+// Rewind（1 年のまとめ）。集計と設定の保存、撮影を Rust に頼み、3 枚組は rewind-art.js で描く。
 "use strict";
 
 // common.js の COMMON_REASONS に、この画面だけの文を足す
@@ -14,11 +12,11 @@ const REASONS = {
   busy: "DB が使用中です。少し待ってから再読み込みしてください。",
   io_error: "DB を読めませんでした。",
   no_ranking: "まだ集計がありません。F5 で読み直してください。",
-  template_missing: "テンプレートが見つかりません。",
   capture_failed: "画像を撮れませんでした。",
-  too_large: "画像が大きすぎます。大きさを 1x にしてください。",
+  too_large: "画像が大きすぎるため、書き出せませんでした。",
   open_failed: "ウィンドウを開けませんでした。",
   source_changed: "メインの画面で別のデータを開いています。F5 で読み直してください。",
+  dj_name_changed: "設定の DJ 名が変更されています。F5 で読み直してください。",
 };
 
 const state = {
@@ -26,27 +24,31 @@ const state = {
   busy: false,
   // 最後に受け取った要求の番号。古い応答は捨てる
   request: 0,
-  // "summary"（まとめ）、"list"（よく掛けた曲）、"image"（画像）
-  tab: "summary",
+  // "image"（まとめ画像）、"summary"（データ）、"list"（よく掛けた曲）
+  tab: "image",
   // 今の期間（"recent" か "2025" の形）
   period: "recent",
-  // 最後に頼んだ期間。読み終える前や失敗の後の F5 でも、選んだ期間を読むため
-  wanted: "recent",
-  // 画像の枠の既定の幅（テンプレートの幅）
-  width: 0,
+  // 最後に頼んだ期間。読み終える前や失敗の後の F5 でも、選んだ期間を読むため。
+  // "auto" は選ぶ前（年末年始ならその年、ほかは直近 1 年。app/ranking.rs の read_wanted_period）
+  wanted: "auto",
+  // 描画用の集計と、表示する範囲（0 は全景、1〜3 は各画像）
+  art: null,
+  // このウィンドウで選んだ名前。null は未回答、空文字は「名前なし」を明示的に選んだ状態。
+  djChoice: null,
+  part: 0,
+  // 全景をクリックして拡大したとき、もう一度押せば全景に戻す
+  fromWhole: false,
   // タブを離れたときのスクロールの位置（タブごと）
   scroll: { summary: 0, list: 0, image: 0 },
   // 最後に受け取った集計（get_ranking の応答）
   data: null,
   // カレンダーで Tab が止まる日の番号（履歴のある日の中で）
   day: 0,
-  // 画像についての一言（曲が少なくて図案がうまく出ないときなど）
-  note: null,
 };
 
-const TABS = ["summary", "list", "image"];
-const CONTROLS = ["period", "count", "template", "heatmap", "djs"];
-const EXPORT_BUTTONS = ["copy-text", "save-image", "copy-image"];
+const TABS = ["image", "summary", "list"];
+const CONTROLS = ["period", "count", "heatmap", "djs", "edit-dj", "zoom", "zoom-image"];
+const IMAGE_ACTIONS = ["save-image", "copy-image", "save-set"];
 
 // ---- 読み込み ----
 
@@ -63,7 +65,7 @@ function warnIfUnsaved(result) {
 // 集計は 1 つずつ行う（途中で期間を変えたら、最後の期間だけを続けて集計する）
 const getRanking = newestOnly((period) => call("get_ranking", { period }));
 
-// 最後に始めた集計と、設定（テンプレート、件数など）の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
+// 最後に始めた集計と、設定（背景、件数など）の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
 let loaded = Promise.resolve();
 let arranged = Promise.resolve();
 // まだ済んでいない画像の設定の変更の数
@@ -90,13 +92,20 @@ async function loadPeriod(period, before) {
     showToast(reasonText(data.reason), [], true);
     return;
   }
+  // 期間だけを変えたときは一時的な名前を引き継ぐ。別の履歴や設定済みの名前には使わない。
+  if (data.art.dj || data.source !== state.data?.source || data.fromBundle !== state.data?.fromBundle) {
+    state.djChoice = null;
+  }
   state.period = data.period;
   state.data = data;
   renderControls(data);
   renderEntries(data.entries || []);
   renderSummary(data);
   renderInfo();
-  showImage(data);
+  state.art = prepareArt(data, state.djChoice);
+  renderArt();
+  renderFields();
+  resizePreview();
   if (data.warnings && data.warnings.length) showToast("注意", data.warnings, true);
 }
 
@@ -123,21 +132,42 @@ function renderControls(data) {
   );
   // 選び直した直後なら、応答の値はその前のものなので、欄を戻さない
   if (arranging) return;
-  fillSelect($("count"), (data.counts || []).map((n) => [String(n), `上位 ${n} 曲`]), String(data.count));
-  fillSelect($("template"), (data.templates || []).map((t) => [t.name, t.label]), data.template);
-  $("heatmap").value = data.heatmap;
-  $("djs").checked = data.djs;
-  renderFields();
+  renderSettings(data);
 }
 
-// そのタブとテンプレートで効かない設定は出さない
+function renderSettings(data) {
+  fillSelect($("count"), (data.counts || []).map((n) => [String(n), `上位 ${n} 曲`]), String(data.count));
+  markScene(data.scene);
+  $("heatmap").value = data.heatmap;
+  $("djs").checked = data.djs;
+}
+
+function markScene(scene) {
+  for (const button of $("scene").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.scene === scene));
+  }
+}
+
 function renderFields() {
   const image = state.tab === "image";
   $("count-field").hidden = state.tab !== "list";
   $("image-fields").hidden = !image;
-  $("heatmap-field").hidden = $("template").value !== "numbers";
-  $("image-note").hidden = !image || !state.note;
-  $("image-note").textContent = state.note ?? "";
+  $("edit-dj").hidden = !state.art || !!state.data.art.dj;
+  $("edit-dj").textContent = state.art?.dj ? "DJ 名を変更…" : "DJ 名を入力…";
+  $("image-empty").hidden = !state.data || !!state.art;
+  $("image-view").hidden = !state.art;
+  $("parts").hidden = !state.art;
+  $("stage").hidden = !image;
+  for (const id of IMAGE_ACTIONS) {
+    $(id).hidden = !image;
+    $(id).disabled = state.busy || !state.art;
+  }
+  const target = state.part ? `${state.part} 枚目を` : "横長で";
+  $("copy-image").textContent = target + "コピー";
+  $("save-image").textContent = target + "保存…";
+  for (const button of $("parts").children) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.part) === state.part));
+  }
 }
 
 // 数（セット、曲の種類）は「よく掛けた曲」の数え方なので、ほかのタブでは出さない（DJ した回数と混ざるため）
@@ -147,9 +177,10 @@ function renderInfo() {
   const parts = [data.source, data.periodLabel];
   if (state.tab === "list") parts.push(`${data.setCount} セット`, `${data.trackCount} 曲`);
   $("info").textContent = parts.join(" ・ ");
+  $("info").title = $("info").textContent;
 }
 
-// ---- まとめ ----
+// ---- データ ----
 
 // まとめに出す順位の数
 const TOP_ROWS = 5;
@@ -417,73 +448,122 @@ function renderEntries(entries) {
   $("empty").hidden = entries.length !== 0;
 }
 
-// ---- 画像の枠 ----
+// ---- まとめ画像「夜明けまで」 ----
 
-let frameLoaded = Promise.resolve();
-let resolveFrameLoaded = null;
+// DJ した回数は「データ」の集計値。曲のセット数やヒートマップの日数とは異なる。
+function artSettings(data) {
+  return { scene: data.scene, unit: data.heatmap, djCount: data.djs ? data.rewind.djs : 0 };
+}
 
-function showFrame(html, width) {
-  const frame = $("frame");
-  const previous = resolveFrameLoaded;
-  state.width = width;
-  frameLoaded = new Promise((resolve) => (resolveFrameLoaded = resolve));
-  frame.style.width = `${width}px`;
-  frame.onload = () => {
-    onFrameLoaded();
-    const resolve = resolveFrameLoaded;
-    resolveFrameLoaded = null;
-    if (resolve) resolve();
+// 年の数字と、カレンダー・曲名の並びは同じ期間のものを使う。
+// 直近 1 年は、見出しに期間、3 枚目の数字には期間の最終年を入れる。
+function prepareArt(data, djChoice = null) {
+  if (!data.entries.length) return null;
+  const { first, last, days } = data.rewind.calendar;
+  const titles = data.entries.slice(0, 250).map((entry) => entry.title?.trim().slice(0, 256) || "—");
+  return {
+    ...data.art,
+    dj: data.art.dj || djChoice || "",
+    first,
+    last,
+    yr: data.art.end.slice(0, 4),
+    recent: data.period === "recent",
+    days: Object.fromEntries(days.map((day) => [day.date, day.level])),
+    ...artSettings(data),
+    n: data.entries.length,
+    artist: data.entries[0].artist?.trim() || "",
+    titles,
   };
-  frame.srcdoc = html;
-  if (previous) previous();
 }
 
-// 枠の読み込みが済むまで待つ。待っている間に差し替わったら、新しい枠を待つ
-async function waitFrameLoaded() {
-  let current;
-  do {
-    current = frameLoaded;
-    await current;
-  } while (current !== frameLoaded);
+// 原寸で一度描き、全景・各面の表示と保存で同じ画素を使う。
+function renderArt(firstOnly = false) {
+  const canvases = $("frame").children;
+  if (!state.art) {
+    for (const canvas of canvases) canvas.width = 0;
+    return;
+  }
+  for (let i = 0; i < (firstOnly ? 1 : canvases.length); i++) {
+    RewindArt.draw(canvases[i], state.art, i);
+  }
 }
 
-function frameDoc() {
-  const doc = $("frame").contentDocument;
-  return doc && doc.documentElement && doc.body ? doc : null;
+// 表示倍率は書き出しの大きさとは独立。スクロールバーがあっても、
+// 「全体」に戻すときはバーを除く前の領域を使う。
+function previewScale(mode, width, height, availableWidth, availableHeight) {
+  if (mode === "original") return 1;
+  if (mode === "720") return Math.min(1, 720 / width);
+  return Math.min(1, availableWidth / width, availableHeight / height);
 }
 
-function onFrameLoaded() {
-  const doc = frameDoc();
-  // 枠は常に中身の大きさに合わせるので、枠の中のスクロールバーは要らない（画像に写り込むため消す）
-  if (doc) doc.documentElement.style.overflow = "hidden";
-  fitFrame();
+function resizePreview() {
+  if (state.tab !== "image" || !state.art || document.body.classList.contains("capturing")) return;
+  const view = $("image-view");
+  if (!view.offsetWidth || !view.offsetHeight) return;
+  const paper = $("image-paper");
+  const { width, height, parts, scenes } = RewindArt;
+  const mode = $("zoom").value;
+  const shown = width * (state.part ? 1 : parts.length);
+  const scale = previewScale(mode, mode === "720" ? width : shown, height, view.offsetWidth, view.offsetHeight);
+  paper.style.setProperty("--preview-scale", String(scale));
+  paper.style.setProperty("--preview-left", -(Math.max(0, state.part - 1) * width) + "px");
+  paper.style.setProperty("--preview-width", shown * scale + "px");
+  paper.style.setProperty("--preview-height", height * scale + "px");
+  const name = state.part ? parts[state.part - 1] : parts.join("、");
+  const count = state.part <= 1 && state.art.djCount > 0 ? `、DJ した回数 ${state.art.djCount} 回` : "";
+  $("frame").setAttribute("aria-label", "夜明けまで、" + scenes[state.art.scene].name + "、" + name + count);
+  const button = $("zoom-image");
+  button.hidden = mode === "fit" && scale === 1;
+  button.classList.toggle("enlarged", mode !== "fit");
+  button.title = mode !== "fit" ? "全体を表示" : state.part ? "画像を拡大" : "クリックした画像を拡大";
+  button.setAttribute("aria-label", button.title);
 }
 
-// 枠の大きさを中身に合わせる（画像は枠の範囲を撮るため）
-function fitFrame() {
-  const frame = $("frame");
-  const doc = frameDoc();
-  if (!doc) return;
-  frame.style.width = `${state.width}px`;
-  // 中身がまだはみ出すなら、枠をその幅まで広げる（枠の中にスクロールバーが出ると画像に写り込むため）
-  const width = Math.max(state.width, Math.ceil(doc.documentElement.scrollWidth));
-  frame.style.width = `${width}px`;
-  // scrollHeight は枠の高さより小さくならないので、いったん縮めてから測る。
-  // 縮めるとページのスクロールが先頭へ戻るので、測った後に元の位置へ戻す
-  const { scrollX, scrollY } = window;
-  frame.style.height = "0px";
-  frame.style.height = `${Math.ceil(doc.documentElement.scrollHeight)}px`;
-  if (window.scrollX !== scrollX || window.scrollY !== scrollY) window.scrollTo(scrollX, scrollY);
+// クリックした所を拡大後も見せる。選択欄とキーボードで拡大したときは先頭から。
+function changeZoom(x = 0.5, y = 0) {
+  resizePreview();
+  const view = $("image-view");
+  const paper = $("image-paper");
+  view.scrollLeft = x * paper.offsetWidth - view.clientWidth / 2;
+  view.scrollTop = y * paper.offsetHeight - view.clientHeight / 2;
 }
 
-// ---- 設定（テンプレート、件数など） ----
-
-// 応答の HTML と一言を出す
-function showImage(result) {
-  state.note = result.note ?? null;
+function selectPart(part, mode = "fit", x, y) {
+  if (state.busy || !state.art) return;
+  state.part = part;
+  state.fromWhole = false;
+  $("zoom").value = mode;
   renderFields();
-  showFrame(result.html, result.width);
+  changeZoom(x, y);
 }
+
+function toggleZoom(event) {
+  if ($("zoom").value !== "fit") {
+    selectPart(state.fromWhole ? 0 : state.part);
+    return;
+  }
+  const whole = !state.part;
+  const rect = $("image-paper").getBoundingClientRect();
+  const width = rect.width / (whole ? 3 : 1);
+  const x = event.detail ? (event.clientX - rect.left) / width : 0.5;
+  const page = whole ? Math.min(2, Math.max(0, Math.floor(x))) : 0;
+  const y = event.detail ? (event.clientY - rect.top) / rect.height : 0;
+  selectPart(state.part || page + 1, width < 720 ? "720" : "original", x - page, y);
+  state.fromWhole = whole;
+}
+
+function onImageKey(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || state.busy || !state.art) return;
+  if (!["ArrowLeft", "ArrowRight", "Escape"].includes(event.key)) return;
+  event.preventDefault();
+  const part = event.key === "Escape" ? 0 : Math.max(0, Math.min(3, state.part + (event.key === "ArrowLeft" ? -1 : 1)));
+  const fromWhole = state.fromWhole;
+  selectPart(part, part ? $("zoom").value : "fit");
+  state.fromWhole = part !== 0 && fromWhole;
+  if ($("parts").contains(event.target)) $("parts").children[part].focus({ preventScroll: true });
+}
+
+// ---- 設定（背景、件数など） ----
 
 function updateLayout(options) {
   arranging++;
@@ -496,13 +576,24 @@ async function arrange(options, before) {
   const token = ++state.request;
   const result = await call("update_ranking_layout", options);
   if (token !== state.request) return;
-  if (!result.ok) {
+  if (result.ok) {
+    const { scene, heatmap, djs, count } = result;
+    Object.assign(state.data, { scene, heatmap, djs, count });
+    warnIfUnsaved(result);
+  } else {
     failures++;
     showToast(reasonText(result.reason), [], true);
-    return;
   }
-  showImage(result);
-  warnIfUnsaved(result);
+  // 最後の変更が失敗したときも、直前までに受理された内容を表示する。
+  if (arranging !== 1 || !state.data) return;
+  renderSettings(state.data);
+  const next = artSettings(state.data);
+  if (state.art && Object.keys(next).some((key) => state.art[key] !== next[key])) {
+    const firstOnly = state.art.scene === next.scene;
+    Object.assign(state.art, next);
+    renderArt(firstOnly);
+    resizePreview();
+  }
 }
 
 // ---- タブ ----
@@ -521,9 +612,8 @@ function setTab(tab) {
   $("copy-text").hidden = tab !== "list";
   renderFields();
   renderInfo();
-  $("stage").classList.toggle("is-offstage", tab !== "image");
-  if (tab === "image") fitFrame();
-  if (changed) window.scrollTo(window.scrollX, state.scroll[tab]);
+  if (tab === "image") resizePreview();
+  if (changed) window.scrollTo(0, state.scroll[tab]);
 }
 
 // タブの ← →
@@ -539,10 +629,6 @@ function onTabKey(event) {
 
 // ---- 書き出し ----
 
-function chosenScale() {
-  return Number(document.querySelector('input[name="scale"]:checked')?.value || 1);
-}
-
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
@@ -551,18 +637,17 @@ function nextFrame() {
 // 撮影はウィンドウの中身を一瞬切り替えるので、その前に今の見た目の静止画を重ね（freeze_ranking）、
 // 元の見た目に戻してから外す。保存ではダイアログを閉じるまで重ねたままにする
 async function withClip(action) {
-  // 選択の色が画像に写らないよう、ページと枠の中の選択を外す
+  // 文字の選択や拡大表示の位置によらず、3 枚の左上を撮影の起点にする
   window.getSelection()?.removeAllRanges();
-  $("frame").contentWindow?.getSelection()?.removeAllRanges();
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
+  const { scrollLeft, scrollTop } = $("image-view");
   await call("freeze_ranking", true);
   // 撮る間は表示の幅が枠まで広がる。上のバーの折り返しが変わって枠がずれないよう、今の幅にとどめる
   document.body.style.width = `${document.documentElement.clientWidth}px`;
   document.body.classList.add("capturing");
   window.scrollTo(0, 0);
   try {
-    fitFrame();
     await nextFrame();
     const rect = $("frame").getBoundingClientRect();
     return await action({
@@ -572,12 +657,15 @@ async function withClip(action) {
         width: rect.width,
         height: rect.height,
       },
-      scale: chosenScale(),
+      scale: 1,
       pixelRatio: window.devicePixelRatio,
     });
   } finally {
     document.body.classList.remove("capturing");
     document.body.style.width = "";
+    resizePreview();
+    $("image-view").scrollLeft = scrollLeft;
+    $("image-view").scrollTop = scrollTop;
     window.scrollTo(scrollX, scrollY);
     await nextFrame();
     await call("freeze_ranking", false);
@@ -589,43 +677,115 @@ async function run(task) {
   state.busy = true;
   // ボタンを止めるとフォーカスが外れるので、終わったら押したボタンへ戻す
   const focused = document.activeElement;
-  for (const id of [...EXPORT_BUTTONS, ...CONTROLS]) $(id).disabled = true;
+  const controls = [
+    ...[...IMAGE_ACTIONS, "copy-text", ...CONTROLS].map((id) => $(id)),
+    ...document.querySelectorAll("#parts button, #scene button, .pv-tabs button"),
+  ];
+  for (const control of controls) control.disabled = true;
   try {
-    // 期間やテンプレートを変えた直後なら、その内容になってから書き出す
+    // 期間や背景を変えた直後なら、その内容になってから書き出す
     const before = failures;
     await Promise.all([loaded, arranged]);
     // 変えられなかったら、前の内容のまま書き出さない（知らせは出ている）
     if (failures === before) await task();
   } finally {
     state.busy = false;
-    for (const id of [...EXPORT_BUTTONS, ...CONTROLS]) $(id).disabled = false;
-    if ([...EXPORT_BUTTONS, ...CONTROLS].includes(focused?.id) && document.activeElement === document.body) {
-      focused.focus({ preventScroll: true });
+    for (const control of controls) control.disabled = false;
+    renderFields();
+    // WebView2 は close の直後にも、閉じたダイアログ内にフォーカスを残すことがある。
+    const active = document.activeElement;
+    if (controls.includes(focused) && (active === document.body || $("dj-dialog").contains(active))) {
+      // 設定に保存すると「DJ 名を入力…」が消えるので、その隣へ戻す。
+      (focused.hidden ? $("djs") : focused).focus({ preventScroll: true });
     }
   }
 }
 
-// 画像は画像のタブで撮る（ほかのタブにいたら切り替えて、描き終えるのを待つ）
-async function showImageTab() {
-  if (state.tab !== "image") setTab("image");
-  await waitFrameLoaded();
-  await nextFrame();
+// 操作欄からも、画像を書き出す直前からも同じダイアログを使う。
+function syncDjInput() {
+  const empty = !$("dj-name").value.trim();
+  $("dj-apply").disabled = empty;
+  $("dj-remember").disabled = empty;
 }
 
-function saveImage() {
+async function askImageDj(action = "") {
+  const input = $("dj-name");
+  const remember = $("dj-remember");
+  input.value = state.art.dj;
+  remember.checked = false;
+  $("dj-remember-field").hidden = state.data.fromBundle;
+  $("dj-title").textContent = action ? "画像に DJ 名を入れますか？" : "画像の DJ 名";
+  $("dj-apply").textContent = action ? "名前を入れて" + action : "反映する";
+  $("dj-skip").textContent = action ? "名前なしで" + action : "名前なしにする";
+  syncDjInput();
+  const asked = askDialog($("dj-dialog"), input);
+  input.select();
+  const choice = await asked;
+  if (choice !== "apply" && choice !== "skip") return null;
+  const name = choice === "apply" ? input.value.trim() : "";
+  if (choice === "apply" && !name) return null;
+
+  let saved = true;
+  if (name && remember.checked && !state.data.fromBundle) {
+    const result = await call("update_ranking_layout", { djName: name });
+    if (!result.ok) {
+      showToast(reasonText(result.reason), [], true);
+      return null;
+    }
+    saved = result.saved;
+    state.data.art.dj = result.djName;
+    state.djChoice = null;
+  } else {
+    state.djChoice = name;
+  }
+  state.art.dj = state.data.art.dj || state.djChoice;
+  renderArt();
+  renderFields();
+  resizePreview();
+  // ダイアログを閉じ、入力後の 3 枚が見えるようになってから撮影中の静止画を作る。
+  await nextFrame();
+  return { saved };
+}
+
+function editImageDj() {
   return run(async () => {
-    await showImageTab();
-    const result = await withClip((options) => call("save_ranking_image", options));
-    report(result, (r) => `画像を保存しました：${r.path}`);
+    if (!state.art || state.data.art.dj) return;
+    const choice = await askImageDj();
+    if (choice) warnIfUnsaved(choice);
   });
+}
+
+function exportImage(action, capture, message) {
+  return run(async () => {
+    if (!state.art || state.tab !== "image") return;
+    let choice;
+    if (!state.art.dj && state.djChoice === null) {
+      choice = await askImageDj(action);
+      if (!choice) return;
+    }
+    const result = await withClip(capture);
+    if (choice?.saved === false) {
+      if (result.ok) result.warnings = [...(result.warnings || []), UNSAVED_MESSAGE];
+      else warnIfUnsaved(choice);
+    }
+    report(result, message);
+  });
+}
+
+function saveImage(set = false) {
+  return exportImage(
+    "保存…",
+    (options) => call("save_ranking_image", { ...options, part: set ? "set" : state.part }),
+    (r) => (set ? "3 枚を保存しました。" : "画像を保存しました。") + " " + r.path,
+  );
 }
 
 function copyImage() {
-  return run(async () => {
-    await showImageTab();
-    const result = await withClip((options) => call("copy_ranking_image", options));
-    report(result, () => "画像をコピーしました。");
-  });
+  return exportImage(
+    "コピー",
+    (options) => call("copy_ranking_image", { ...options, part: state.part }),
+    () => "画像をコピーしました。",
+  );
 }
 
 function copyText() {
@@ -641,20 +801,34 @@ function copyText() {
 function watchBarHeight() {
   const bar = document.querySelector(".pv-bar");
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--bar-height", `${bar.offsetHeight}px`);
+    document.documentElement.style.setProperty("--bar-height", `${bar.getBoundingClientRect().height}px`);
   }).observe(bar);
 }
 
 function start() {
   guardBrowserBehavior();
   watchBarHeight();
+  new ResizeObserver(resizePreview).observe($("image-view"));
   setTab(state.tab);
+  $("zoom").addEventListener("change", () => {
+    state.fromWhole = false;
+    changeZoom();
+  });
+  $("zoom-image").addEventListener("click", toggleZoom);
+  $("stage").addEventListener("keydown", onImageKey);
+  for (const button of $("parts").children) {
+    button.addEventListener("click", () => selectPart(Number(button.dataset.part)));
+  }
   $("period").addEventListener("change", () => load($("period").value));
   $("count").addEventListener("change", () => updateLayout({ count: Number($("count").value) }));
-  $("template").addEventListener("change", () => {
-    updateLayout({ template: $("template").value });
-    renderFields();
-  });
+  for (const button of $("scene").children) {
+    button.addEventListener("click", () => {
+      const scene = button.dataset.scene;
+      if (button.getAttribute("aria-pressed") === "true") return;
+      markScene(scene);
+      updateLayout({ scene });
+    });
+  }
   $("heatmap").addEventListener("change", () => updateLayout({ heatmap: $("heatmap").value }));
   $("djs").addEventListener("change", () => updateLayout({ djs: $("djs").checked }));
   for (const id of TABS) $(`tab-${id}`).addEventListener("click", () => setTab(id));
@@ -671,7 +845,12 @@ function start() {
   });
   document.querySelector(".pv-tabs").addEventListener("keydown", onTabKey);
   $("copy-text").addEventListener("click", copyText);
-  $("save-image").addEventListener("click", saveImage);
+  $("edit-dj").addEventListener("click", editImageDj);
+  $("dj-name").addEventListener("input", syncDjInput);
+  $("dj-cancel").addEventListener("click", () => $("dj-dialog").close());
+  $("dj-skip").addEventListener("click", () => $("dj-dialog").close("skip"));
+  $("save-image").addEventListener("click", () => saveImage());
+  $("save-set").addEventListener("click", () => saveImage(true));
   $("copy-image").addEventListener("click", copyImage);
   // F5 は選んだ期間のまま読み直す（ブラウザの再読み込みはさせない。撮影などの最中は何もしない）
   document.addEventListener("keydown", (event) => {
@@ -680,7 +859,7 @@ function start() {
     if (!state.busy && !event.repeat) load();
   });
   bindToast();
-  load("recent");
+  load();
 }
 
 onReady(start);

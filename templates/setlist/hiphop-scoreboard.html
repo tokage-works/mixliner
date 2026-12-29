@@ -233,6 +233,20 @@ svg path.k { stroke: var(--k, #2b2522); }
 [data-o$="8"] { --r: var(--n8); }
 [data-o$="9"] { --r: var(--n9); }
 body:has(tbody tr:nth-child(100)) [data-c] { display: none; }
+
+/* コンパクト版 */
+body { padding-top: 14px; }
+.board { padding: 8px; }
+.face { padding: 8px 14px 11px; }
+h1 { font-size: 29px; padding: 2px 12px 7px; }
+.top { margin-bottom: 6px; padding: 6px 14px; }
+.box { gap: 4px; flex-basis: 310px; }
+.cap, .plate { font-size: 16px; }
+.cnt { font-size: 14px; }
+.win { padding: 5px 10px; }
+.win svg { height: 35px; }
+.clk svg { height: 57px; }
+.floor { height: 27px; margin-top: 14px; }
 </style>
 </head>
 <body>

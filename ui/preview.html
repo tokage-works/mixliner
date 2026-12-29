@@ -42,7 +42,8 @@
             テンプレート
             <select id="template"></select>
           </label>
-          <button type="button" id="manage-template" title="このテンプレートを元に、自分用のものを AI に作ってもらう。自分で作ったものの取り込みや削除もできる">AI で作り変える…</button>
+          <button type="button" id="gallery-toggle" aria-controls="gallery" aria-expanded="false" disabled>見本から選ぶ</button>
+          <button type="button" id="manage-template" title="このテンプレートを元に、AI を使って自分用のものを作る。取り込みや削除もできる">カスタマイズ…</button>
           <div id="columns" class="pv-drop">
             <button type="button" id="columns-button" class="has-menu" aria-expanded="false" aria-controls="columns-panel">表示する項目</button>
             <div id="columns-panel" class="pv-drop-panel pv-columns" role="group" aria-label="表示する項目" tabindex="-1" hidden>
@@ -64,11 +65,28 @@
       <p id="template-rejected" class="note" hidden></p>
     </header>
 
+    <section id="gallery" class="pv-gallery" aria-label="テンプレートの見本" hidden>
+      <div class="pv-gallery-head">
+        <input type="text" id="gallery-search" placeholder="名前・分類で検索" aria-label="名前・分類で検索" spellcheck="false" />
+        <select id="gallery-group" aria-label="分類"></select>
+        <span id="gallery-count" role="status"></span>
+        <span class="pv-sample-note">共通の架空の12曲で表示</span>
+        <button type="button" id="gallery-close" title="閉じる（Esc）">閉じる</button>
+      </div>
+      <p id="gallery-empty" class="note" hidden>
+        該当するテンプレートがありません。
+        <button type="button" id="gallery-clear">絞り込みを解除</button>
+      </p>
+      <div class="pv-gallery-grid" id="gallery-grid"></div>
+    </section>
+
     <section id="editor" class="pv-editor" role="tabpanel" aria-labelledby="tab-edit" hidden>
       <div class="pv-editor-head">
         <p class="note">
-          経過を変えると、後ろの曲も同じだけずれます（0:00 の曲も 0:10 などにできます）。直した内容は rekordbox には書き戻さず、このウィンドウを閉じると消えます。
+          経過を変えると後ろの曲も同じだけずれます。編集はこの画面を閉じると消え、rekordbox には残りません。
         </p>
+        <button type="button" id="undo-edit" title="元に戻す（Ctrl+Z）" aria-keyshortcuts="Control+Z" disabled>元に戻す</button>
+        <button type="button" id="redo-edit" title="やり直す（Ctrl+Y）" aria-keyshortcuts="Control+Y" disabled>やり直す</button>
         <button type="button" id="reset-edits" disabled>編集をすべて戻す</button>
       </div>
       <div class="pv-editor-wrap">
@@ -105,7 +123,7 @@
     <dialog id="reset-dialog" class="dialog">
       <form method="dialog">
         <h2>編集をすべて戻す</h2>
-        <p>このウィンドウで直した文字と経過を、すべて元の値に戻します。この操作は取り消せません。</p>
+        <p>このウィンドウで直した文字と経過をすべて元の値に戻します。直前の状態に戻すには「元に戻す」を押してください。</p>
         <div class="dialog-actions">
           <button type="button" id="reset-cancel">キャンセル</button>
           <button type="submit" id="reset-confirm" class="primary" value="reset">すべて戻す</button>

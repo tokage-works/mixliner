@@ -94,6 +94,8 @@ const state = {
   // 一覧の見出し
   title: "",
   tracks: [],
+  // 一覧の読み込みに使った再生時間設定。取り込んだ履歴では書き出し元の値。
+  playedSec: 0,
   selected: new Set(),
   anchor: -1,
   cursor: -1,
@@ -216,6 +218,7 @@ function renderStatus() {
   }
   $("status").innerHTML = parts.join(" ・ ");
   renderBundleBar(bundle, status.timeZone);
+  renderRewindLink();
   renderUpdate(status.update);
 }
 
@@ -283,7 +286,25 @@ async function openTemplateManager() {
 // Rewind（1 年のまとめ）は別ウィンドウで開く。開けなかったときだけ知らせる
 async function openRanking() {
   const result = await call("open_ranking");
-  if (!result.ok) showToast(reasonText(result.reason), [], true);
+  if (!result.ok) {
+    showToast(reasonText(result.reason), [], true);
+    return;
+  }
+  // 年末年始は、一度開いたら左の行の色を戻す
+  await refreshStatus();
+}
+
+// 左の一覧の下の「Rewind」の行。年末年始（get_status の rewind.year がある間）は、その年の名前にする。
+// その年の履歴が無ければ、開いたときに出る期間（直近 1 年）に合わせて、ふだんの名前のまま
+function renderRewindLink() {
+  const link = $("rewind-link");
+  const rewind = lastStatus?.rewind;
+  link.hidden = !rewind || state.sessions.length === 0;
+  if (link.hidden) return;
+  const year = state.sessions.some((s) => Number(monthOf(s).slice(0, 4)) === rewind.year) ? rewind.year : null;
+  $("rewind-name").textContent = year ? `Rewind ${year}` : "Rewind";
+  $("rewind-meta").textContent = year ? "まとめ画像とデータ" : "直近 1 年のまとめ画像とデータ";
+  link.classList.toggle("is-new", year !== null && !rewind.seen);
 }
 
 async function openAbout() {
@@ -592,6 +613,7 @@ function focusSessions() {
 }
 
 function renderSessions() {
+  renderRewindLink();
   const list = $("session-list");
   const monthChanged = shownMonth !== state.month;
   const moved = monthChanged || shownSession !== state.sessionKey;
@@ -738,7 +760,7 @@ async function loadTracks(query, title, { auto = false } = {}) {
   if (auto) await pointerReleased();
   if (token !== tracksRequest) return;
   if (auto && shownQuery === JSON.stringify(query)) {
-    if (!result.ok || sameJson(result.tracks, state.tracks)) return;
+    if (!result.ok || (result.playedTime.seconds === state.playedSec && sameJson(result.tracks, state.tracks))) return;
   }
   if (!result.ok) {
     showToast(reasonText(result.reason), [], true);
@@ -752,6 +774,7 @@ async function loadTracks(query, title, { auto = false } = {}) {
   // 読んでいる間に履歴の一覧が新しくなっていれば、見出し（最後の曲の時刻が入る）もそれに合わせる
   state.title = (query.kind === "session" && sessionTitle(query.key)) || title;
   state.tracks = result.tracks;
+  state.playedSec = result.playedTime.seconds;
   const ids = new Set(state.tracks.map((t) => t.id));
   state.selected = new Set([...previous].filter((id) => ids.has(id)));
   if (!ids.has(state.baseId)) state.baseId = null;
@@ -771,9 +794,6 @@ function baseIndex() {
   const first = state.tracks.findIndex((t) => state.selected.has(t.id));
   return first >= 0 ? first : 0;
 }
-
-// この秒数以上空いた曲の上に、太い線を引く
-const LONG_GAP_SEC = 600;
 
 // 基準の曲（0:00）からの経過時間の書式。最後の曲が 1 時間を超えるなら時も出す
 function offsetFormatter(base) {
@@ -821,10 +841,12 @@ function renderTracks() {
       gapCell.classList.add("short");
       gapCell.title = "前の曲から 60 秒未満です（読み込み直しや、すぐ切り替えた曲の可能性があります）";
     }
-    // 前の曲から 10 分以上空いたら、行の上に muted 色の 2px の線を引いてセットの切れ目を見せる
-    if (track.gapSec !== null && track.gapSec >= LONG_GAP_SEC) {
+    const previous = state.tracks[index - 1];
+    if (previous && trackBreak(previous, track)) {
       row.classList.add("break");
-      gapCell.title = "前の曲から 10 分以上空いています（別のセットの始まりの可能性があります）";
+      gapCell.title = hasLength(previous)
+        ? "前の曲の終了予定から 30 秒以上空いています"
+        : "前の曲の長さが不明で、開始時刻が 10 分以上離れています";
     }
     if (track.spotify || track.unknown) row.children[4].classList.add("dim");
   });
@@ -836,6 +858,7 @@ function renderTracks() {
 
 function renderSelectionInfo() {
   const count = state.selected.size;
+  $("edit-button").disabled = !count;
   const total = state.tracks.length;
   let text = "";
   if (count) text = `${count} / ${total} 曲を選択中`;
@@ -846,12 +869,12 @@ function renderSelectionInfo() {
 // ---- 曲の表の上の帯（描くのは timeline.js） ----
 
 // 今の帯の並び。曲か幅が変わったら作り直す
-let timeline = { bars: [], ticks: [] };
+let timeline = { bars: [], groups: [], ticks: [] };
 
 function layoutTimeline() {
   const canvas = $("timeline");
   canvas.hidden = state.tracks.length === 0;
-  timeline = timelineLayout(state.tracks, canvas.clientWidth, LONG_GAP_SEC);
+  timeline = timelineLayout(state.tracks, canvas.clientWidth, state.playedSec);
   paintTimeline();
 }
 
@@ -866,21 +889,32 @@ function paintTimeline() {
 
 // 帯の上のマウスの位置にある曲。切れ目の上なら -1
 function timelineIndex(event) {
-  return timelineHit(timeline.bars, event.clientX - $("timeline").getBoundingClientRect().left);
+  const rect = $("timeline").getBoundingClientRect();
+  return timelineHit(timeline.bars, event.clientX - rect.left);
 }
 
 function showRow(index) {
   $("track-body").rows[index]?.scrollIntoView({ block: "nearest" });
 }
 
-// 帯のクリックは表の行のクリックと同じ。押したまま動かすと、押した曲からの範囲を選ぶ
+// 普通のクリックは前後につながる曲をまとめて選ぶ。修飾キーとドラッグは曲単位のまま。
+let timelineOrigin = null;
 function timelineDown(event) {
   const index = timelineIndex(event);
   if (event.button !== 0 || index < 0) return;
   // フォーカスは表に置く（続けてキーで動かせるように）
   event.preventDefault();
   focusTracks();
-  clickRow(index, event);
+  timelineOrigin = { x: event.clientX, y: event.clientY };
+  if (event.shiftKey || event.ctrlKey) {
+    clickRow(index, event);
+  } else {
+    const { first, last } = timeline.bars[index];
+    selectRange(first, last, false);
+    state.anchor = index;
+    state.cursor = index;
+    updateRowStates();
+  }
   showRow(index);
 }
 
@@ -888,8 +922,21 @@ function timelineMove(event) {
   const index = timelineIndex(event);
   const canvas = $("timeline");
   const track = state.tracks[index];
-  canvas.title = track ? `${index + 1}. ${track.title}${track.artist ? ` / ${track.artist}` : ""}（${track.clock}）` : "";
+  if (track) {
+    const { first, last, duration } = timeline.bars[index];
+    let length = "長さ不明・推定表示";
+    if (hasLength(track)) {
+      length = `曲長 ${formatGap(track.lengthSec)}`;
+      if (duration < micros(track.lengthSec)) length += `・次の曲まで ${formatGap(duration / US_PER_SEC)}`;
+    }
+    const selection = first === last ? "この曲" : `${first + 1}〜${last + 1} 曲目（${last - first + 1} 曲）`;
+    canvas.title = `${index + 1}. ${track.title}${track.artist ? ` / ${track.artist}` : ""}（${track.clock}・${length}）\nクリックで${selection}を選択、ドラッグで範囲を選択`;
+  } else {
+    canvas.title = "";
+  }
   if (!canvas.hasPointerCapture(event.pointerId) || index < 0 || index === state.cursor || state.anchor < 0) return;
+  if (timelineOrigin && Math.hypot(event.clientX - timelineOrigin.x, event.clientY - timelineOrigin.y) < 3) return;
+  timelineOrigin = null;
   selectRange(state.anchor, index, event.ctrlKey);
   state.cursor = index;
   updateRowStates();
@@ -1887,6 +1934,10 @@ function bindEvents() {
   body.addEventListener("keydown", trackListKey);
   $("table-wrap").addEventListener("mousedown", clickEmptyArea);
   $("session-list").addEventListener("keydown", sessionListKey);
+  // ダブルクリックの 2 回目では開き直さない（開いたばかりのウィンドウを読み直してしまう）
+  $("rewind-link").addEventListener("click", (event) => {
+    if (event.detail <= 1) openRanking();
+  });
   // 左の一覧の右クリック（キーボードのメニューキーでも同じイベントが来る）
   $("session-list").addEventListener("contextmenu", (event) => {
     event.preventDefault();
@@ -1971,6 +2022,9 @@ function bindEvents() {
   $("source-select").addEventListener("change", changeSource);
   $("apply-update").addEventListener("click", applyUpdate);
   $("export-button").addEventListener("click", openExportMenu);
+  $("edit-button").addEventListener("click", (event) => {
+    if (event.detail <= 1) runExport("preview", "html");
+  });
   $("about-dialog").addEventListener("click", openLink);
   $("settings-form").addEventListener("submit", saveSettings);
   $("settings-cancel").addEventListener("click", () => $("settings-dialog").close());

@@ -23,26 +23,18 @@ const TOP_COUNT: usize = 10;
 /// 画像のヒートマップの 1 マス
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HeatmapUnit {
-    /// DJ した日の多さで選ぶ
     #[default]
-    Auto,
     Day,
     Week,
-    Month,
-    /// ヒートマップを出さない
-    Off,
 }
 
 impl HeatmapUnit {
-    pub const ALL: [Self; 5] = [Self::Auto, Self::Day, Self::Week, Self::Month, Self::Off];
+    pub const ALL: [Self; 2] = [Self::Day, Self::Week];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Auto => "auto",
             Self::Day => "day",
             Self::Week => "week",
-            Self::Month => "month",
-            Self::Off => "off",
         }
     }
 

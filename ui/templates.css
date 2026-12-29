@@ -1,4 +1,4 @@
-/* テンプレートの管理のウィンドウ。左から、一覧、見本、AI への頼み方。トークンは styles.css のものだけを使う */
+/* テンプレートの管理のウィンドウ。左から、一覧、見本、カスタマイズのしかた。トークンは styles.css のものだけを使う */
 
 body.templates {
   display: grid;
@@ -73,6 +73,12 @@ body.templates {
   overflow-wrap: anywhere;
 }
 
+/* 直している途中で使えなくなったもの。選んだままにしている */
+.tm-rejected.is-current {
+  border-radius: var(--radius);
+  background: var(--current);
+}
+
 .tm-rejected small {
   display: block;
   color: var(--warn);
@@ -91,7 +97,7 @@ body.templates {
   width: 100%;
 }
 
-/* ---- 見本と、AI への頼み方 ---- */
+/* ---- 見本と、カスタマイズのしかた ---- */
 .tm-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -131,33 +137,26 @@ body.templates {
   margin: 0;
 }
 
-.tm-actions,
-.tm-buttons {
+.tm-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.tm-drop {
-  position: relative;
+/* 書き間違えて使えないとき。見本は、直す前のものを薄く残す */
+.tm-broken {
+  margin: 0 0 8px;
+  color: var(--warn);
+  overflow-wrap: anywhere;
 }
 
-.tm-drop-panel {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 4px);
-  right: 0;
-  width: max-content;
-}
-
-/* ボタンが折り返して左の端にあるとき（templates.js の openHtmlMenu） */
-.tm-drop-panel.is-left {
-  right: auto;
-  left: 0;
+.tm-broken:not([hidden]) + .tm-sample iframe {
+  opacity: 0.45;
 }
 
 /* 見本。テンプレートの幅のまま描き、入る幅に縮めて見せる（倍率は templates.js） */
 .tm-sample {
+  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow: hidden auto;
@@ -171,10 +170,27 @@ body.templates {
   overflow: auto;
 }
 
-/* 押している間は、月のカレンダーで選んだ月と同じ見た目にする */
-.templates button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--select);
+/* 見本に重ねたボタン。クリックで実際の大きさと、幅に合わせた大きさを切り替える（大きさは templates.js） */
+.tm-sample .tm-zoom,
+.tm-sample .tm-zoom:hover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline-offset: -3px;
+  cursor: zoom-in;
+}
+
+.tm-sample.is-actual .tm-zoom,
+.tm-sample.is-actual .tm-zoom:hover {
+  cursor: zoom-out;
+}
+
+.tm-sample .tm-zoom:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .tm-sample iframe {
@@ -184,13 +200,13 @@ body.templates {
   pointer-events: none;
 }
 
-.tm-ai {
+.tm-custom {
   min-height: 0;
   padding: 12px 20px 16px 4px;
   overflow-y: auto;
 }
 
-.tm-ai h2 {
+.tm-custom h2 {
   margin: 0;
   font: 600 16px/1.5 var(--font-heading);
 }
@@ -224,16 +240,21 @@ textarea::placeholder,
   color: var(--muted);
 }
 
-.tm-examples-label {
-  margin: 8px 0 4px;
-  color: var(--muted);
-  font-size: 13px;
+.tm-hand {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.tm-hand .note {
+  margin: 4px 0 8px;
 }
 
 .tm-examples {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  margin-top: 6px;
 }
 
 .tm-examples button {
@@ -263,6 +284,10 @@ textarea::placeholder,
   min-height: 0;
 }
 
+.tm-import-left button {
+  align-self: flex-start;
+}
+
 .tm-import-left textarea {
   flex: 1;
   min-height: 64px;
@@ -271,10 +296,6 @@ textarea::placeholder,
 
 .tm-import-right .note {
   margin: auto;
-}
-
-.tm-import-right button {
-  align-self: flex-start;
 }
 
 .tm-review {
@@ -327,7 +348,7 @@ textarea::placeholder,
   width: 100%;
 }
 
-/* 狭いときは、AI への頼み方を見本の下へ回し、右側だけを縦に流す */
+/* 狭いときは、カスタマイズのしかたを見本の下へ回し、右側だけを縦に流す */
 @media (max-width: 960px) {
   .tm-main {
     display: block;
@@ -339,7 +360,7 @@ textarea::placeholder,
     min-height: 280px;
   }
 
-  .tm-ai {
+  .tm-custom {
     padding: 4px 16px 16px;
   }
 }

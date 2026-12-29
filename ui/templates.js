@@ -1,6 +1,6 @@
 // テンプレートの管理のウィンドウ。Rust 側の関数は Tauri の invoke で呼ぶ（app/mod.rs の TEMPLATES_COMMANDS、
 // capabilities/templates.json と一致させる）。依頼文、答えの読み取り、見本の HTML は Rust 側で作る。
-// ここでは、一覧と見本の表示、入力の受け渡し、ダイアログだけを扱う。
+// ここでは、一覧と見本の表示、入力の受け渡し、ダイアログ、直している間の見張りだけを扱う。
 "use strict";
 
 // common.js の COMMON_REASONS に、この画面だけの文を足す
@@ -24,16 +24,11 @@ const EXAMPLES = [
   ["色", "全体の色を、濃い紺の地に白い文字、目立たせる色は水色にしてください。"],
   ["雰囲気", "夏の海辺のパーティーのフライヤーのような雰囲気にしてください。"],
   ["文字の大きさ", "曲名をもっと大きく、アーティスト名は小さく控えめにしてください。"],
-  ["スマホ向けの縦長", "スマートフォンで見やすいように、幅を 720px にして、文字を大きめにしてください。"],
-  ["出す項目", "BPM とキーも、最初から出してください。"],
-  ["ロゴ風の題名", "タイトルを、ロゴのような大きい飾り文字にしてください。"],
-  ["添付した画像に合わせる", "この会話に付けた画像の、色と雰囲気に合わせてください。"],
+  ["画像に合わせる", "この会話に付けた画像の、色と雰囲気に合わせてください。"],
 ];
 
-const HTML_ACTIONS = [
-  ["HTML をコピー", () => exportHtml("copy")],
-  ["HTML をファイルに保存…", () => exportHtml("save")],
-];
+// ほかのアプリで直している間、ファイルが変わったかを確かめる間隔
+const WATCH_MS = 1000;
 
 const state = {
   // 選んでいるテンプレートの名前と、その見本を受け取ったときの情報（まだなら null）
@@ -44,6 +39,10 @@ const state = {
   // 最後に受け取った一覧
   groups: [],
   rejected: [],
+  // 一覧を受け取ったときの、テンプレートのフォルダの様子
+  stamp: "",
+  // 選んでいる自分のテンプレートが、書き間違いなどで使えない理由（使えるなら null）
+  broken: null,
   // 保存や削除の最中なら true
   busy: false,
   // 取り込みのダイアログ：確かめた答え（まだか、使えないなら null）、名前を手で直したか、選んだファイルの名前
@@ -56,7 +55,7 @@ const state = {
 
 // ---- 見本の枠 ----
 
-// 枠を、入れ物の幅に収まるように縮める（大きくはしない。「実際の大きさ」を押している間は縮めない）
+// 枠を、入れ物の幅に収まるように縮める（大きくはしない。実際の大きさで見ている間は縮めない）
 function fitSample(frame) {
   const box = frame.parentElement;
   const width = Number(frame.dataset.width) || 0;
@@ -69,31 +68,47 @@ function fitSample(frame) {
   const top = box.scrollTop;
   frame.style.height = "0px";
   const height = Math.ceil(doc.documentElement.scrollHeight);
-  const scale = box.classList.contains("is-actual") ? 1 : Math.min(1, box.clientWidth / wide);
+  const actual = box.classList.contains("is-actual");
+  const scale = actual ? 1 : Math.min(1, box.clientWidth / wide);
   frame.style.height = `${height}px`;
   frame.style.transform = `scale(${scale})`;
   // transform は場所の大きさを変えないので、余った分を詰める
   frame.style.marginRight = `${wide * (scale - 1)}px`;
   frame.style.marginBottom = `${height * (scale - 1)}px`;
   frame.style.marginLeft = `${Math.max(0, (box.clientWidth - wide * scale) / 2)}px`;
+  const zoom = box.querySelector(".tm-zoom");
+  zoom.style.width = `${Math.max(box.clientWidth, wide * scale)}px`;
+  zoom.style.height = `${height * scale}px`;
+  zoom.title = actual ? "幅に合わせて表示" : scale < 1 ? "実際の大きさで表示" : "";
+  zoom.setAttribute("aria-label", zoom.title || "見本");
+  // もう実際の大きさなら、押しても変わらない
+  zoom.disabled = !actual && scale === 1;
   box.scrollTop = top;
 }
 
-// 見本を、幅に合わせるか、実際の大きさで見せるか
+// 見本を押すと、幅に合わせた大きさと、実際の大きさを切り替える。マウスで押したときは、押した所を見せ続ける
 function bindZoom(button, frame) {
-  button.addEventListener("click", () => {
-    const actual = frame.parentElement.classList.toggle("is-actual");
-    button.setAttribute("aria-pressed", String(actual));
+  button.addEventListener("click", (event) => {
+    const box = frame.parentElement;
+    const rect = button.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    const byMouse = event.detail > 0;
+    const x = byMouse ? (event.clientX - rect.left) / rect.width : 0;
+    const y = byMouse ? (event.clientY - rect.top) / rect.height : 0;
+    box.classList.toggle("is-actual");
     fitSample(frame);
+    box.scrollLeft = byMouse ? x * button.offsetWidth - (event.clientX - view.left) : 0;
+    box.scrollTop = byMouse ? y * button.offsetHeight - (event.clientY - view.top) : 0;
   });
 }
 
-function showSample(frame, html, width) {
+// keep なら、見ている位置を変えない（同じテンプレートを直しているとき）
+function showSample(frame, html, width, keep) {
   frame.dataset.width = String(width);
   frame.onload = () => {
     const doc = frame.contentDocument;
     if (doc?.documentElement) doc.documentElement.style.overflow = "hidden";
-    frame.parentElement.scrollTo(0, 0);
+    if (!keep) frame.parentElement.scrollTo(0, 0);
     fitSample(frame);
   };
   frame.srcdoc = html;
@@ -106,9 +121,19 @@ function matches(name, label, words) {
   return words.every((word) => text.includes(word));
 }
 
+function fileStem(fileName) {
+  return fileName.replace(/\.html$/i, "");
+}
+
 // 絞り込みの後に見えている名前（一覧の順）
 function visibleNames() {
   return [...$("list").querySelectorAll(".tm-item")].map((item) => item.dataset.name);
+}
+
+// 自分のテンプレートか（書き間違えて、使えないファイルになっているものも含む）
+function isOwn(name) {
+  if (state.broken !== null && name === state.selected) return true;
+  return state.groups.some((group) => group.own && group.names.includes(name));
 }
 
 // 名前と見出しはユーザーが付けたものを含むので、textContent で入れる
@@ -146,6 +171,7 @@ function renderList() {
     for (const file of rejected) {
       const item = document.createElement("div");
       item.className = "tm-rejected";
+      item.classList.toggle("is-current", state.broken !== null && fileStem(file.name) === state.selected);
       item.textContent = file.name;
       const reason = document.createElement("small");
       reason.textContent = file.reason;
@@ -178,6 +204,24 @@ function revealSelected() {
   $("list").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
+// 選んでいるテンプレートで、今できることに合わせる
+function renderActions() {
+  const own = isOwn(state.selected);
+  const broken = state.broken !== null;
+  $("rename").hidden = !own;
+  $("delete").hidden = !own;
+  // 使えない間は、中身を読まないとできないことを止める
+  for (const id of ACTIONS) $(id).disabled = state.busy || (broken && id !== "edit-html" && id !== "import");
+  $("broken").hidden = !broken;
+  $("broken").textContent = broken
+    ? `このままでは使えません（${state.broken}）。直して保存すると、見本が新しくなります。`
+    : "";
+  $("hand-note").textContent = own
+    ? "エディターで直して保存すると、見本に反映されます。書き方は、同じフォルダの「書き方.txt」にあります。"
+    : "コピーを作り、フォルダを開きます。エディターで直して保存すると、見本に反映されます。";
+  $("edit-html").textContent = own ? "ファイルの場所を開く" : "コピーを作って編集";
+}
+
 // 押し続けて選択を動かしても、描くのは最後の 1 つだけにする
 const showTemplate = newestOnly((name) => call("show_template", name));
 
@@ -185,6 +229,10 @@ const showTemplate = newestOnly((name) => call("show_template", name));
 async function select(name) {
   const moved = name !== state.selected;
   state.selected = name;
+  if (state.broken !== null) {
+    state.broken = null;
+    renderList();
+  }
   markSelected();
   if (moved) revealSelected();
   const data = await showTemplate(name);
@@ -194,6 +242,7 @@ async function select(name) {
     showToast(reasonText(data.reason), [], true);
     return;
   }
+  const same = state.shown?.name === data.name;
   state.shown = data;
   $("name").textContent = data.name;
   $("kind").textContent = [
@@ -201,12 +250,11 @@ async function select(name) {
     `幅 ${data.width}px`,
     ...(data.replacesBundled ? ["同じ名前の同梱のものの代わりに使われています"] : []),
   ].join(" ・ ");
-  $("rename").hidden = !data.own;
-  $("delete").hidden = !data.own;
+  renderActions();
   // 読み直しても中身が同じなら、描き直さない（見ている位置を保つため）
   if (state.html === data.html) return;
   state.html = data.html;
-  showSample($("sample"), data.html, data.width);
+  showSample($("sample"), data.html, data.width, same);
 }
 
 // マウスのボタンが離れ、click が届くまで待つ（押していなければすぐ）
@@ -224,21 +272,35 @@ function pointerReleased() {
 // 最後に描いた一覧の中身
 let listed = "";
 
-// 一覧を読み直す。wanted を選ぶ（省くと、今の選択のまま）
-async function loadTemplates(wanted) {
+// 一覧を読み直す。wanted を選ぶ（省くと、今の選択のまま）。
+// watching は、ほかのアプリで直している間の読み直し
+async function loadTemplates(wanted, watching = false) {
   const data = await call("get_templates");
   if (!data.ok) {
     showToast(reasonText(data.reason), [], true);
     return;
   }
+  // 直していたものが使えなくなったら、選択を変えずに理由を出す（直せば元に戻る）
+  const editing = !wanted && !data.focus && isOwn(state.selected);
+  const listedOwn = data.groups.some((group) => group.own && group.names.includes(state.selected));
+  const rejected = editing && !listedOwn && data.rejected.find((file) => fileStem(file.name) === state.selected);
+  // エディターが保存で置き換える間は、ファイルが一瞬無くなる。次に見たときに決める
+  if (watching && editing && !listedOwn && !rejected) return;
+  state.stamp = data.stamp;
+  const wasBroken = state.broken;
+  if (rejected) state.broken = rejected.reason;
   // 中身が同じなら作り直さない。ウィンドウに戻るクリックの途中で作り直すと、押した項目が消えてクリックが効かない
   const list = JSON.stringify([data.groups, data.rejected]);
-  if (list !== listed) {
+  if (list !== listed || state.broken !== wasBroken) {
     await pointerReleased();
     listed = list;
     state.groups = data.groups;
     state.rejected = data.rejected;
     renderList();
+  }
+  if (rejected && state.broken !== null) {
+    renderActions();
+    return;
   }
   // 待つ間に選び直されていれば、それを使う
   const names = data.groups.flatMap((group) => group.names);
@@ -301,21 +363,21 @@ function onFilterKey(event) {
   }
 }
 
-// ---- 頼み方 ----
+// ---- カスタマイズ ----
 
-const ACTIONS = ["copy-prompt", "save-prompt", "import", "rename", "delete", "html-button"];
+const ACTIONS = ["copy-prompt", "import", "edit-html", "rename", "delete"];
 
 // ボタンの処理を 1 つずつ行う。終わったら、押したボタン（隠れたら一覧）へフォーカスを戻す
 async function run(task) {
   if (state.busy || !state.selected) return;
   state.busy = true;
   const focused = document.activeElement;
-  for (const id of ACTIONS) $(id).disabled = true;
+  renderActions();
   try {
     await task();
   } finally {
     state.busy = false;
-    for (const id of ACTIONS) $(id).disabled = false;
+    renderActions();
     if (document.activeElement === document.body) focused?.focus({ preventScroll: true });
     if (document.activeElement === document.body) $("list").focus({ preventScroll: true });
   }
@@ -339,53 +401,31 @@ function copyPrompt() {
     const written = $("request").value.trim() !== "";
     report(await call("copy_template_prompt", promptOptions()), () =>
       written
-        ? "依頼文をコピーしました。ChatGPT などに貼り付けて送り、返ってきた答えを 3 で取り込んでください。"
+        ? "依頼文をコピーしました。ChatGPT などに貼り付けて送り、返ってきた答えを取り込んでください。"
         : "依頼文をコピーしました。貼り付けた後、「変えたいこと」の所を書いてから送ってください。",
     );
   });
 }
 
-function savePrompt() {
+// 自分のものはそのファイルを、同梱のものはコピーを作って、フォルダで示す
+function editHtml() {
   return run(async () => {
-    report(await call("save_template_prompt", promptOptions()), (r) => `依頼文を保存しました：${r.path}`);
+    const result = await call("edit_template_html", { name: state.selected, own: isOwn(state.selected) });
+    if (!result.ok) {
+      showToast(reasonText(result.reason), [], true);
+      return;
+    }
+    if (result.created) await loadTemplates(result.name);
+    if (!result.opened) {
+      showToast(reasonText("open_failed"), [], true);
+    } else if (result.created) {
+      showToast(savedText(result.name, "を作りました"), [], false);
+    }
   });
 }
 
-function exportHtml(action) {
-  return run(async () => {
-    // 呼ぶ名前は tests/ui.rs が拾えるよう、call("名前") の形で書く
-    const result =
-      action === "copy"
-        ? await call("copy_template_html", state.selected)
-        : await call("save_template_html", state.selected);
-    report(result, (r) => (action === "copy" ? "HTML をコピーしました。" : `HTML を保存しました：${r.path}`));
-  });
-}
-
-function openHtmlMenu(event) {
-  const menu = $("html-menu");
-  if (!menu.hidden) {
-    closeHtmlMenu();
-    return;
-  }
-  menu.textContent = "";
-  for (const [label, action] of HTML_ACTIONS) menu.append(menuButton(label, false, action, closeHtmlMenu));
-  menu.hidden = false;
-  // 右をボタンにそろえると左が切れるなら、左をそろえる
-  menu.classList.remove("is-left");
-  const edge = document.querySelector(".tm-view").getBoundingClientRect().left;
-  menu.classList.toggle("is-left", menu.getBoundingClientRect().left < edge);
-  $("html-button").setAttribute("aria-expanded", "true");
-  focusMenu(menu, event.detail === 0);
-}
-
-function closeHtmlMenu() {
-  const menu = $("html-menu");
-  if (menu.hidden) return;
-  const hadFocus = menu.contains(document.activeElement);
-  menu.hidden = true;
-  $("html-button").setAttribute("aria-expanded", "false");
-  if (hadFocus) $("html-button").focus({ preventScroll: true });
+function savedText(name, done) {
+  return `「${name}」${done}。セトリ編集・画像化のテンプレートも「${name}」にしました。`;
 }
 
 // ---- 取り込み ----
@@ -396,11 +436,9 @@ function resetImport() {
   state.checked = null;
   $("review").hidden = true;
   $("import-box").hidden = true;
-  $("import-zoom").hidden = true;
   $("import-empty").hidden = false;
   $("import-error").textContent = "";
   $("import-save").disabled = true;
-  $("clear-answer").disabled = $("answer").value === "";
 }
 
 function renderReview(data) {
@@ -412,7 +450,7 @@ function renderReview(data) {
     ? "このままでは使えません"
     : points.length
       ? "使えますが、気になる点があります"
-      : "使えます。見本を見て、よければ保存してください。直したい所があれば、AI に続けて頼み、答えを貼り直せます。";
+      : "使えます。直したい所があれば、AI に続けて頼み、答えを貼り直してください。";
   const list = $("review-list");
   list.textContent = "";
   for (const point of points) {
@@ -433,7 +471,6 @@ async function reviewAnswer() {
   // 確かめ終わるまでは保存させない（前に貼ったものの結果で保存しないため）
   state.checked = null;
   $("import-save").disabled = true;
-  $("clear-answer").disabled = false;
   $("import-error").textContent = "";
   const data = await checkAnswer(text, state.selected);
   if (!data || $("answer").value !== text) return;
@@ -445,7 +482,6 @@ async function reviewAnswer() {
   renderReview(data);
   const usable = !data.problem;
   $("import-box").hidden = !usable;
-  $("import-zoom").hidden = !usable;
   $("import-empty").hidden = usable;
   if (usable) {
     showSample($("import-sample"), data.html, data.width);
@@ -516,11 +552,7 @@ async function saveImport() {
     }
     $("import-dialog").close();
     await loadTemplates(result.name);
-    showToast(
-      `「${result.name}」を保存しました。セトリ編集・画像化のテンプレートも「${result.name}」にしました。`,
-      [],
-      false,
-    );
+    showToast(savedText(result.name, "を保存しました"), [], false);
   } finally {
     state.busy = false;
     $("import-save").disabled = state.checked === null;
@@ -595,14 +627,29 @@ async function openFolder() {
 // ウィンドウへ戻ってきたら読み直す（フォルダに置いたファイルや、ほかのウィンドウから選ばれた名前を出すため）。
 // ダイアログを開いている間は、閉じてから読む
 let refreshing = false;
-async function refresh() {
+async function refresh(watching = false) {
   if (refreshing || state.busy || document.querySelector("dialog[open]")) return;
   refreshing = true;
   try {
-    await loadTemplates();
+    await loadTemplates(undefined, watching);
   } finally {
     refreshing = false;
   }
+}
+
+// ほかのアプリで自分のテンプレートを直している間、保存されたらすぐ見本に反映する。
+// ウィンドウに戻れば refresh が読むので、離れている間だけ動かす
+let watchTimer = 0;
+function watch() {
+  clearTimeout(watchTimer);
+  watchTimer = setTimeout(async () => {
+    const idle = !refreshing && !state.busy && !document.querySelector("dialog[open]");
+    if (idle && isOwn(state.selected)) {
+      const result = await call("template_files_stamp");
+      if (result.ok && result.stamp !== state.stamp) await refresh(true);
+    }
+    if (!document.hasFocus()) watch();
+  }, WATCH_MS);
 }
 
 function start() {
@@ -627,29 +674,12 @@ function start() {
   bindZoom($("import-zoom"), $("import-sample"));
   $("open-folder").addEventListener("click", openFolder);
   $("copy-prompt").addEventListener("click", copyPrompt);
-  $("save-prompt").addEventListener("click", savePrompt);
   $("import").addEventListener("click", openImport);
-  $("html-button").addEventListener("click", openHtmlMenu);
-  $("html-menu").addEventListener("keydown", (event) => menuListKey(event, $("html-menu"), closeHtmlMenu));
-  $("html-menu").addEventListener("mouseleave", () => {
-    if (!$("html-menu").hidden) focusMenu($("html-menu"), false);
-  });
-  document.addEventListener("mousedown", (event) => {
-    if (!$("html-button").parentElement.contains(event.target)) closeHtmlMenu();
-  });
-  window.addEventListener("blur", closeHtmlMenu);
-  window.addEventListener("resize", closeHtmlMenu);
+  $("edit-html").addEventListener("click", editHtml);
 
   $("answer").addEventListener("input", onAnswerInput);
   $("import-name").addEventListener("input", () => (state.nameTouched = $("import-name").value !== ""));
   $("pick-file").addEventListener("click", pickFile);
-  $("clear-answer").addEventListener("click", () => {
-    $("answer").value = "";
-    state.fileName = "";
-    if (!state.nameTouched) $("import-name").value = "";
-    resetImport();
-    $("answer").focus();
-  });
   $("copy-fix").addEventListener("click", copyFix);
   $("import-cancel").addEventListener("click", () => $("import-dialog").close());
   // 保存できたときだけ閉じるので、フォームの既定の動き（閉じる）は止める
@@ -686,7 +716,11 @@ function start() {
   for (const type of ["pointerup", "pointercancel", "blur"]) {
     window.addEventListener(type, () => (pointerHeld = false), true);
   }
-  window.addEventListener("focus", refresh);
+  window.addEventListener("focus", () => {
+    clearTimeout(watchTimer);
+    refresh();
+  });
+  window.addEventListener("blur", watch);
   refresh();
 }
 

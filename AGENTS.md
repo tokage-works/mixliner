@@ -52,8 +52,8 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - `ui/menubar.js` は描くだけ（中身と押せるかは `app.js` の `menuModel`、開閉は `menubar` の状態）。開閉とキーの判断は `app.js` の「メインメニュー」の節だけで行う。
   - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ と Home、End で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
   - 右クリックのメニュー（曲の書き出し、左の一覧のデータ一式）は残す。メニューの行の右端は「更新して再起動」のボタン、状態の表示（再生時間設定、時刻帯、読み込み、取り込みの進み具合）は下の 1 行。
-  - 曲の見出しの右の「書き出し」ボタン（2026-12-25）は、右クリックのメニューの書き出しの部分を出す（`openExportMenu`）。
-- 曲の表の上の帯（タイムライン。2026-12-25。`ui/timeline.js`）：曲の長さを横に並べ、選んだ曲と 0:00 の位置を見せる。`timeline.js` は並べて描き、マウスの下の曲を返すだけ（canvas 1 枚。曲ごとの要素は作らない）。選択は `app.js` で、表の行と同じ `clickRow`、`selectRange` を通す。並びは `renderTracks` と幅の変化のときだけ作り直し、選択の変化では描き直すだけにする。決まりは `docs/DESIGN.md` の「帯の決まり」
+  - 曲の見出しの右の「書き出し」ボタン（2026-12-25）は、右クリックのメニューの書き出しの部分を出す（`openExportMenu`）。左隣の「編集・画像化…」（2026-12-29）は `runExport` でセトリ編集・画像化を開く。
+- 曲の表の上の帯（タイムライン。`ui/timeline.js`）：開始時刻から曲長（`lengthSec`）か次の曲の開始までの短い方を横 1 行で描き、選んだ曲と 0:00 の位置を見せる（canvas 1 枚）。`app.js` でクリックした区間を `selectRange` で選ぶ。再生時間設定（`list_tracks` の `playedTime.seconds`）までの空きはつなぐ。修飾キーとドラッグは曲単位。表の線は別に、直前の曲の終了予定から 30 秒以上空いたときに引く（`trackBreak`）。並びは `renderTracks` と幅の変化のときだけ作り直し、選択の変化では描き直すだけにする。決まりは `docs/DESIGN.md` の「帯の決まり」。
   - 「ファイル」→「終了」は `quit`。メインのウィンドウを `close()` し、閉じるボタンと同じ道を通す。
 - ウィンドウの位置と大きさ（2026-12-15。`window_state.rs`）：4 つのウィンドウ（メイン、セトリ編集・画像化、Rewind、テンプレートの管理）のそれぞれを `userData/window.json` に物理ピクセルで持つ。隠したまま戻し、最大化は見せるときに行う。タイトルバーがどの作業領域にも見えない位置なら、いちばん重なる作業領域に収める（`fit`）。保存は、閉じるときと、ほかのウィンドウへ移ったとき。壊れたファイルは無かったことにする。
   - 覚えた位置が無い（初めて開く）ときは、作業領域に収まるまで縮めて真ん中に置く（`window_state::initial`、`host.rs` の `first_rect`）。子ウィンドウはメインのいるモニターで、メインの真ん中。既定の大きさは 1080p を 150% で使う画面（作業領域 約 1280×672）に入らないため（決定 2026-12-21。対象の画面は `docs/DESIGN.md` の「画面の大きさ」）。
@@ -73,7 +73,9 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - 一覧の曲の出どころは `State.tracks_origin`、セトリ編集・画像化は `PreviewState.played` と `artwork` に持つ。`view` を変えても、一覧を読み直すまで（プレビューは開き直すまで）は前の出どころのまま書き出す。
   - 履歴は曲から作り直す（曲数は取り込んだ曲だけ）。ID か時刻の読めない曲、重なる ID は除いて知らせる。`format_version` が新しいものは読まない。
 - HTML セトリの保存はセトリ編集・画像化の画面だけ（メインの右クリックには無い）。設定の `htmlTemplate` は読み書きだけ残している。
-- セトリ編集・画像化：右クリックの「セトリ編集・画像化…」で別ウィンドウ（`ui/preview.html`）を開く。「編集」と「画像」のタブ。
+- セトリ編集・画像化：右上の「編集・画像化…」か右クリックの「セトリ編集・画像化…」で別ウィンドウ（`ui/preview.html`）を開く。「編集」と「画像」のタブ。
+  - 「元に戻す」（Ctrl+Z）と「やり直す」（Ctrl+Y）は `edit_preview` に `{undo: true}`、`{redo: true}` を送る。`PreviewState` に `PreviewEdits` の履歴を最大 100 回分持つ。編集をすべて戻す操作も 1 回。取り消し後に別の変更が確定したら、やり直しの履歴を消す。
+  - 「見本から選ぶ」はテンプレートの選択欄と同じ一覧を使い、名前と分類で絞る。テンプレートの管理と共通の `show_template` で架空の 12 曲を描く。画面の近くの見本だけを読み込み、同時に頼むのは 3 件まで。
   - 編集（`app/edits.rs`、`edit_preview`）：文字の上書き（曲名、アーティスト、アルバム、ジャンル、レーベル、コメント、BPM、キー）と、経過の変更（その曲から後ろをすべて同じだけずらす。基準の曲より前の曲は不可、前の曲より前は不可）。基準の曲の経過（`lead`。1 曲目を 0:10 にするなど）は、曲の時刻を変えずに 0:00 の位置だけを前にずらす（`ExportRequest.lead`。開始時刻は変わらない）。最初の曲が 0:00 より後なら、YouTube は `0:00 Intro` の行、CUE は `INDEX 00 00:00:00` を足して、完了の通知で知らせる（経過を直すときには尋ねない。決定 2026-12-28）。`PreviewState` の中だけで持ち、DB にも設定にも書かない。開き直すと消える。
   - 書き出しはすべて編集を当てた曲で行う：画像、HTML（`save_preview_html`）、YouTube、Mixcloud CUE、CSV、JSON（`copy_preview_export`、`save_preview_export`）。DJ 名はこの画面の入力欄の値（初期値は設定の DJ 名）。
   - 画面の JS は、編集を 1 つずつ順に送り（`state.editQueue`）、画像のタブなら送り終えてから画像を作り直す。編集のタブにいる間は作り直さず、画像のタブへ移るときと、画像か HTML を書き出すときに `ensureFrame` で作り直す（`editRev` と `shownRev` が違えば古い）。画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測るため）。
@@ -94,7 +96,9 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - どのテンプレートも、日付の横にセットの開始時刻（`{{set_start}}`。`render_html` の `common` で、日付と同じ最初の曲から作る）を `<span class="st" data-col="set_start">` で出す。`mixliner:columns` の先頭の列 `set_start`（「セットの開始時刻（日付の横）」）で切り替え、既定で出す（決定 2026-12-20）。同梱のテンプレートを足すときも入れる。
   - 曲ごとの時刻は、どのテンプレートも経過（`offset`）だけを最初から出し、開始時刻（`start`）は `mixliner:hidden` に入れる（決定 2026-12-27。開始は日付の横にあるため）。`tests/export_snapshots.rs` が確かめる。前の版で項目を選んだテンプレートは、`previewLayouts` に残っている選択が優先される。
   - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="mixliner:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は、ユーザーのフォルダのもの（「自分のテンプレート」。同梱と同じ見出しを書いていてもここ。決定 2026-12-27）、ユーザーが書いた独自の見出しを名前の順、`GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future、音楽ジャンルの 7 つ）。同梱のテンプレートを足すときは、必ず `mixliner:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
-- Rewind（1 年のまとめ。2026-12-28。`docs/requirements.md` の決定事項 23）：メニューの「表示」→「Rewind（1 年のまとめ）…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、期間（直近 1 年、または履歴のある年）のまとめ、よく掛けた曲の順位（2026-12-20 からあるもの）、画像の 3 つのタブを出す。コードの中の名前（`ranking`、設定のキー）は、覚えたウィンドウの位置と選んだ件数を引き継ぐため、前のまま。
+- Rewind（1 年のまとめ。2026-12-28。`docs/requirements.md` の決定事項 23）：左の一覧の下の「Rewind」の行か、メニューの「表示」→「Rewind（1 年のまとめ）…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、「まとめ画像」「データ」「よく掛けた曲」の順に 3 つのタブを出す。最初は画像全体をウィンドウに収める。画面の倍率（全体、1 枚の幅 720 px、原寸）にかかわらず、書き出しは原寸に固定する。コードの中の名前（`ranking`、設定のキー）は、覚えたウィンドウの位置と選んだ件数を引き継ぐため、前のまま。
+  - 最初の期間（2026-12-29）：画面は `get_ranking` に `period: "auto"` を渡す。12 月はその年、1 月は前の年（`ranking::season_year`。表示の時刻帯）、ほかの月と、その年の履歴が無いときは直近 1 年。応答の `period` に決まった期間が入る。
+  - 左の一覧の下の行（`app.js` の `renderRewindLink`）：`get_status` の `rewind`（`{year, seen}`。`year` はほかの月なら null）で、巻き戻しの印の横に「Rewind 2026」と出し、開くまで名前に色を付ける。その年に開いたことは `open_ranking` が `settings.json` の `rewindSeenYear` に書く。その年の履歴が一覧に無ければふだんの名前のまま、履歴が 1 つも無ければ行を出さない。お知らせ、バッジ、動きは足さない（決定）。
   - まとめの集計は `rewind.rs`（純粋関数）。DJ した回数は HistoryID でなく、30 分以上の空きで区切ったまとまりのうち 20 分以上のもの（`BREAK_SECONDS`、`MIN_DJ_SECONDS`）。`get_ranking` の `rewind` で返す。活動歴と前の期間のために、`history::list_plays` で全期間の時刻と ID だけを読む（年の一覧もここから作る）。
   - カレンダーは `ui/calendar.js`（描くのと、キーで移る先を返すだけ）。日を押すと `open_ranking_day` → `Host::show_session` で、メインを前に出して `opensession` のイベントを送り、`app.js` の `showSession` がその履歴を開く。受けるのは、最後の集計のカレンダーにある履歴だけ。メインが別のデータに切り替わっていたら `source_changed`。
   - このウィンドウだけは所有者（メイン）を付けない（`open_child`）。付けると常にメインより手前に出て、開いた履歴を隠すため。メインを閉じれば一緒に閉じる。
@@ -102,12 +106,15 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - 画面からの処理は `app/ranking.rs`。今の `view`（DB か取り込んだデータ）から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
   - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）。
   - ジャンルは出さない（rekordbox の欄は当てにならないため）。よく掛けた曲の画像（`templates/ranking/` の 4 種）は 2026-12-29 に外した。
-  - 画像のテンプレートは `templates/rewind/*.html` の 4 種（`numbers`、`record`、`bpmkey`、`titles`。既定は `numbers`）。同梱のみ（ユーザーのフォルダからは読まない）。選ぶ欄に出す名前は `mixliner:label`。
-    - 図形は `export/rewind_image/` が図案ごとに計算する（純粋関数）。`{{名前}}` には HTML にした値がそのまま入るので、曲名などは作る側で `html_escape` を通す。図案を足すときは `DESIGNS` と `render_rewind_image` にも足す。`titles` の字の幅の表（`font.rs`）は Chromium で測った値。
-    - 選んだテンプレート、ヒートマップの 1 マス（自動、日、週、月、なし）、DJ した回数を入れるかは、`settings.json` の `rankingTemplate`（無くなった名前なら既定）、`rewindHeatmap`、`rewindDjs`。図案の決まりは `docs/DESIGN.md` の「1 年のまとめのテンプレート」。
+  - まとめ画像は「夜明けまで」の 3 枚組（DJ 時間とヒートマップ、BPM × KEY、曲名で描く年）。1 枚が 1080 × 1620 px、3 枚を横につないで 3240 × 1620 px。集計は export/rewind_image/、描画は ui/rewind-art.js。docs/rewind-sets.html の見本にも同じスクリプトを埋め込む。図案の決まりは docs/DESIGN.md の「1 年のまとめのテンプレート」。
+    - settings.json に rewindBackground（night、noon、dusk）、rewindHeatmap（day、week）、rewindDjs（DJ 回数を入れるか。既定は false）を保存する。旧版の rankingTemplate は読まず、週ごとの選択と DJ 回数の設定は引き継ぐ。1 枚目の回数は「データ」と同じ rewind.djs を使い、0 回のときは省く。
+    - DJ 名が空なら、画像の保存・コピーの前に 3 枚共通の名前を尋ねる。ui/ranking.js の djChoice は未回答なら null、名前なしを選んだら空文字、一時的な名前ならその文字列。履歴の出どころが変わったときは引き継がない。自分の履歴で「設定にも保存」を選んだときだけ update_ranking_layout に djName を渡し、設定済みの別の名前は上書きしない。
+    - save_ranking_image は part が "set" なら 3 枚を選んだ場所の新しいフォルダにまとめて保存する。保存・コピーとも、0 なら 3 枚を横につないだ 1 枚、1〜3 ならその 1 枚。撮影時は表示倍率とスクロールを取り除く。
   - テキストのコピーの件数（10／20／30）は `rankingCount`。
-- テンプレートの管理（2026-12-27。`docs/requirements.md` の決定事項 21）：メニューの「表示」→「テンプレートの管理…」（`open_template_manager`）か、セトリ編集・画像化の「AI で作り変える…」（`manage_template`。今のテンプレートを選んで開く）で別ウィンドウ（`ui/templates.html`、ラベル `templates`）を開く。テンプレートを AI に作り変えてもらう依頼文を作り、返ってきた答えを取り込む。アプリから AI には接続しない。
+- テンプレートの管理（2026-12-27。`docs/requirements.md` の決定事項 21）：メニューの「表示」→「テンプレートの管理…」（`open_template_manager`）か、セトリ編集・画像化の「カスタマイズ…」（`manage_template`。今のテンプレートを選んで開く）で別ウィンドウ（`ui/templates.html`、ラベル `templates`）を開く。テンプレートを AI に作り変えてもらう依頼文を作り、返ってきた答えを取り込む。アプリから AI には接続しない。
   - 依頼文の決まった部分は `resources/template-prompt.txt`。使える名前の表は `export/html.rs` の `COMMON_FIELDS`、`ROW_FIELDS` から作る。差し込む名前を足したら、そこにも意味を書く（`render_html` と一致しないと単体テストが落ちる）。依頼文に曲や履歴の情報を入れない。
+  - HTML を自分で編集（2026-12-30。`edit_template_html`）：同梱のものは `userData/templates/` にコピーを作って `previewTemplate` にし、自分のものはそのまま、`Host::reveal_file` でフォルダに示す。隣に「書き方.txt」（`template_ai::writing_guide`。依頼文の決まった部分から作る。見出しの名前で切り出すので、`template-prompt.txt` の見出しを変えたら合わせる）を置く。
+  - ほかのアプリにいる間だけ、自分のテンプレートを選んでいれば 1 秒ごとに `template_files_stamp`（更新時刻と大きさだけ。中身は読まない）を見て、変わったら読み直す（`templates.js` の `watch`）。使えなくなっても選択を変えない（`state.broken`）。
   - 答えの読み取りと確認は `export/template_ai.rs`（純粋関数）。`problem` は使えない理由、`warnings` は使えるが気になる点。同梱のテンプレートはすべて指摘なしで通ること（単体テスト）。
   - 見本は `app/sample.rs` の架空の 12 曲で描く。DB は読まない。
   - 保存、名前の変更、削除は `app/template_manager.rs`。画面から受けるのは名前だけで、書くのと消すのは `userData/templates/` の直下の `.html` だけ。同梱と同じ名前と、Windows の予約名では保存しない。保存したら `previewTemplate` をそれにし、名前の変更と削除でも `previewTemplate` と `previewLayouts` を合わせて直す。
@@ -125,7 +132,7 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 | `src-tauri/src/timing.rs` | 時刻の補正、時刻帯、相対時間の書式 |
 | `src-tauri/src/ranking.rs` | よく掛けた曲の集計、期間、年の一覧、テキスト（純粋関数） |
 | `src-tauri/src/rewind.rs` | 1 年のまとめの集計：DJ した回数と時間、日ごと、記録、活動歴（純粋関数） |
-| `src-tauri/src/export/` | 出力形式（純粋関数）。`rewind_image/` は Rewind の画像の図案 |
+| `src-tauri/src/export/` | 出力形式（純粋関数）。`rewind_image/` は Rewind の画像用の集計 |
 | `src-tauri/src/artwork.rs` | アートワークを data URI にする |
 | `src-tauri/src/keys.rs` | キーの表記（Alphanumeric ⇔ Classic）。DB の `ScaleName` は 2 つの表記が混ざっている |
 | `src-tauri/src/capture.rs`、`freeze.rs`、`clipboard.rs` | セトリ画像の撮影、撮影の間にウィンドウへ重ねる静止画、文字列と画像のクリップボードへのコピー |
@@ -135,7 +142,7 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 | `src-tauri/src/window_state.rs` | ウィンドウの位置と大きさを覚えて戻す |
 | `src-tauri/src/migrate.rs` | 前の名前の設定フォルダを、今の名前のフォルダに写す |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 20 個、セトリ編集・画像化 12 個、Rewind 7 個、テンプレートの管理 13 個。2 つ以上のウィンドウで呼べるものは無い） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 20 個、セトリ編集・画像化 13 個、Rewind 7 個、テンプレートの管理 12 個。`show_template` だけはセトリ編集・画像化とテンプレートの管理で共通） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`ranking.html` が Rewind、`templates.html` がテンプレートの管理、`common.js` がどれでも使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |

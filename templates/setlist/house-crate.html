@@ -66,6 +66,18 @@ h1 { flex: 1; min-width: 0; margin: 0; font-family: Impact, "Yu Gothic UI", "Mei
 .main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
+
+/* コンパクト版 */
+body { padding-bottom: 15px; }
+body > svg:first-child { margin-top: -46px; }
+.mark { height: 38px; }
+.mark > svg { display: block; width: 100%; height: 38px; }
+.name { min-height: 94px; padding: 6px 26px 7px 32px; }
+h1 { font-size: 33px; line-height: 1.14; }
+.tag { width: 213px; margin: 0; padding: 6px 12px 6px 42px; }
+.tag .string { top: -20px; height: 88px; }
+.tag p { font-size: 15px; line-height: 20px; }
+.foot { height: 13px; }
 </style>
 </head>
 <body>

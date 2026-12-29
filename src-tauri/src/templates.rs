@@ -37,15 +37,6 @@ pub fn bundled() -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// 同梱の Rewind の画像のテンプレート（名前, 中身）。図案の計算は `export::rewind_image`。
-/// ユーザーのフォルダのものは受けない。
-pub fn bundled_rewind() -> Vec<(&'static str, String)> {
-    BUNDLED_REWIND_TEMPLATES
-        .iter()
-        .map(|(name, text)| (*name, normalize_newlines(text)))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

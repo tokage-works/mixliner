@@ -42,6 +42,9 @@ const state = {
   rejected: null,
   // 最後に受け取った編集表の行
   rows: [],
+  // 確定済みの編集の履歴。入力中の欄の履歴は WebView2 が持つ
+  canUndo: false,
+  canRedo: false,
   // テキストの形式（{id, label}）
   formats: [],
   // 画像のタブを離れたときのスクロールの位置
@@ -155,7 +158,7 @@ async function loadPreview({ options, previous, token }) {
   state.formats = data.formats || [];
   renderControls(data);
   // 読んでいる間に受け付けられた編集があれば、この応答の行は古いかもしれないので、表はそのままにする
-  if (rev === state.editRev) renderEditor(data.tracks || [], data.edited);
+  if (rev === state.editRev) renderEditor(data.tracks || [], data);
   state.shownRev = rev;
   showFrame(fillArtwork(data.html), data.width);
   const warnings = [...(data.warnings || [])];
@@ -221,6 +224,8 @@ function renderTemplates(groups, current) {
     }
   }
   select.value = current;
+  select.title = current;
+  $("gallery-toggle").disabled = !select.options.length;
 }
 
 // 列の並びが同じなら、チェックだけを書き換える（操作した欄のフォーカスを残すため）
@@ -562,6 +567,7 @@ function refreshInput(input, value) {
   const active = document.activeElement === input;
   if (active && input.value === sent && field !== "offset") {
     input.dataset.original = sent;
+    delete input.dataset.sent;
     return;
   }
   if (!active) {
@@ -587,16 +593,21 @@ function revertInput({ index, field = "offset", value, offset }) {
 }
 
 // 行の数が同じなら、入力欄を作り直さず値だけ書き換える（入力中の欄は、手を付けていなければ書き換える）
-function renderEditor(rows, edited) {
+function renderEditor(rows, history) {
   state.rows = rows;
-  setDisabled([["reset-edits", !edited]], `tab-${state.tab}`);
+  if (history) {
+    state.canUndo = history.canUndo;
+    state.canRedo = history.canRedo;
+    setDisabled([["reset-edits", !history.edited]], `tab-${state.tab}`);
+  }
   const body = $("edit-body");
   if (body.rows.length !== rows.length) {
     body.textContent = "";
     for (const row of rows) body.append(buildEditRow(row));
-    return;
+  } else {
+    rows.forEach((row, i) => updateEditRow(body.rows[i], row));
   }
-  rows.forEach((row, i) => updateEditRow(body.rows[i], row));
+  updateHistoryButtons();
 }
 
 function buildEditRow(row) {
@@ -655,6 +666,58 @@ function onEditChange(event) {
   queueEdit(field === "offset" ? { index, offset: input.value } : { index, field, value: input.value });
 }
 
+// 入力中は欄の中の文字を戻す。Enter や Tab で確定し次の欄に移った後は、編集表の操作を戻す。
+// 欄の中で打ち始める前まで戻っても、直後の Ctrl+Y はその欄の文字に効かせる。
+let nativeRedo = null;
+function editingCell() {
+  const input = document.activeElement;
+  return input instanceof HTMLInputElement && input.dataset.field !== undefined && input.value !== input.dataset.original;
+}
+
+function updateHistoryButtons() {
+  const typing = editingCell();
+  const redo = nativeRedo !== null || (!typing && state.canRedo);
+  setDisabled([["undo-edit", !typing && !state.canUndo], ["redo-edit", !redo]], `tab-${state.tab}`);
+}
+
+function onEditInput(event) {
+  const redo = event.inputType === "historyUndo" || (event.inputType === "historyRedo" && document.queryCommandEnabled("redo"));
+  nativeRedo = redo ? event.target : null;
+  updateHistoryButtons();
+  syncTyping();
+}
+
+function bindHistoryButton(action) {
+  const button = $(`${action}-edit`);
+  const inCell = () => editingCell() || (action === "redo" && nativeRedo === document.activeElement);
+  // ボタンにフォーカスを移すと change で確定してしまう。入力中だけ欄に残し、キーと同じ履歴を使う。
+  button.addEventListener("mousedown", (event) => {
+    if (event.button === 0 && inCell()) event.preventDefault();
+  });
+  button.addEventListener("click", () => {
+    if (inCell()) document.execCommand(action);
+    else queueEdit({ [action]: true });
+  });
+}
+
+function onHistoryKey(event) {
+  if (state.tab !== "edit" || state.busy || $("reset-dialog").open || !$("export-menu").hidden) return;
+  if (isImeKey(event) || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== "z" && key !== "y") return;
+  const input = event.target;
+  if (isTextField(input)) {
+    if (!input.dataset.field || input.value !== input.dataset.original || (key === "y" && nativeRedo === input)) return;
+  }
+  event.preventDefault();
+  const undo = key === "z";
+  // 入力確定直後の応答待ちやキーの連打でも、送った編集に続けて順に処理する
+  if (state.editing || !$(undo ? "undo-edit" : "redo-edit").disabled) {
+    nativeRedo = null;
+    queueEdit(undo ? { undo: true } : { redo: true });
+  }
+}
+
 function onEditKey(event) {
   const input = event.target;
   if (!(input instanceof HTMLInputElement) || input.dataset.field === undefined) return;
@@ -677,8 +740,10 @@ function onEditKey(event) {
   } else if (event.key === "Escape") {
     // 入力を取り消す。欄からは離れない
     event.preventDefault();
+    nativeRedo = null;
     input.value = input.dataset.original;
     input.select();
+    updateHistoryButtons();
     syncTyping();
   }
 }
@@ -710,12 +775,12 @@ async function sendEdit(options) {
     state.rejected = result.reason;
     showToast(reasonText(result.reason), [], true);
     revertInput(options);
-    renderEditor(state.rows, !$("reset-edits").disabled);
+    renderEditor(state.rows);
     return;
   }
   state.rejected = null;
   state.editRev++;
-  renderEditor(result.tracks, result.edited);
+  renderEditor(result.tracks, result);
 }
 
 // 編集表に、まだ反映していない入力があるか
@@ -746,7 +811,7 @@ async function flushEdits() {
   while (state.editing) await state.editing;
 }
 
-// 直した分をすべて捨てるので、確かめてから戻す
+// まとめて元に戻すときは、確かめてから 1 操作として記録する
 async function resetEdits() {
   if ((await askDialog($("reset-dialog"), $("reset-cancel"))) !== "reset") return;
   queueEdit({ reset: true });
@@ -756,6 +821,7 @@ async function resetEdits() {
 
 // 画像のタブを隠すときも、枠は画面の外で描き続ける（大きさを測れるように display:none にはしない）
 function setTab(tab) {
+  closeGallery();
   if (state.tab === "image" && tab !== "image") state.imageScroll = window.scrollY;
   const back = tab === "image" && state.tab !== "image";
   state.tab = tab;
@@ -840,6 +906,7 @@ const EXPORT_BUTTONS = ["save-image", "copy-image", "export-button"];
 async function run(task) {
   if (state.busy) return;
   state.busy = true;
+  closeGallery();
   closeColumns();
   // ボタンを止めるとフォーカスが外れるので、終わったら押したボタンへ戻す
   const focused = document.activeElement;
@@ -1010,10 +1077,175 @@ function exportText(action, format) {
   });
 }
 
+// ---- テンプレートを見本から選ぶ ----
+
+// 管理の画面と同じ架空の 12 曲。設定や編集内容に触れる get_preview は選択が決まるまで呼ばない。
+// 画面の近くの見本だけを用意し、外れた枠は破棄する。閉じた後や絞り込み前の応答は使わない。
+const gallery = { visible: new Set(), waiting: new Set(), loading: 0, observer: null, sizes: null };
+
+function fitSample(box) {
+  const frame = box.querySelector("iframe");
+  if (!frame || !box.clientWidth) return;
+  const scale = box.clientWidth / Number(frame.width);
+  frame.style.transform = `scale(${scale})`;
+  frame.height = Math.ceil(box.clientHeight / scale);
+}
+
+async function showSample(item) {
+  gallery.loading++;
+  const box = item.firstElementChild;
+  try {
+    const result = await call("show_template", item.value);
+    if (!gallery.visible.has(item)) return;
+    if (!result.ok) {
+      box.textContent = reasonText(result.reason);
+      return;
+    }
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-same-origin");
+    frame.tabIndex = -1;
+    frame.title = item.value;
+    frame.scrolling = "no";
+    frame.width = result.width;
+    // 1px の点を繰り返すフィルターは縮小してから描くと文字が消える。原寸で描いた枠を縮める。
+    if (result.html.includes("<feTile")) frame.style.willChange = "transform";
+    frame.srcdoc = result.html;
+    box.replaceChildren(frame);
+    item.lastElementChild.textContent = `${item.dataset.group}　${result.width}px`;
+    gallery.sizes.observe(box);
+    fitSample(box);
+  } finally {
+    gallery.loading--;
+    fillSamples();
+  }
+}
+
+function fillSamples() {
+  while (gallery.loading < 3 && gallery.waiting.size) {
+    const item = gallery.waiting.values().next().value;
+    gallery.waiting.delete(item);
+    showSample(item);
+  }
+}
+
+function filterGallery() {
+  const normalize = (value) => value.normalize("NFKC").toLowerCase().trim();
+  const words = normalize($("gallery-search").value).split(/\s+/);
+  const group = $("gallery-group").value;
+  const grid = $("gallery-grid");
+  let count = 0;
+  for (const item of grid.children) {
+    const name = normalize(`${item.value} ${item.dataset.group}`);
+    item.hidden = (group && item.dataset.group !== group) || !words.every((word) => name.includes(word));
+    if (!item.hidden) count++;
+  }
+  grid.scrollTop = 0;
+  $("gallery-empty").hidden = count !== 0;
+  $("gallery-count").textContent = `${count} / ${grid.childElementCount} 種`;
+}
+
+function openGallery() {
+  if (state.busy || state.tab !== "image") return;
+  closeColumns();
+  const grid = $("gallery-grid");
+  const group = $("gallery-group");
+  const previous = group.value;
+  group.replaceChildren(new Option("すべての分類", ""));
+  for (const section of $("template").children) {
+    group.append(new Option(section.label, section.label, false, section.label === previous));
+    for (const option of section.children) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.value = option.value;
+      item.dataset.group = section.label;
+      item.setAttribute("aria-pressed", String(option.selected));
+      const box = document.createElement("span");
+      box.className = "pv-sample";
+      box.setAttribute("aria-hidden", "true");
+      const name = document.createElement("strong");
+      name.textContent = item.title = option.value;
+      const label = document.createElement("small");
+      label.textContent = section.label;
+      item.append(box, name, label);
+      grid.append(item);
+      gallery.observer.observe(item);
+    }
+  }
+  $("gallery").hidden = false;
+  $("gallery-toggle").setAttribute("aria-expanded", "true");
+  $("stage").inert = true;
+  filterGallery();
+  $("gallery-search").focus({ preventScroll: true });
+  $("gallery-search").select();
+}
+
+function closeGallery() {
+  if ($("gallery").hidden) return;
+  if ($("gallery").contains(document.activeElement)) $("gallery-toggle").focus({ preventScroll: true });
+  $("gallery").hidden = true;
+  $("gallery-toggle").setAttribute("aria-expanded", "false");
+  $("stage").inert = false;
+  gallery.observer.disconnect();
+  gallery.sizes.disconnect();
+  gallery.waiting.clear();
+  gallery.visible.clear();
+  $("gallery-grid").replaceChildren();
+}
+
+function bindGallery() {
+  const grid = $("gallery-grid");
+  gallery.sizes = new ResizeObserver((entries) => entries.forEach(({ target }) => fitSample(target)));
+  gallery.observer = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!target.isConnected) continue;
+      if (isIntersecting) {
+        gallery.visible.add(target);
+        gallery.waiting.add(target);
+      } else {
+        gallery.visible.delete(target);
+        gallery.waiting.delete(target);
+        gallery.sizes.unobserve(target.firstElementChild);
+        target.firstElementChild.replaceChildren();
+      }
+    }
+    fillSamples();
+  }, { root: grid, rootMargin: "120px 0px" });
+  $("gallery-toggle").addEventListener("click", () => $("gallery").hidden ? openGallery() : closeGallery());
+  $("gallery-close").addEventListener("click", closeGallery);
+  $("gallery-search").addEventListener("input", filterGallery);
+  $("gallery-search").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || isImeKey(event)) return;
+    const items = grid.querySelectorAll("button:not([hidden])");
+    if (items.length === 1) items[0].click();
+  });
+  $("gallery-clear").addEventListener("click", () => {
+    $("gallery-search").value = "";
+    $("gallery-group").value = "";
+    filterGallery();
+    $("gallery-search").focus();
+  });
+  $("gallery-group").addEventListener("change", filterGallery);
+  grid.addEventListener("click", (event) => {
+    const item = event.target.closest("button");
+    if (!item) return;
+    closeGallery();
+    $("template").value = item.value;
+    load({ template: item.value });
+  });
+  document.addEventListener("keydown", (event) => {
+    if ($("gallery").hidden || isImeKey(event) || event.defaultPrevented) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeGallery();
+    }
+  });
+}
+
 // ---- テンプレートの管理 ----
 
 // 今のテンプレートを選んだ状態で、管理のウィンドウを開く
 async function manageTemplate() {
+  closeGallery();
   const result = await call("manage_template", $("template").value);
   if (!result.ok) showToast(reasonText(result.reason), [], true);
 }
@@ -1021,7 +1253,10 @@ async function manageTemplate() {
 // ウィンドウへ戻ってきたとき、テンプレートが足されたり変わったりしていれば読み直す
 async function refreshTemplates() {
   const result = await call("templates_changed");
-  if (result.ok && result.changed) load({});
+  if (result.ok && result.changed) {
+    closeGallery();
+    load({});
+  }
 }
 
 // ---- 起動 ----
@@ -1068,7 +1303,11 @@ function start() {
   // 描画プロセスが落ちて読み直されたときに、前の画面で知らせた「入力中」が残らないようにする
   syncTyping();
   setTab(state.tab);
-  $("template").addEventListener("change", () => load({ template: $("template").value }));
+  $("template").addEventListener("change", () => {
+    closeGallery();
+    load({ template: $("template").value });
+  });
+  bindGallery();
   for (const id of ["title", "dj-name"]) {
     $(id).addEventListener("input", scheduleHeader);
     $(id).addEventListener("compositionend", scheduleHeader);
@@ -1076,9 +1315,16 @@ function start() {
   $("tab-edit").addEventListener("click", () => setTab("edit"));
   $("tab-image").addEventListener("click", () => setTab("image"));
   document.querySelector(".pv-tabs").addEventListener("keydown", onTabKey);
-  $("edit-body").addEventListener("input", syncTyping);
+  $("edit-body").addEventListener("input", onEditInput);
+  $("edit-body").addEventListener("focusout", () => {
+    nativeRedo = null;
+    updateHistoryButtons();
+  });
   $("edit-body").addEventListener("change", onEditChange);
   $("edit-body").addEventListener("keydown", onEditKey);
+  document.addEventListener("keydown", onHistoryKey);
+  bindHistoryButton("undo");
+  bindHistoryButton("redo");
   $("reset-edits").addEventListener("click", resetEdits);
   $("reset-cancel").addEventListener("click", () => $("reset-dialog").close());
   $("export-button").addEventListener("click", openExportMenu);

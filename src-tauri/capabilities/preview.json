@@ -7,6 +7,7 @@
   ],
   "permissions": [
     "allow-get-preview",
+    "allow-show-template",
     "allow-update-preview-layout",
     "allow-save-preview-image",
     "allow-copy-preview-image",

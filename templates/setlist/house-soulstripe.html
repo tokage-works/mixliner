@@ -51,6 +51,22 @@ h1 { margin: 0; font-family: Georgia, "Yu Mincho", serif; font-weight: 700; font
 .main span:empty, .more:not(:has(span:not(:empty))) { display: none; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .kn:empty { display: none; }
+
+/* コンパクト版 */
+body { padding-bottom: 69px; }
+.top, .bot { left: auto; right: 0; width: 594px; height: auto; }
+.top { height: 198px; }
+.bot { height: 98px; }
+.run::before, .run::after { content: ""; position: absolute; left: -1015px; width: 487px; height: 53px; }
+.run::before { top: -118px; background: linear-gradient(#4a2313 0 25%, #b03a17 25% 50%, #e8791f 50% 75%, #f2b233 75%); }
+.run::after { bottom: -85px; background: linear-gradient(#f2b233 0 25%, #e8791f 25% 50%, #b03a17 50% 75%, #4a2313 75%); }
+.run { width: 53px; top: 123px; bottom: 97px; left: 1015px;
+  background: linear-gradient(90deg, #f2b233 0 25%, #e8791f 25% 50%, #b03a17 50% 75%, #4a2313 75%); }
+header { width: 806px; min-height: 198px; padding: 61px 0 14px 28px; }
+h1 { font-size: 40px; }
+.dj { margin-top: 6px; font-size: 23px; }
+.meta { margin-top: 8px; padding: 3px 12px; font-size: 15px; }
+.row { width: 993px; }
 </style>
 </head>
 <body>

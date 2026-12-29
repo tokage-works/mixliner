@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::offset::LocalResult;
-use chrono::{DateTime, Months, NaiveDate, Offset, TimeDelta, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Offset, TimeDelta, TimeZone, Utc};
 
 use crate::model::{display_line, display_title, PlayedTrack};
 use crate::rewind::Play;
@@ -75,6 +75,17 @@ pub fn period_range(period: &RankPeriod, now: DateTime<Utc>, zone: &str) -> Opti
                 last_day,
             })
         }
+    }
+}
+
+/// 年末年始（表示の時刻帯の 12/1〜1/31）に振り返る年。12 月はその年、1 月は前の年。ほかの月は None。
+/// Rewind で最初に出す期間と、メインの画面の「Rewind 2026」の年に使う。
+pub fn season_year(now: DateTime<Utc>, zone: &str) -> Option<i32> {
+    let today = to_local(now, zone);
+    match today.month() {
+        12 => Some(today.year()),
+        1 => today.year().checked_sub(1),
+        _ => None,
     }
 }
 
@@ -212,7 +223,6 @@ pub fn rank(
 
 /// 履歴がある年（表示の時刻帯）。新しい順。
 pub fn years(plays: &[Play], played_seconds: i64, zone: &str) -> Vec<i32> {
-    use chrono::Datelike;
     let zone = resolve_zone(zone);
     let mut found: Vec<i32> = plays
         .iter()
@@ -329,6 +339,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(local.last_day.to_string(), "2026-12-20");
+    }
+
+    #[test]
+    fn season_year_covers_december_and_january() {
+        for (at, zone, expected) in [
+            (utc(2026, 11, 30, 23, 59, 59), "UTC", None),
+            (utc(2026, 12, 1, 0, 0, 0), "UTC", Some(2026)),
+            (utc(2026, 12, 31, 23, 59, 59), "UTC", Some(2026)),
+            (utc(2027, 1, 1, 0, 0, 0), "UTC", Some(2026)),
+            (utc(2027, 1, 31, 23, 59, 59), "UTC", Some(2026)),
+            (utc(2027, 2, 1, 0, 0, 0), "UTC", None),
+            // 表示の時刻帯の日付で決める（東京は 9 時間早い）
+            (utc(2026, 11, 30, 14, 59, 59), "Asia/Tokyo", None),
+            (utc(2026, 11, 30, 15, 0, 0), "Asia/Tokyo", Some(2026)),
+            (utc(2027, 1, 31, 14, 59, 59), "Asia/Tokyo", Some(2026)),
+            (utc(2027, 1, 31, 15, 0, 0), "Asia/Tokyo", None),
+        ] {
+            assert_eq!(season_year(at, zone), expected, "{at} {zone}");
+        }
     }
 
     #[test]

@@ -136,6 +136,7 @@ pub const MAIN_COMMANDS: &[&str] = &[
 /// セトリ編集・画像化の画面から呼べる関数
 pub const PREVIEW_COMMANDS: &[&str] = &[
     "get_preview",
+    "show_template",
     "update_preview_layout",
     "edit_preview",
     "set_preview_typing",
@@ -165,9 +166,8 @@ pub const TEMPLATES_COMMANDS: &[&str] = &[
     "get_templates",
     "show_template",
     "copy_template_prompt",
-    "save_template_prompt",
-    "copy_template_html",
-    "save_template_html",
+    "edit_template_html",
+    "template_files_stamp",
     "pick_template_file",
     "check_template",
     "copy_fix_prompt",
@@ -267,6 +267,8 @@ pub trait Host: Send + Sync {
     fn freeze(&self, window: WindowKind, frozen: bool);
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()>;
     fn open_folder(&self, path: &str) -> std::io::Result<()>;
+    /// ファイルの入っているフォルダを開き、そのファイルを選んだ状態で見せる
+    fn reveal_file(&self, path: &str) -> std::io::Result<()>;
     /// 既定のブラウザで開く。url は links.rs に固定したものだけ
     fn open_url(&self, url: &'static str) -> std::io::Result<()>;
     /// 開いているすべてのウィンドウと、これから開くウィンドウのテーマを変える
@@ -660,9 +662,8 @@ impl Application {
             "get_templates" => self.get_templates(),
             "show_template" => self.show_template(arg(0)),
             "copy_template_prompt" => self.copy_template_prompt(arg(0)),
-            "save_template_prompt" => self.save_template_prompt(arg(0)),
-            "copy_template_html" => self.copy_template_html(arg(0)),
-            "save_template_html" => self.save_template_html(arg(0)),
+            "edit_template_html" => self.edit_template_html(arg(0)),
+            "template_files_stamp" => self.template_files_stamp(),
             "pick_template_file" => self.pick_template_file(),
             "check_template" => self.check_template(arg(0)),
             "copy_fix_prompt" => self.copy_fix_prompt(arg(0)),
@@ -784,6 +785,8 @@ impl Application {
             "version": TOOL_VERSION,
             "build": build_info_json(BUILD_INFO),
             "theme": settings.theme.as_str(),
+            // 左の一覧の下の「Rewind」の行の名前と色
+            "rewind": Self::rewind_status(&settings),
             "source": self.source().status(),
             "key": {
                 "stored": self.key_store.exists(),

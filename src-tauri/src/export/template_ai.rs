@@ -76,6 +76,25 @@ pub fn template_prompt(template: &str, request: &str) -> String {
         .into_owned()
 }
 
+/// HTML を手で直す人に渡す、テンプレートの書き方。依頼文の「仕組み」から名前の一覧までをそのまま使う
+pub fn writing_guide() -> String {
+    let prompt = normalize_newlines(PROMPT);
+    let start = prompt.find(GUIDE_HEADING).unwrap_or_default();
+    let end = prompt
+        .rfind(&format!("# {TEMPLATE_HEADING}"))
+        .unwrap_or(prompt.len());
+    let rules = prompt[start..end]
+        .replace("[[COMMON_FIELDS]]", &field_list(COMMON_FIELDS))
+        .replace("[[ROW_FIELDS]]", &field_list(ROW_FIELDS));
+    format!(
+        "Mixliner のテンプレートの書き方\n\n\
+         このフォルダの .html をエディターで直して保存すると、「テンプレートの管理」の見本に反映されます。\n\
+         文字コードは UTF-8 で保存してください。\n\
+         （このファイルは Mixliner が書き直すことがあります）\n\n{}\n",
+        rules.trim_end()
+    )
+}
+
 /// ``` で囲まれた部分。閉じていなければ最後まで
 fn code_blocks(text: &str) -> Vec<String> {
     let ticks = |line: &str| line.chars().take_while(|c| *c == '`').count();
@@ -114,6 +133,8 @@ fn html_end() -> &'static Regex {
     regex(&RE, r"(?i)</html\s*>")
 }
 
+/// 依頼文の中の、書き方の説明が始まる見出し
+const GUIDE_HEADING: &str = "# テンプレートの仕組み";
 /// 依頼文の中の、元のテンプレートの見出し
 const TEMPLATE_HEADING: &str = "元にするテンプレート";
 
@@ -380,6 +401,27 @@ mod tests {
             code_blocks(&prompt),
             [without_group(&template).trim_end().to_string()]
         );
+    }
+
+    #[test]
+    fn writing_guide_has_the_rules_and_every_field() {
+        let guide = writing_guide();
+        assert!(guide.contains("\n# テンプレートの仕組み\n") && guide.contains("\n# 守ること\n"));
+        for (name, _) in COMMON_FIELDS.iter().chain(ROW_FIELDS) {
+            assert!(
+                guide.contains(&format!("- {{{{{name}}}}}：")),
+                "{name} がない"
+            );
+        }
+        // AI への頼み方と、差し込み忘れが混ざらない
+        for word in [
+            "[[",
+            "変えたいこと",
+            "コードブロック",
+            "元にするテンプレート",
+        ] {
+            assert!(!guide.contains(word), "{word}");
+        }
     }
 
     #[test]

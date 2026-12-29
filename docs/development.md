@@ -113,7 +113,7 @@ debug 版だけが読む。`npm run build` で作った exe では無視する�
 | `MIXLINER_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
 | `MIXLINER_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
 | `MIXLINER_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
-| `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く（使い勝手のテストで使う） |
+| `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く。エクスプローラーでファイルを示す代わりに、そのパスを `revealed.txt` へ書く（使い勝手のテストで使う） |
 
 ## デモの DB で起動する
 

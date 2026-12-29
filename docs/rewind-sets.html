@@ -1,0 +1,1684 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; base-uri 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141922'/%3E%3Cpath fill='%23ffbc89' d='M3 16 15 8v16zm13 0L28 8v16z'/%3E%3C/svg%3E">
+<title>Rewind 夜明けまで ｜ Mixliner</title>
+<style>
+:root{
+  color-scheme:dark;--page:#111319;--ink:#f5f4f0;--muted:#aeb2c0;--line:#343842;--soft:#232630;
+  --accent:#ffbc8b;--accent-ink:#351b0b;--pad:clamp(15px,3.1vw,64px);
+  font:15px/1.55 "Segoe UI","Yu Gothic UI",Meiryo,sans-serif;
+  font-feature-settings:"palt" 1;letter-spacing:.016em;
+}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;background:var(--page);color:var(--ink)}
+button,input,select,textarea{color:inherit;background:none;font:inherit;letter-spacing:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.4;white-space:nowrap;cursor:pointer;padding:8px 13px;border:1px solid #424652;border-radius:7px}
+button:disabled{opacity:.47;cursor:default}
+button:hover:not(:disabled){background-color:#ffffff0c;border-color:#757c8c}
+button:active:not(:disabled){transform:translateY(1px)}
+button svg,svg.icon{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button.primary{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:650}
+button.primary:hover:not(:disabled){background:#ffceaa;border-color:#ffceaa}
+button.flat{border:1px solid transparent}
+button.flat:hover:not(:disabled){border-color:transparent;background-color:#ffffff13}
+:focus-visible{outline:3px solid #ffa367;outline-offset:3px}
+input,select,textarea{border:1px solid #3c404b;border-radius:6px;background:#1d2029;padding:6px 10px;font-size:14px}
+input:hover,select:hover{border-color:#757c8c}
+select{cursor:pointer}
+h1,h2,p,figure{margin:0}
+[hidden]{display:none!important}
+a,button,input,select{touch-action:manipulation}
+svg.symbols{position:absolute;overflow:hidden;width:0;height:0}
+#top,.brand,.tools,.navline,.textRow,.focusFoot,.actions,.infoLine,.galleryFoot,.readTools,.pair{display:flex;align-items:center}
+#top{min-height:66px;justify-content:space-between;gap:16px;padding:10px var(--pad);border-bottom:1px solid var(--line)}
+.brand{min-width:max-content;gap:12px;line-height:1}
+.brand svg{width:31px;height:24px;color:var(--accent)}
+.brand strong{font:650 29px/1 Bahnschrift,"Segoe UI",sans-serif;letter-spacing:-.8px;padding-top:3px}
+.brand h1{font-size:15px;color:var(--muted);font-weight:500;padding-left:17px;margin-left:4px;border-left:1px solid #414551;line-height:1.3}
+.tools{font-size:14px;gap:18px}
+.tools label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.tools label select,.tools label input{color:var(--ink)}
+.tools input{width:133px}
+.tools #djs{width:15px;height:15px;margin:0;padding:0;accent-color:var(--accent)}
+.tools .show-djs{cursor:pointer;white-space:nowrap}
+.navline{margin:0 var(--pad);padding:13px 0 0}
+.navActions{width:100%;justify-content:space-between}
+main{padding:0 var(--pad) 20px}
+#focus{--art-h:clamp(406px,calc(100dvh - 266px),960px)}
+.stage{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;justify-items:center;gap:12px;padding:16px 0}
+.stage>.arrow{width:44px;height:44px;border-radius:50%;color:#e5e5ec;padding:0}
+.arrow svg{width:24px;height:24px}
+.strip{--gap:0px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:var(--gap);width:100%;justify-self:center}
+#focus .strip{max-width:calc(var(--art-h) * var(--n) / 1.5 + var(--gap) * (var(--n) - 1))}
+body.separate #spread{--gap:clamp(8px,1.1vw,20px)}
+.tile{margin:0;min-width:0}
+.art{width:100%;display:block;position:relative;padding:0;border:0;border-radius:0;background:#1e2029;cursor:zoom-in;aspect-ratio:2/3}
+.art canvas{display:block;width:100%;height:auto}
+.art .expand{pointer-events:none;position:absolute;right:10px;top:10px;opacity:0;background:#10131ad9;color:white;border-radius:5px;width:32px;height:32px;display:grid;place-items:center}
+.art:hover .expand,.art:focus-visible .expand{opacity:1}
+.art:hover:not(:disabled){background:transparent}
+.art:active:not(:disabled){transform:none}
+.art:focus-visible{z-index:2;outline-offset:1px}
+.tile figcaption{display:flex;align-items:center;justify-content:center;gap:10px;line-height:1.3;color:var(--muted);font-size:13px;padding:12px 6px 0;text-align:center}
+.tile figcaption b{font:500 13px/1.2 Consolas,monospace;color:#81899c}
+.focusFoot{gap:12px 24px;border-top:1px solid var(--line);justify-content:space-between;padding:16px 0 5px}
+.details{max-width:73ch}
+.textRow{gap:11px;flex-wrap:wrap;margin-bottom:5px}
+.details h2{font-size:22px;line-height:1.35;letter-spacing:.02em;font-weight:600}
+.details p,.sub{font-size:14px;color:var(--muted);line-height:1.65}
+.actions{gap:9px;flex:none}
+.actions button{font-size:14px;height:39px}
+.actions button:first-child{font-size:13px;color:#d9dbe3}
+.infoLine{gap:8px 20px;flex-wrap:wrap;color:var(--muted);font-size:12px;padding-top:8px}
+.infoLine button{color:#cbceda;text-decoration:underline;text-underline-offset:4px;padding:3px 0}
+.infoLine .keys{margin-left:auto;font-size:12px}
+#gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;column-gap:clamp(13px,1.7vw,30px);row-gap:28px;padding:16px 0}
+#gallery .strip{max-width:calc((100vw - var(--pad) * 2 - clamp(15px,2.8vw,46px)) * var(--n) / 6)}
+#gallery .group{padding-top:10px;border-top:1px solid var(--line);min-width:0}
+.galleryFoot{justify-content:space-between;gap:12px;margin:0 0 12px}
+.galleryFoot h2{font-size:18px;font-weight:600}
+.galleryFoot h2 small{color:var(--muted);font-size:13px;font-weight:400;padding-left:10px}
+.galleryFoot h2 em{color:var(--accent);font:bold 18px/1 Bahnschrift,sans-serif;padding-right:10px}
+.galleryFoot button{font-size:13px;padding:6px 10px}
+.galleryFoot .pair{gap:6px}
+
+#gallery .group .sub{margin:12px 0 0}
+#gallery .strip{margin-inline:auto}
+dialog{background:#1c1f29;color:var(--ink);border-radius:14px;border:1px solid #424654;padding:24px;width:min(480px,calc(100vw - 30px));max-height:91dvh}
+dialog::backdrop{background:#050609bf}
+body:has(dialog[open]){overflow:hidden}
+dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:15px}
+dialog h2{font-size:20px;line-height:1.45}
+dialog .close{padding:6px}
+dialog .sub{margin-block:9px}
+
+dialog dl{margin:14px 0 2px}
+dialog dt{margin-top:16px;font-weight:600}
+dialog dd{margin:4px 0;color:#c3c7d1;font-size:14px}
+
+#saveOptions{display:grid;gap:9px;margin-top:19px}
+#saveOptions button{justify-content:flex-start;height:45px;font-size:14px}
+#saveOptions small{margin-left:auto;color:var(--muted);font-size:13px}
+#saveOptions .primary small{color:inherit}
+
+#reader{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;background:#0c0e13;margin:0;padding:0;}
+#reader[open]{display:flex;flex-direction:column}
+.readTools{flex:0 0 auto;min-height:60px;padding:10px 17px;gap:9px;flex-wrap:wrap;background:var(--page);border-bottom:1px solid var(--line)}
+.readTools h2{margin-right:auto;font-size:16px;font-weight:550;max-width:60vw}
+.readTools button{padding:6px 10px;font-size:14px}
+#reader .arrow{padding:4px}
+#readArea{flex:1;min-height:0;display:flex;overflow:auto;overscroll-behavior:contain}
+#readArt{margin:auto;display:block;cursor:zoom-in;border:0;padding:0;flex:none;max-height:100%;max-width:100%;height:100%;aspect-ratio:2/3;border-radius:0;background:none}
+#readArt canvas{display:block;width:100%;height:100%;object-fit:contain}
+#readArea.full #readArt{width:1080px;height:1620px;max-height:none;max-width:none;cursor:zoom-out}
+#readArt:hover:not(:disabled){background:none}
+#readArt:focus-visible{outline-offset:-3px}
+#readArt:active:not(:disabled){transform:none}
+@media (max-width:1120px){
+  #top{gap:10px}.tools{gap:11px}.tools input{width:112px}.tools label{gap:6px}
+  .stage{grid-template-columns:35px minmax(0,1fr) 35px;gap:10px}.stage>.arrow{height:34px;width:34px}
+
+  .brand h1{font-size:14px;padding-left:12px}
+  .details h2{font-size:20px}.details p{font-size:13px}
+  .actions{gap:7px}.actions button{padding-inline:10px}.infoLine .keys{display:none}
+}
+@media (max-width:955px){
+  #gallery{grid-template-columns:1fr;row-gap:20px}#gallery .strip{max-width:100%}
+  .brand h1{display:none}
+
+  .focusFoot{flex-wrap:wrap}.actions{flex-wrap:wrap}.details{max-width:none}
+  .galleryFoot{align-items:start;flex-direction:column;gap:5px}
+  .stage{padding:13px 0}.tile figcaption{font-size:12px;gap:5px}
+  #focus{--art-h:clamp(370px,calc(100dvh - 333px),900px)}
+
+}
+@media (max-width:760px){
+  #top{min-height:0;flex-wrap:wrap;padding-block:11px}
+  .brand{gap:9px}.brand strong{font-size:24px}.brand h1{display:block;font-size:13px}
+  .brand svg{width:24px}.tools{width:100%;gap:13px}
+  .tools label{min-width:0}.tools input{min-width:0;max-width:130px;width:100%}.tools select,.tools input{font-size:14px;padding:5px 7px}
+
+  .navline{gap:8px;position:relative}.navline>button{padding:7px;gap:5px;font-size:13px}
+
+  .stage{display:flex;justify-content:center;padding:12px 0}
+  .stage .arrow{display:none}
+  .focusFoot{padding-top:12px;gap:13px}.details p{font-size:14px}
+  #gallery{grid-template-columns:1fr;row-gap:19px}
+  #gallery .strip{max-width:calc((100vw - var(--pad)*2)*var(--n)/3)}
+  .galleryFoot{align-items:center;flex-direction:row}
+  .readTools{gap:6px;padding:9px}.readTools h2{font-size:14px;
+    order:0;width:calc(100% - 45px);max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #reader .close{order:1}.readTools button{order:2}
+  #realSize{margin-left:auto}
+  .actions button{font-size:13px;padding-inline:10px}.infoLine{gap:5px 13px;margin-top:7px}
+  .tile figcaption{font-size:12px;padding-inline:2px}.tile figcaption b{display:none}
+  .art .expand{top:4px;right:4px;width:23px;height:23px}
+  .art .expand svg{width:15px;height:15px}
+}
+@media (max-width:620px){
+
+
+  .stage{padding-top:14px}
+  .textRow{gap:8px}
+  .actions{width:100%;justify-content:space-between}
+  .actions button{height:38px;gap:5px;flex:1;font-size:13px;padding-inline:6px}
+  .actions .opt{display:none}
+  .infoLine{font-size:12px}
+  .galleryFoot h2{font-size:15px}.galleryFoot h2 small{display:none}
+  .galleryFoot .pair button{font-size:12px;padding:6px 8px}
+  .galleryFoot h2 em{font-size:15px;padding-right:5px}.galleryFoot .pair{gap:4px}
+  #saveOptions button{padding-inline:8px}#saveOptions small{font-size:12px}
+  .brand h1{font-size:12px;padding-left:8px}
+}
+@media(max-width:380px){.brand h1{display:none}.tools label{gap:3px;white-space:nowrap}.tools input{width:82px}.tools select{max-width:134px}.actions button{font-size:12px}.actions svg{display:none}.tile figcaption{font-size:11px}}
+@media(max-height:760px) and (min-width:956px){
+  #top{min-height:54px;padding-block:7px}
+  #focus{--art-h:clamp(336px,calc(100dvh - 238px),555px)}
+  .stage{padding:12px 0}.focusFoot{padding-top:10px}.tile figcaption{padding-top:7px}
+  .details h2{font-size:19px}.details p{font-size:13px}.textRow{margin-bottom:3px}
+  .infoLine{padding:4px 0 0}main{padding-bottom:10px}
+}
+@media(prefers-reduced-motion:reduce){button:active:not(:disabled){transform:none}}
+#unit{display:flex;align-items:center;background:#1d2029;border:1px solid #3c404b;padding:2px;border-radius:7px}
+#unit button{font-size:14px;padding:5px 12px;border:0;border-radius:5px;color:#c7cbd6}
+#unit button[aria-pressed=true]{background:#464b5b;color:#fff;font-weight:600}
+@media(max-width:1110px){.brand h1{display:none}.tools{gap:10px}}
+@media(max-width:855px){.tools{gap:7px}#unit button{font-size:13px;padding-inline:7px}}
+@media(max-width:760px){.tools{flex-wrap:wrap;gap:7px 12px}.tools label:last-of-type input{width:111px}}
+@media(max-width:510px){#top{gap:6px}.tools{justify-content:space-between}.tools label:last-of-type{flex:1 1 155px}.tools label:last-of-type input{width:100%;max-width:none;flex:1}}
+.navActions,#scenes{display:flex;align-items:center}
+.navActions{gap:20px}
+#scenes{gap:2px;font-size:13px;color:var(--muted)}
+#scenes span{margin-right:6px;white-space:nowrap}
+#scenes button{gap:7px;padding:7px 9px;border-radius:6px;border-color:transparent}
+#scenes button[aria-pressed=true]{background:#2d323f;border-color:#505665;color:#fff}
+#scenes i{display:block;width:18px;height:18px;border-radius:50%;border:1px solid #ffffff42;}
+#bg-night i{background:linear-gradient(155deg,#112043,#6e5184 70%,#ffe196)}
+#bg-noon i{background:linear-gradient(165deg,#0374c5,#77caff 62%,white 85%)}
+#bg-dusk i{background:linear-gradient(155deg,#865188,#e5676d 50%,#ffcf58)}
+.navActions #toggleAll{font-size:14px;padding:6px 11px;flex:none}
+.navActions #toggleAll[aria-pressed=true]{color:var(--accent);border-color:#866652}
+@media(max-width:600px){
+  .navActions{gap:6px}
+  #scenes span{display:none}
+  #scenes i{width:14px;height:14px}
+  #scenes button{font-size:13px;gap:5px;padding:6px 5px}
+  .navActions #toggleAll{font-size:12px;gap:4px;padding:6px}
+  #toggleAll span{display:none}
+  #toggleAll:after{content:"比較"}
+  #toggleAll[aria-pressed=true]:after{content:"戻る"}
+}
+@media(max-width:370px){#toggleAll svg{display:none}#scenes button{padding-inline:4px}#scenes i{width:12px;height:12px}}
+@media(max-width:760px){#top .brand h1{display:block}}
+</style>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="rew" viewBox="0 0 28 20"><path fill="currentColor" stroke="none" d="M0 10 13 1v18zm14 0L27 1v18z"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.4" height="7.4" rx="1"/><rect x="13.6" y="3" width="7.4" height="7.4" rx="1"/><rect x="3" y="13.6" width="7.4" height="7.4" rx="1"/><rect x="13.6" y="13.6" width="7.4" height="7.4" rx="1"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="diff" viewBox="0 0 24 24"><rect x="2" y="4" width="8" height="16" rx="1.4"/><rect x="14" y="4" width="8" height="16" rx="1.4"/></symbol>
+  <symbol id="pan" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1.4"/><circle cx="16" cy="9" r="1"/><path d="m2 16 7-6 11 9"/></symbol>
+
+</svg>
+<header id="top">
+  <div class="brand"><svg aria-hidden="true"><use href="#rew"/></svg><strong>Rewind</strong><h1>夜明けまで</h1></div>
+  <div class="tools">
+    <label>見本<select id="year"><option value="2026">2026年・779曲</option><option value="2025">2025年・17曲</option></select></label>
+    <div id="unit" role="group" aria-label="ヒートマップ"><button id="day" aria-pressed="true">日ごと</button><button id="week" aria-pressed="false">週ごと</button></div>
+    <label class="show-djs"><input type="checkbox" id="djs">DJ 回数を入れる</label>
+    <label>DJ名<input type="text" id="dj" value="DJ MIZU" maxlength="30" autocomplete="off" spellcheck="false" placeholder="名前なし"></label>
+
+  </div>
+</header>
+<div class="navline">
+
+  <div class="navActions">
+    <div id="scenes" role="group" aria-label="背景">
+      <span>背景</span>
+      <button id="bg-night" data-bg="night" aria-pressed="true"><i></i>夜景</button>
+      <button id="bg-noon" data-bg="noon" aria-pressed="false"><i></i>昼</button>
+      <button id="bg-dusk" data-bg="dusk" aria-pressed="false"><i></i>マジックアワー</button>
+    </div>
+  <button id="toggleAll" aria-pressed="false" aria-label="背景を一覧で比較"><svg aria-hidden="true"><use href="#grid"/></svg><span>一覧で比較</span></button>
+  </div>
+</div>
+<main>
+  <section id="focus" aria-labelledby="activeName">
+    <div class="stage">
+      <button class="arrow" id="prev" aria-label="前の背景" title="前の背景（←）"><svg aria-hidden="true"><use href="#left"/></svg></button>
+      <div class="strip" id="spread"></div>
+      <button class="arrow" id="next" aria-label="次の背景" title="次の背景（→）"><svg aria-hidden="true"><use href="#right"/></svg></button>
+    </div>
+    <div class="focusFoot">
+      <div class="details" aria-live="polite">
+        <div class="textRow"><h2 id="activeName"></h2></div>
+        <p id="desc"></p>
+      </div>
+      <div class="actions">
+        <button id="split" class="flat"></button>
+        <button id="save" class="primary"><svg aria-hidden="true"><use href="#download-icon"/></svg><span><span class="opt">見本を</span>保存</span></button>
+
+      </div>
+    </div>
+  </section>
+  <section id="gallery" aria-label="3つの背景の比較" hidden></section>
+  <div class="infoLine"><span id="hint">架空の履歴を使ったデザイン見本です。</span><button class="flat" id="help">見本について</button><span class="keys">画像をクリックして拡大　・　← → で背景を切り替え</span></div>
+</main>
+<dialog id="reader" aria-labelledby="readName">
+ <div class="readTools">
+   <h2 id="readName"></h2>
+   <button id="backPage" class="arrow flat" aria-label="前の画像" title="前の画像（←）"><svg aria-hidden="true"><use href="#left"/></svg></button>
+   <span id="readNumber" aria-live="polite"></span>
+   <button id="nextPage" class="arrow flat" aria-label="次の画像" title="次の画像（→）"><svg aria-hidden="true"><use href="#right"/></svg></button>
+   <span id="readStatus" role="status"></span><button id="realSize">原寸</button>
+   <button id="readSave"><svg aria-hidden="true"><use href="#download-icon"/></svg>PNG保存</button>
+   <button class="close flat" aria-label="閉じる" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+ </div>
+ <div id="readArea"><button id="readArt" aria-label="原寸に拡大"><canvas width="1080" height="1620"></canvas></button></div>
+</dialog>
+<dialog id="download" aria-labelledby="saveName">
+ <header><h2 id="saveName">見本を保存</h2><button class="close flat" aria-label="閉じる"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
+ <p class="sub" id="saveAbout"></p>
+ <div id="saveOptions"></div>
+ <p class="sub" id="saveStatus" role="status"></p>
+</dialog>
+<dialog id="about" aria-labelledby="aboutName">
+ <header><h2 id="aboutName">見本について</h2><button class="close flat" aria-label="閉じる"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
+ <p>Mixliner Rewind の3枚組「夜明けまで」の見本です。架空の再生履歴で描いています。外部への通信はありません。</p>
+ <dl>
+  <dt>ヒートマップ</dt><dd id="heatAbout"></dd>
+  <dt>BPM × KEY</dt><dd id="chartAbout"></dd>
+  <dt>曲名で描く年</dt><dd>よく掛けた曲から、枠に入る分を並べます。曲名が足りないときは同じ並びを繰り返します。</dd>
+  <dt>保存と共有</dt><dd>各面は 1080 × 1620 px の PNG です。セットは ZIP、横につないだ画像は1枚の PNG にできます。入力した DJ 名は画像に入ります。</dd>
+
+ </dl>
+</dialog>
+
+<script>
+"use strict";
+const examples={"2025":{"yr":"2025","djs":3,"first":"2025-01-01","end":"2025-12-31","n":17,"artists":12,"mins":89,"days":{"2025-04-10":2,"2025-08-30":2,"2025-12-30":2},"weeks":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4],"last":"2025-12-31","known":16,"axes":["\u003c118","118~","120~","122~","124~","126~","128~","130~","132~"],"cuts":[1,2],"matrix":[[0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,1,0,0,0,0],[0,0,0,0,0,0,0,0,2,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0],[0,0,0,0,0,0,1,1,0,0,0,0],[0,0,0,0,1,1,1,0,0,0,1,0],[0,0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,0,0,0,0,1,0,0,0],[0,0,0,0,0,0,0,0,1,0,0,0]],"titles":["Crane Lights","Blue Hour (Dawn Edit)","Paper Lanterns","真夜中のプラットフォーム","Underwater Garden","Through the Clouds","花火のあとで","Untitled 04","Swimming in Stereo","Slow Orbit","Twilight Interchange (Extended Mix)","Last train to the harbor","High Tide","プールサイドの惑星","Refraction","海沿いを抜けて","Signals / Northbound"],"artist":"Kite & Rail"},"2026":{"yr":"2026","djs":68,"first":"2026-01-01","end":"2026-12-31","n":779,"artists":280,"mins":6083,"days":{"2026-01-02":3,"2026-01-07":3,"2026-01-15":3,"2026-01-21":2,"2026-02-01":2,"2026-02-04":3,"2026-02-09":4,"2026-02-12":3,"2026-02-16":3,"2026-02-20":2,"2026-02-23":3,"2026-03-01":4,"2026-03-10":4,"2026-03-19":4,"2026-04-01":3,"2026-04-05":3,"2026-04-10":3,"2026-04-14":2,"2026-04-18":3,"2026-04-23":1,"2026-05-02":4,"2026-05-07":3,"2026-05-12":2,"2026-05-17":2,"2026-05-21":1,"2026-06-01":3,"2026-06-04":2,"2026-06-07":4,"2026-06-09":1,"2026-06-12":3,"2026-06-15":4,"2026-06-19":3,"2026-06-22":2,"2026-06-25":3,"2026-07-02":3,"2026-07-05":4,"2026-07-09":1,"2026-07-13":4,"2026-07-16":3,"2026-07-20":2,"2026-07-23":4,"2026-08-01":3,"2026-08-04":1,"2026-08-07":3,"2026-08-08":3,"2026-08-12":3,"2026-08-15":3,"2026-08-16":4,"2026-08-20":4,"2026-08-21":3,"2026-08-25":3,"2026-09-02":1,"2026-09-07":3,"2026-09-15":4,"2026-09-21":3,"2026-10-01":2,"2026-10-05":3,"2026-10-09":3,"2026-10-12":3,"2026-10-16":2,"2026-10-20":2,"2026-10-23":4,"2026-11-02":3,"2026-11-06":3,"2026-11-09":2,"2026-11-14":4,"2026-11-19":3,"2026-11-22":3,"2026-12-01":3,"2026-12-07":3,"2026-12-11":2,"2026-12-17":2,"2026-12-22":4,"2026-12-26":3},"weeks":[4,0,3,0,2,2,4,2,2,3,0,3,2,2,3,1,0,2,3,1,0,1,4,4,4,1,4,3,3,2,1,4,4,4,0,1,3,2,0,1,3,1,3,2,4,3,4,1,1,1,4,2],"last":"2026-12-29","known":682,"axes":["\u003c112","112~","120~","128~","136~","144~","152~","160~","168~"],"cuts":[1,2,4,8,16],"matrix":[[6,3,4,6,5,4,5,7,6,5,2,10],[9,2,5,7,2,5,6,8,5,13,9,6],[15,22,18,19,28,25,22,16,28,21,22,30],[16,15,12,20,20,14,17,15,17,16,12,11],[1,1,0,1,1,0,0,1,1,0,1,3],[0,0,1,1,2,1,0,0,1,2,0,0],[3,4,0,3,1,5,2,2,5,1,1,2],[1,3,1,2,1,1,5,2,2,0,2,1],[1,5,0,2,2,3,3,0,3,1,2,1]],"titles":["Blue Hour (Dawn Edit)","海沿いを抜けて","真夜中のプラットフォーム","Paper Lanterns","Glass Elevator","Swimming in Stereo","Untitled 04","Slow Orbit","Coffee & Vinyl","Signals / Northbound","花火のあとで","Satellite, Over","High Tide","Through the Clouds","きみの街が見える","Crane Lights","プールサイドの惑星","Warm Current","Underwater Garden","Twilight Interchange (Extended Mix)","Last train to the harbor","Silent Garden","Half Waltz","Northern Circle","Winter Channel","Refraction","Second Rings","Morning Spectrum","Eight Wind","Rising Midnight","Pastel Street","Summer Motel","Iris Stripes","Hollow Stripes","Cloud Waltz","Saffron Avenue","Summer Corners","Faded Motel","Northern Lines","Second Midnight","River Comet","Under Breaks","After Wind","One Motel","Faded Room","Northern Comet","Morning Avenue","Sugar Waltz","Silver Midnight","Wide Breaks","Small Lines","Nine Ocean","Clear Avenue","Winter Street","Sugar Street","Soft Sunday","Liquid Rings","After Sunday","Summer Spectrum","Pastel Comet","Faded Light","Under Channel","Light Lines","Second Motion","Northern Corners","One Light","Faded Soda","Eight Waltz","Analog Engine","River Motion","Strange Ocean","Under Rings","Saffron Stripes","Coral Stripes","Wide Rings","Analog Breaks","Deep Motion","Soft Waltz","Clear Lines","Liquid Room","Sky Stripes","Winter Midnight","Deep Ticket","After Corners","Strange Soda","Morning Sunday","Winter Comet","Soft Flora","Deep Rings","Deep Spectrum","Deep Stripes","Pastel Spectrum","Another Comet","Warm Rings","Soft Light","Analog Orange","Pale Stripes","City Circle","Nine Waltz","After Motion","City Sunday","Deep Soda","Mirrored Sunday","Sugar Rings","Under Avenue","Deep Lines","Winter Soda","After Breaks","Summer Sunday","Wide Street","Pastel Carousel","Hollow Carousel","Strange Carousel","Silver Sunday","Faded Rings","Strange Street","Winter Circle","Hidden Waltz","Soft Ocean","Coral Orange","Faded Comet","New Corners","Copper Engine","Second Motel","Light Midnight","Analog Midnight","Silver Light","After Engine","Saffron Waltz","Light Stripes","Solar Ocean","Nine Orange","Sky Avenue","One Flora","Rising Ticket","Saffron Orange","Sky Ocean","Coral Channel","Summer Engine","New Orange","Morning Motion","Northern Ocean","Pale Comet","Rising Room","Cloud Motion","Hidden Street","Cloud Motel","Hidden Avenue","Summer Channel","Hidden Flora","Deep Sunday","Morning Ticket","Hollow Ticket","Another Avenue","Northern Stripes","Silver Avenue","Summer Lines","Light Engine","Copper Channel","Open Spectrum","Wide Flora","Sugar Carousel","Hollow Motion","Liquid Wind","Sky Circle","Mint Avenue","Winter Lines","Sky Flora","Pale Light","Warm Wind","Analog Light","Cloud Breaks","Mint Sunday","River Carousel","Cloud Midnight","River Corners","Silver Ocean","New Avenue","Eight Light","Hidden Ocean","Iris Sunday","River Ticket","Iris Comet","One Stripes","Under Circle","Iris Light","Liquid Orange","Half Motel","Open Soda","Morning Midnight","Silver Orange","Rising Spectrum","Silver Waltz","Light Ticket","Second Orange","Hidden Channel","Summer Comet","Second Wind","Strange Lines","Pale Soda","Summer Carousel","City Ocean","Eight Spectrum","Mirrored Spectrum","Small Flora","Sugar Ocean","Sugar Orange","Another Lines","Warm Sunday","Sugar Comet","Mint Room","Strange Stripes","Nine Midnight","Summer Breaks","Hollow Channel","Under Engine","Nine Stripes","Rising Channel","Morning Breaks","Clear Flora","Pale Corners","Rising Comet","Copper Ocean","One Carousel","Open Rings","New Circle","Hidden Orange","Coral Rings","Saffron Street","Analog Sunday","Eight Street","Nine Breaks","Sky Waltz","Pastel Motion","Soft Spectrum","Half Orange","Faded Avenue","Soft Comet","Sound Flora","Silver Corners","Silver Spectrum","Strange Motel","Copper Ticket","Winter Avenue","Silver Rings","Analog Ocean","Copper Spectrum","Strange Ticket","Copper Comet","Coral Sunday"],"artist":"Sena Kudo"}};
+// Rewind「夜明けまで」。集計は Rust で行い、プレビューと PNG を同じ座標系で描く。
+"use strict";
+const RewindArt = (() => {
+  // すべて原寸で描く。プレビューの拡大縮小は CSS で行う。
+  const W = 1080,
+    H = 1620,
+    PI = Math.PI,
+    tau = PI * 2;
+  const grotesk = 'Bahnschrift,"Arial Narrow",Arial,"Yu Gothic UI",sans-serif';
+  const sans = '"Segoe UI","Yu Gothic UI",sans-serif';
+  const mono = 'Consolas,"Courier New","BIZ UDGothic",monospace';
+  const jp = '"Yu Gothic UI","BIZ UDPGothic",Meiryo,sans-serif';
+  const serif = 'Georgia,"Times New Roman","Yu Mincho",serif';
+  const mincho = '"Yu Mincho","BIZ UDMincho","Times New Roman",serif';
+  const heavy = '"Arial Black",Impact,"Arial",sans-serif';
+  const two = (n) => String(n).padStart(2, "0");
+  const hours = (d) => [Math.floor(d.mins / 60), two(d.mins % 60)];
+  const lerp = (a, b, t) => a * (1 - t) + b * t;
+  function random(seed) {
+    let n = seed | 0;
+    return () => {
+      n = (Math.imul(n, 1664525) + 1013904223) | 0;
+      return (n >>> 0) / 4294967296;
+    };
+  }
+  function surface(w = W, h = H) {
+    const el = document.createElement("canvas");
+    el.width = Math.ceil(w);
+    el.height = Math.ceil(h);
+    return el.getContext("2d");
+  }
+  function grad(c, x, y, xx, yy, stops) {
+    const g = c.createLinearGradient(x, y, xx, yy);
+    for (const [pos, col] of stops) g.addColorStop(pos, col);
+    return g;
+  }
+  function glow(c, x, y, r, col, a = 1, ratio = 1) {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, "transparent");
+    c.save();
+    c.globalAlpha *= a;
+    c.translate(x, y);
+    c.scale(1, ratio);
+    rect(c, -r, -r, r * 2, r * 2, g);
+    c.restore();
+  }
+  function rect(c, x, y, w, h, col, r = 0) {
+    c.fillStyle = col;
+    if (r > 0) {
+      c.beginPath();
+      c.roundRect(x, y, w, h, r);
+      c.fill();
+    } else c.fillRect(x, y, w, h);
+  }
+  function dot(c, x, y, r, col) {
+    c.beginPath();
+    c.arc(x, y, r, 0, tau);
+    c.fillStyle = col;
+    c.fill();
+  }
+  function stroke(c, pts, col, th = 1, close = false) {
+    c.beginPath();
+    c.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length; i++) c.lineTo(...pts[i]);
+    if (close) c.closePath();
+    c.strokeStyle = col;
+    c.lineWidth = th;
+    c.stroke();
+  }
+  function poly(c, pts, col) {
+    c.beginPath();
+    c.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length; i++) c.lineTo(...pts[i]);
+    c.fillStyle = col;
+    c.closePath();
+    c.fill();
+  }
+  function face(c, sz, f = grotesk, weight = 500, space = 0) {
+    c.font = weight + " " + sz + "px " + f;
+    c.textAlign = "left";
+    c.textBaseline = "alphabetic";
+    c.letterSpacing = space + "px";
+  }
+  function text(c, txt, x, y, sz, col, opts = {}) {
+    if (txt == null || txt === "") return;
+    const { font = grotesk, weight = 500, space = 0, align = "left", max = Infinity } = opts;
+    face(c, sz, font, weight, space);
+    c.fillStyle = col;
+    const m = c.measureText(txt),
+      k = Math.min(1, max / Math.max(1, m.width));
+    const offset = align === "right" ? -m.width : align === "center" ? -m.width / 2 : 0;
+    c.save();
+    c.translate(x, y);
+    c.scale(k, 1);
+    c.fillText(txt, offset, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    c.restore();
+  }
+  // 文字のインクの範囲を指定の枠に合わせる。数字の高さは書体が変わっても同じ。
+  function ink(c, txt, x, y, w, h, col, font = heavy, weight = 900, space = -8) {
+    face(c, 240, font, weight, space);
+    const m = c.measureText(txt),
+      ww = m.actualBoundingBoxLeft + m.actualBoundingBoxRight,
+      hh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    if (ww <= 0 || hh <= 0) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(w / ww, h / hh);
+    c.fillStyle = col;
+    c.fillText(txt, m.actualBoundingBoxLeft, m.actualBoundingBoxAscent);
+    c.restore();
+  }
+  function rewindMark(c, x, y, w, col) {
+    for (const off of [0, 0.52]) {
+      const left = x + w * off;
+      poly(
+        c,
+        [
+          [left, y],
+          [left + w * 0.46, y - w * 0.3],
+          [left + w * 0.46, y + w * 0.3],
+        ],
+        col,
+      );
+    }
+  }
+  function sparkle(c, x, y, w, col, h = w) {
+    c.save();
+    c.translate(x, y);
+    c.scale(w, h);
+    c.beginPath();
+    c.moveTo(0, -1);
+    for (let i = 0; i < 4; i++) {
+      c.bezierCurveTo(0.06, -0.12, 0.1, -0.06, 1, 0);
+      c.rotate(PI / 2);
+    }
+    c.closePath();
+    c.fillStyle = col;
+    c.fill();
+    c.restore();
+  }
+  let paperPattern;
+  function grain(c, amount = 0.11, op = "overlay") {
+    if (!paperPattern) {
+      const pic = surface(397, 397),
+        p = pic.createImageData(397, 397),
+        rng = random(1234);
+      for (let i = 0; i < p.data.length; i += 4) {
+        const n = rng() * 256;
+        p.data[i] = p.data[i + 1] = p.data[i + 2] = n;
+        p.data[i + 3] = 255;
+      }
+      pic.putImageData(p, 0, 0);
+      paperPattern = pic.canvas;
+    }
+    c.save();
+    c.globalAlpha = amount;
+    c.globalCompositeOperation = op;
+    rect(c, 0, 0, c.canvas.width, c.canvas.height, c.createPattern(paperPattern, "repeat"));
+    c.restore();
+  }
+  // 暦年と直近 1 年のどちらも、起点から半年ずつに分ける。
+  // 日付は表示の時刻帯で決定済み。UTC を使って端末の時刻帯や夏時間の影響を避ける。
+  const dayMs = 86400000;
+  function dateCells(d) {
+    const first = Date.parse(d.first),
+      end = Date.parse(d.end) + dayMs;
+    const mid = new Date(first);
+    mid.setUTCMonth(mid.getUTCMonth() + 6);
+    const cells = [];
+    for (const [half, from, to] of [
+      [0, first, +mid],
+      [1, +mid, end],
+    ]) {
+      const start = from - ((new Date(from).getUTCDay() + 6) % 7) * dayMs;
+      for (let t = from; t < to; t += dayMs) {
+        const date = new Date(t),
+          str = date.toISOString().slice(0, 10),
+          ix = (t - start) / dayMs;
+        const label = date.getUTCDate() === 1 || (t === from && date.getUTCDate() < 16);
+        cells.push({
+          half,
+          week: Math.floor(ix / 7),
+          row: ix % 7,
+          month: label ? date.getUTCMonth() + 1 : 0,
+          level: d.days[str] || 0,
+          future: str > d.last,
+        });
+      }
+    }
+    return cells;
+  }
+  // 期間の先頭から7日ずつ。最後の週には端数の日も含む。横に13週ずつ4段。
+  function weekly(d) {
+    return d.unit === "week";
+  }
+  function weekHeat(c, d, x, y, w, h, style) {
+    const { cols, label, draw, font = grotesk } = style;
+    const short = h < 260,
+      dx = w / 13,
+      dy = h / 4;
+    const size = Math.min(dx * 0.94, dy * (short ? 0.57 : 0.7));
+    for (const [i, level] of d.weeks.entries()) {
+      const k = i % 13,
+        row = Math.floor(i / 13),
+        top = y + dy * row;
+      const cx = x + dx * (k + 0.5),
+        cy = top + dy * 0.62;
+      const from = new Date(Date.parse(d.first) + i * 7 * dayMs);
+      const until = new Date(+from + 6 * dayMs);
+      const monthStart = from.getUTCDate() === 1 || from.getUTCMonth() !== until.getUTCMonth();
+      if (d.recent ? monthStart || (i === 0 && from.getUTCDate() < 16) : [0, 4, 8].includes(k)) {
+        const when = d.recent ? until.getUTCMonth() + 1 : row * 3 + [0, 4, 8].indexOf(k) + 1;
+        text(c, two(when), cx, top + dy * 0.114, short ? 18 : Math.min(27, dy * 0.26), label, {
+          font,
+          align: "center",
+          weight: 650,
+        });
+      }
+      if (from.toISOString().slice(0, 10) <= d.last) draw(c, cx, cy, size, level, cols[level]);
+    }
+  }
+  function heat(c, d, x, y, w, h, style) {
+    if (weekly(d)) return weekHeat(c, d, x, y, w, h, style);
+    const { cols, label, draw, font = grotesk, week = true } = style;
+    const cells = dateCells(d),
+      pad = week ? 44 : 0,
+      l = 30,
+      gap = Math.min(h * 0.057, 28);
+    const bh = (h - gap) / 2,
+      dx = (w - pad) / Math.max(27, ...cells.map((cell) => cell.week + 1)),
+      dy = (bh - l) / 7,
+      sz = Math.min(dx, dy);
+    for (const loc of cells) {
+      const xx = x + pad + (loc.week + 0.5) * dx,
+        yy = y + (bh + gap) * loc.half;
+      const cy = yy + l + dy * (loc.row + 0.5);
+      if (loc.month) text(c, two(loc.month), xx, yy + 10, 26, label, { font, weight: 600, align: "center" });
+      if (loc.future) continue;
+      draw(c, xx, cy, sz, loc.level, cols[loc.level], loc);
+    }
+    if (week)
+      for (let half = 0; half < 2; half++)
+        for (const [i, s] of [
+          [0, "月"],
+          [3, "木"],
+          [6, "日"],
+        ]) {
+          text(c, s, x + 13, y + (bh + gap) * half + l + dy * (i + 0.5), Math.min(23, dy * 0.94), label, {
+            font: jp,
+            align: "center",
+            weight: 600,
+          });
+        }
+  }
+  function heatKey(c, x, y, pal, txt, kind = "rect") {
+    text(c, "短", x, y, 24, txt, { font: jp, weight: 600 });
+    pal.slice(1).forEach((col, i) => {
+      const cx = x + 50 + i * 32;
+      if (kind === "round") dot(c, cx, y, 11, col);
+      else rect(c, cx - 11, y - 10, 22, 21, col, 2);
+    });
+    text(c, "長", x + 175, y, 24, txt, { font: jp, weight: 600 });
+  }
+  // BPM の境界と凡例には、同じ集計で求めた区切りを使う。キーは A と B を合算。
+  function chart(c, d, x, y, w, h, s) {
+    const { label, font = grotesk, colors, point, guide, axisSize = 28 } = s;
+    const dx = (w - 97) / 12,
+      dy = (h - 52) / 9;
+    const r = Math.min(dx, dy) / 2;
+    for (let i = 0; i < 9; i++) {
+      const cy = y + (i + 0.5) * dy;
+      text(c, d.axes[i], x + 79, cy, axisSize, label, { font, weight: 600, align: "right", max: 81 });
+      if (guide) rect(c, x + 97, cy - 0.6, w - 97, 1.2, guide);
+      for (let j = 0; j < 12; j++) {
+        const cx = x + 97 + (j + 0.5) * dx,
+          n = d.matrix[i][j];
+        const bin = d.cuts.filter((lo) => n >= lo).length;
+        const level = bin ? (bin - 1) / Math.max(d.cuts.length - 1, 1) : 0;
+        const col = bin ? colors[Math.round(level * (colors.length - 1))] : s.empty;
+        point(c, cx, cy, n ? r * (0.44 + level * 0.47) : r * 0.12, col, n, level, i, j);
+        if (i === 8) text(c, j + 1, cx, y + h - 19, axisSize, label, { font, align: "center", weight: 600 });
+      }
+    }
+    text(c, "KEY", x + 79, y + h - 19, axisSize, label, { align: "right", font, weight: 700 });
+  }
+  function keyLegend(c, d, x, y, w, s) {
+    const count = d.cuts.length;
+    const step = Math.min(190, w / count);
+    const first = x + (w - count * step) / 2;
+    d.cuts.forEach((n, i) => {
+      const next = d.cuts[i + 1],
+        level = i / (count - 1 || 1);
+      const a = next ? (next === n + 1 ? String(n) : n + "–" + (next - 1)) : n + "+";
+      const col = s.colors[Math.round(level * (s.colors.length - 1))];
+      const xx = first + step * i;
+      s.point(c, xx + 25, y, 9 + 10 * level, col, n, level, -1, i);
+      text(c, a + " 曲", xx + 56, y, 27, s.label, { font: jp, weight: 600, max: step - 62 });
+    });
+  }
+  // 同じ行の文字を年の輪郭の内側と外側で色を変えて描く。どちらにも実際の曲名を使う。
+  function titleYear(c, d, x, y, w, h, s) {
+    const {
+      fill,
+      inside,
+      outside,
+      rows = 24,
+      font = grotesk,
+      figures = heavy,
+      weight = 900,
+      gap = 23,
+      sep = "  /  ",
+      margin = 15,
+      spacing = -12,
+    } = s;
+    const glyph = surface(w, h);
+    const rh = (h - gap - 2 * margin) / 2;
+    ink(glyph, d.yr.slice(0, 2), margin, margin, w - 2 * margin, rh, fill, figures, weight, spacing);
+    ink(glyph, d.yr.slice(2), margin, margin + gap + rh, w - 2 * margin, rh, fill, figures, weight, spacing);
+    glyph.globalCompositeOperation = "source-atop";
+    const step = h / rows,
+      size = step * 0.79;
+    face(c, size, font, 600);
+    face(glyph, size, font, 600);
+    let pos = 0;
+    for (let i = 0; i < rows; i++) {
+      let line = d.titles[pos++ % d.titles.length];
+      for (let n = 0; n < 26; n++) {
+        const next = line + sep + d.titles[pos % d.titles.length];
+        if (c.measureText(next).width > w * 1.12 && c.measureText(line).width > w * 0.73) break;
+        line = next;
+        pos++;
+      }
+      const m = c.measureText(line);
+      const k = (w - 3) / Math.max(1, m.width);
+      const base = i * step + (step + m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * 0.5;
+      for (const [ctx, left, top, color] of [
+        [c, x, y, outside],
+        [glyph, 0, 0, inside],
+      ]) {
+        ctx.save();
+        ctx.translate(left + 1, top + base);
+        ctx.scale(k, 1);
+        ctx.fillStyle = color;
+        ctx.fillText(line, 0, 0);
+        ctx.restore();
+      }
+    }
+    c.drawImage(glyph.canvas, x, y);
+  }
+
+  // 空と光の差分。雲は遠い層と手前の層で位置を分ける。建物の乱数列には影響させない。
+  const timesOfDay = {
+    night: { name: "夜景", about: "深夜の街から朝焼けへ、橋を渡って3枚の景色がつながります。" },
+    noon: { name: "昼", about: "白い雲と青い海。湾岸の街を、昼の光が照らします。" },
+    dusk: { name: "マジックアワー", about: "夕日が海に沈むころ。橙色の光が、街の向こうの薄紫へ溶けていきます。" },
+  };
+  const sunlit = [
+    [0, "064d96", "0a5792", "105494", "08478b"],
+    [490, "0764ac", "0d689d", "1567a1", "0c508b"],
+    [870, "127db9", "1976b4", "1f67a2", "14528a"],
+    [1090, "3697c4", "328bc4", "2c75a3", "18628e"],
+    [1170, "6ebfe3", "67afda", "68acda", "5fa5d3"],
+    [1270, "afe5fa", "bce3ed", "d0f0f3", "b0dfed"],
+    [1410, "a4e3f1", "c5e9f3", "bbefed", "75c8db"],
+  ];
+  const sunset = [
+    [0, "231635", "321b4d", "22204f", "141846"],
+    [450, "71345c", "572c62", "493073", "413373"],
+    [880, "aa4461", "994467", "834478", "644184"],
+    [1075, "c96258", "bc586a", "974e75", "70477b"],
+    [1160, "fa8058", "e27575", "c9637c", "965d8f"],
+    [1220, "ffb14d", "ff8e5c", "f88984", "dc7e90"],
+    [1320, "fff0a0", "ffbb74", "fb9e88", "ffafae"],
+    [1410, "f2845c", "f67977", "e57c9a", "eee1db"],
+  ];
+  function clamp(t) {
+    return Math.min(1, Math.max(0, t));
+  }
+  function smooth(a, b, x) {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  }
+  function cloudLayer(ctx, w, day, noise) {
+    const k = surface(w, 1410),
+      im = k.createImageData(w, 1410),
+      pixels = im.data;
+    const puffs = [
+      [-20, 1257, 335, 235],
+      [134, 1203, 93, 87],
+      [245, 1240, 192, 115],
+      [490, 1287, 468, 80],
+      [763, 1232, 146, 94],
+      [926, 1185, 145, 127],
+      [1072, 1160, 127, 251],
+      [1204, 1193, 124, 145],
+      [1336, 1267, 228, 113],
+      [1561, 1275, 130, 60],
+      [1778, 1290, 226, 109],
+      [1982, 1210, 145, 118],
+      [2114, 1181, 84, 199],
+      [2210, 1215, 120, 136],
+      [2292, 1254, 162, 91],
+      [2532, 1296, 350, 104],
+      [2747, 1262, 330, 62],
+      [3099, 1234, 180, 143],
+      [3213, 1182, 122, 231],
+      [3017, 1245, 148, 94],
+    ];
+    const top = new Float32Array(w).fill(1420);
+    for (const [cx, cy, r, h] of puffs) {
+      for (let x = Math.max(0, cx - r); x < Math.min(w, cx + r); x++) {
+        const t = (x - cx) / r;
+        top[x] = Math.min(top[x], cy - h * Math.sqrt(1 - t * t));
+      }
+    }
+    const initial = day ? 170 : 520;
+    for (let y = initial; y < 1410; y++) {
+      const isHigh = y < 880,
+        fade = smooth(877, 1199, y),
+        rise = smooth(1098, 1193, y);
+      for (let x = 0; x < w; x++) {
+        const j = (w * y + x) * 4;
+        const wind = day ? y + x * 0.09 + Math.sin(x / 185) * 24 : y + Math.sin(x / 274) * 13 + x * 0.045;
+        const f =
+          noise(x / 346, wind / 114) +
+          0.48 * noise(x / 178, wind / 42) +
+          0.3 * noise(x / 76, wind / 23) +
+          0.13 * noise(x / 38, wind / 7);
+        if (!day) {
+          const z = f + 0.14 * noise(x / 41, wind / 4);
+          const q = smooth(1.1, 1.32, z),
+            flame = smooth(0.84, 1.19, z) * (1 - q);
+          const a = 0.13 + 0.78 * rise;
+          pixels[j] = 255 - q * 198;
+          pixels[j + 1] = 113 - q * 83;
+          pixels[j + 2] = 92 + q * 38;
+          pixels[j + 3] = Math.round(255 * (0.25 + fade * 0.65) * (0.96 * flame * a + 0.62 * q));
+          continue;
+        }
+        let strength = 0.18 * smooth(0.96, 1.46, f);
+        let shade = 0;
+        if (!isHigh) {
+          const ridge = noise(x / 87, y / 69 + 16) - 0.48;
+          const detail = noise(x / 28 + 8, y / 26) - 0.5;
+          const fine = noise(x / 10, y / 9) - 0.5;
+          const edge = top[x] + ridge * 85 + detail * 39 + fine * 21 + 6 * noise(x / 2.4, y / 2.4);
+          const distance = y - edge;
+          const puff = smooth(-7, 11, distance);
+          const upper = 1 - smooth(0, 34, distance);
+          shade = clamp((0.36 - detail * 0.44 + ridge * 0.65 - fine * 0.16 - upper * 0.56) * puff);
+          strength = Math.max(strength, puff * (0.12 + 0.15 * fade + 0.73 * rise));
+        }
+        pixels[j] = 255 - shade * 99;
+        pixels[j + 1] = 255 - shade * 53;
+        pixels[j + 2] = 251 - shade * 10;
+        pixels[j + 3] = Math.round(255 * strength);
+      }
+    }
+    k.putImageData(im, 0, 0);
+    ctx.drawImage(k.canvas, 0, 0);
+  }
+  function daylight(ctx) {
+    for (const [x, y, x2, y2] of [
+      [602, 441, 945, 179],
+      [2820, 137, 3095, 0],
+    ]) {
+      stroke(
+        ctx,
+        [
+          [x, y],
+          [x2, y2],
+        ],
+        grad(ctx, x, y, x2, y2, [
+          [0, "#faffff00"],
+          [1, "#fcfbecae"],
+        ]),
+        3.2,
+      );
+      stroke(
+        ctx,
+        [
+          [x, y + 4],
+          [x2, y2 + 4],
+        ],
+        grad(ctx, x, y, x2, y2, [
+          [0, "#faffff00"],
+          [1, "#fcfbec73"],
+        ]),
+        1.5,
+      );
+    }
+    ctx.save();
+    ctx.translate(952, 176);
+    ctx.rotate(-0.62);
+    poly(
+      ctx,
+      [
+        [11, 0],
+        [-2, -3],
+        [-7, -15],
+        [-11, -15],
+        [-8, -2],
+        [-16, -3],
+        [-21, -9],
+        [-23, -8],
+        [-20, 0],
+        [-23, 7],
+        [-20, 7],
+        [-16, 2],
+        [-8, 2],
+        [-11, 16],
+        [-7, 16],
+        [-2, 3],
+      ],
+      "#fffdee",
+    );
+    ctx.restore();
+  }
+  function magicSun(c) {
+    const x = 491,
+      y = 1210;
+    c.save();
+    c.globalCompositeOperation = "screen";
+    glow(c, x, y, 775, "#ff7518", 0.68, 0.32);
+    glow(c, x, y, 234, "#ff9334", 0.94, 0.71);
+    c.restore();
+    dot(c, x, y, 65, "#fff5bc");
+    const r = random(550);
+    for (let i = 0; i < 22; i++)
+      rect(c, x - 248 + r() * 390, y - 12 + r() * 85, 36 + r() * 207, 1 + r() * 5, "#ffad5196");
+    const g = grad(c, x - 322, y, x + 275, y, [
+      [0, "#fa665200"],
+      [0.6, "#f4665399"],
+      [1, "#fc765900"],
+    ]);
+    rect(c, x - 355, y + 41, 630, 8, g);
+    for (const [u, v] of [
+      [1203, 246],
+      [2145, 857],
+      [2518, 87],
+      [2218, 504],
+      [2794, 191],
+    ]) {
+      sparkle(c, u, v, 4, "#fff1cd", 8);
+      glow(c, u, v, 18, "#ffdfb5", 0.4);
+    }
+  }
+  function lightSea(c, w, horizon, day) {
+    const rng = random(1300);
+    const base = grad(
+      c,
+      0,
+      horizon,
+      0,
+      H,
+      day
+        ? [
+            [0, "#1980aa"],
+            [0.25, "#19608c"],
+            [0.76, "#0d3659"],
+            [1, "#082e4d"],
+          ]
+        : [
+            [0, "#553457"],
+            [0.28, "#422752"],
+            [0.8, "#19162e"],
+            [1, "#141633"],
+          ],
+    );
+    rect(c, 0, horizon, w, H - horizon, base);
+    for (let j = 0; j < 6200; j++) {
+      const x = rng() * w,
+        y = rng() * 253,
+        k = rng();
+      c.globalAlpha = rng() ** 2 * 0.66 * (1 - y / 263);
+      const col = day ? (k < 0.65 ? "#0b3b7e" : "#54ddf3") : k < 0.63 ? "#2d1646" : "#ff8a80";
+      rect(c, x, horizon + y, 2 + 32 * rng(), 0.5 + 1.5 * rng(), col);
+    }
+    for (let j = 0; j < 42; j++) {
+      const x = rng() * w,
+        level = rng();
+      for (let k = 0; k < 40; k++) {
+        const t = rng() ** 1.5,
+          y = t * (55 + level * 70);
+        c.globalAlpha = (1 - t) * rng() * 0.45;
+        rect(
+          c,
+          x + (rng() - 0.55) * (11 + y * 0.38),
+          horizon + y,
+          rng() * 25,
+          1 + 1.5 * rng(),
+          day ? "#cbf5ff" : "#ff976e",
+        );
+      }
+    }
+    c.globalAlpha = 1;
+    if (!day) {
+      glow(c, 504, 1397, 380, "#ff764b", 0.69, 0.26);
+      for (let j = 0; j < 320; j++) {
+        const t = rng() ** 2,
+          y = horizon + t * 229;
+        const x = 491 + (rng() + rng() - 1) * (85 + t * 60);
+        c.globalAlpha = rng() * (1 - t);
+        rect(c, x, y, rng() * 37 + 2, rng() * 2 + 1, rng() > 0.18 ? "#ffd082" : "#ff7655");
+      }
+      c.globalAlpha = 1;
+      for (let j = 0; j < 23; j++) {
+        const x = rng() * w,
+          y = horizon - 6 - rng() * 12;
+        glow(c, x, y, 20, "#ffac51", 0.69);
+        sparkle(c, x, y, 6, "#ffcf92", 8);
+      }
+    } else {
+      for (let j = 0; j < 135; j++) {
+        const x = rng() * w,
+          y = horizon + rng() * 96,
+          r = 1 + rng() ** 3 * 5;
+        sparkle(c, x, y, r, "#cceffb", r * 1.3);
+      }
+      for (const [x, y, s] of [
+        [907, 1420, 1.1],
+        [985, 1411, 0.69],
+        [2379, 1392, 0.67],
+        [2750, 1433, 1.2],
+      ]) {
+        c.save();
+        c.translate(x, y);
+        c.scale(s, s);
+        poly(
+          c,
+          [
+            [-17, 1],
+            [0, -46],
+            [0, 0],
+          ],
+          "#fffdf6",
+        );
+        poly(
+          c,
+          [
+            [4, -43],
+            [16, -2],
+            [4, 0],
+          ],
+          "#f6bc7b",
+        );
+        rect(c, 1, -52, 1.6, 55, "#18425e");
+        poly(
+          c,
+          [
+            [-26, 3],
+            [22, 3],
+            [17, 10],
+            [-16, 10],
+          ],
+          "#d3eaf5",
+        );
+        rect(c, -18, 10, 42, 2, "#0a4f77");
+        c.restore();
+      }
+    }
+    for (const [x, y, r] of [
+      [687, 1168, 9],
+      [702, 1156, 12],
+      [748, 1177, 8],
+      [2661, 1210, 13],
+      [2694, 1201, 9],
+      [2653, 1191, 6],
+    ]) {
+      c.beginPath();
+      c.moveTo(x - r, y - r * 0.44);
+      c.quadraticCurveTo(x - r * 0.29, y - r * 0.5, x, y);
+      c.quadraticCurveTo(x + r * 0.26, y - r * 0.8, x + r, y - r * 0.8);
+      c.strokeStyle = day ? "#165380" : "#4e2846";
+      c.lineWidth = 1.8;
+      c.stroke();
+    }
+    rect(
+      c,
+      0,
+      horizon,
+      w,
+      H - horizon,
+      grad(c, 0, horizon, 0, H, [
+        [0, "#10112800"],
+        [0.28, "#10112800"],
+        [0.55, day ? "#09172a76" : "#10112847"],
+        [1, "#09152b42"],
+      ]),
+    );
+  }
+
+  // 同じ湾岸の景色を 3 枚続きで一度だけ描く。乱数の種を固定し、拡大や保存で配置がずれないようにする。
+  const bays = new Map();
+  function bayPanorama(scene = "night") {
+    if (bays.has(scene)) return bays.get(scene);
+    const day = scene === "noon",
+      magic = scene === "dusk";
+    const w = 3 * W,
+      ctx = surface(w, H),
+      rng = random(120110);
+    const col = (v) => [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+    const levels = (
+      day
+        ? sunlit
+        : magic
+          ? sunset
+          : [
+              [0, "030d23", "0d112f", "201336", "351e44"],
+              [480, "071a38", "101f48", "342252", "56294f"],
+              [895, "0b2a4c", "243365", "58345f", "904260"],
+              [1070, "17436a", "384c86", "804b71", "bd5a69"],
+              [1162, "235780", "5f68a4", "bb6982", "ed8770"],
+              [1235, "33618b", "8c88bc", "df8a8a", "ffc180"],
+              [1320, "4d78a1", "e8a9b2", "ffad87", "ffe6ae"],
+              [1410, "2d5b81", "aa7b9d", "df8280", "eb9a78"],
+              [1620, "051022", "08152d", "231934", "362037"],
+            ]
+    ).map(([y, ...colors]) => [y, colors.map(col)]);
+    // 雲の濃淡を補間した乱数で作り、縁の幅が広い所だけを照らす。
+    const field = Float32Array.from({ length: 256 * 256 }, rng);
+    function noise(x, y) {
+      const a = x | 0,
+        b = y | 0,
+        xx = x - a,
+        yy = y - b;
+      const t = xx * xx * (3 - 2 * xx),
+        u = yy * yy * (3 - 2 * yy);
+      const lt = a & 255,
+        rt = (a + 1) & 255,
+        up = (b & 255) * 256,
+        dn = ((b + 1) & 255) * 256;
+      return lerp(lerp(field[lt + up], field[rt + up], t), lerp(field[lt + dn], field[rt + dn], t), u);
+    }
+    const sky = ctx.createImageData(w, 1410);
+    let band = 0;
+    for (let y = 0; y < 1410; y++) {
+      if (y >= levels[band + 1][0]) band++;
+      const [sy, a] = levels[band],
+        [ey, b] = levels[band + 1],
+        v = (y - sy) / (ey - sy);
+      const colors = a.map((col, i) => col.map((n, j) => lerp(n, b[i][j], v)));
+      const alpha = Math.max(0.04, Math.min(1, (y - 840) / 330));
+      for (let x = 0; x < w; x++) {
+        const rr = x / W,
+          i = rr | 0,
+          dx = rr - i,
+          p = (y * w + x) * 4;
+        let mist = 0;
+        if (y > 770 && !day) {
+          const wind = y + Math.sin(x * 0.005) * 17 + Math.sin(x * 0.026 + y * 0.01) * 3;
+          const n =
+            noise(x / 316 + 2, wind / 65) +
+            0.55 * noise(x / 111, wind / 21 + 37) +
+            0.22 * noise(x / 41, wind / 7 + 58) +
+            0.13 * noise(x / 13, wind / 4 + 135);
+          mist = (Math.max(0, n - 1.02) * -71 + Math.max(0, Math.min(n - 0.89, 1.1 - n)) * 94) * alpha;
+        }
+        const trace = (rng() - 0.5) * 8;
+        for (let j = 0; j < 3; j++)
+          sky.data[p + j] = lerp(colors[i][j], colors[i + 1][j], dx) + trace + mist * (j === 0 ? 0.62 : 1);
+        sky.data[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(sky, 0, 0);
+    if (day || magic) cloudLayer(ctx, w, day, noise);
+    else glow(ctx, 3170, 978, 1500, "#602139", 0.65, 0.19);
+    if (day || magic) {
+      // 同じ地形にするため、夜に星を置く乱数は他の時間帯でも同じ数だけ進める。
+      for (let n = 0; n < 1720 * 4; n++) rng();
+      if (day) daylight(ctx);
+      else magicSun(ctx);
+    } else {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 1720; i++) {
+        const x = rng() * w,
+          y = rng() * 1190;
+        ctx.globalAlpha = (1 - (x / w) * 0.78) * rng() * 0.84;
+        dot(ctx, x, y, rng() ** 3 * 1.8 + 0.62, "#e4f7ff");
+      }
+      ctx.globalAlpha = 1;
+      for (const [x, y] of [
+        [312, 161],
+        [957, 236],
+        [1438, 148],
+        [2067, 418],
+        [2789, 113],
+        [1033, 1004],
+        [1753, 759],
+      ]) {
+        glow(ctx, x, y, 20, "#c1f6ff", 0.48);
+        sparkle(ctx, x, y, 6, "#ffffea", 11);
+      }
+      for (const [x, y] of [
+        [732, 175],
+        [1198, 958],
+        [2719, 192],
+      ]) {
+        stroke(
+          ctx,
+          [
+            [x, y],
+            [x + 196, y - 75],
+          ],
+          grad(ctx, x, y, x + 196, y - 75, [
+            [0, "#ffeacaba"],
+            [1, "#a3d9ff00"],
+          ]),
+          1.5,
+        );
+      }
+      glow(ctx, 2907, 1220, 390, "#ff823f", 0.96, 0.64);
+      glow(ctx, 2907, 1220, 181, "#ffdf64", 0.92);
+      ctx.restore();
+      dot(ctx, 2907, 1220, 59, "#fff5bd");
+    }
+    if (day || magic) {
+      // 見出しと凡例の下の空だけを落ち着かせる。港へ下がるにつれて元の明るさに戻す。
+      const bottom = day ? 1250 : 1195;
+      rect(
+        ctx,
+        0,
+        0,
+        w,
+        bottom,
+        grad(
+          ctx,
+          0,
+          0,
+          0,
+          bottom,
+          day
+            ? [
+                [0, "#08234812"],
+                [0.34, "#00214745"],
+                [0.76, "#06204664"],
+                [0.88, "#083c6d93"],
+                [0.92, "#0645778c"],
+                [0.95, "#0757964b"],
+                [0.977, "#1171a514"],
+                [1, "#0e6f9c00"],
+              ]
+            : [
+                [0, "#200d3216"],
+                [0.66, "#270e3426"],
+                [0.93, "#32103957"],
+                [0.962, "#46113955"],
+                [1, "#260c3700"],
+              ],
+        ),
+      );
+    }
+    const horizon = 1371;
+    for (let k = 0; k < 4; k++) {
+      const pts = [[0, horizon]];
+      for (let x = 0; x <= w; x += 3) {
+        const y =
+          1242 +
+          27 * k +
+          Math.sin(x * 0.004 + k * 2) * 17 +
+          noise(x / 330, k + 45) * 55 +
+          noise(x / 90, k) * 17 +
+          rng() * 4;
+        pts.push([x, y]);
+      }
+      pts.push([w, horizon]);
+      poly(
+        ctx,
+        pts,
+        (day
+          ? ["#829cc476", "#8eb4cd8e", "#477eb8b3", "#4d87abde"]
+          : magic
+            ? ["#924e6f46", "#6025496a", "#463258a6", "#423064be"]
+            : ["#25194a45", "#23224366", "#13204499", "#0a1839bf"])[k],
+      );
+    }
+    const lights = day
+      ? ["#e5f6ff", "#fffbea", "#75c2e9", "#d3e1cc", "#95ccee", "#4589a3"]
+      : magic
+        ? ["#ffb462", "#fa8254", "#ffd58a", "#ffac8f", "#b6a4ec", "#ffdfbf"]
+        : ["#ffa76c", "#fe885c", "#ffedb0", "#b7e2fc", "#a7d0fa", "#f1f8ff"];
+    const trails = [];
+    for (let layer = 0; layer < 3; layer++) {
+      for (let x = -12; x < w;) {
+        const width = 6 + rng() * (16 + layer * 12);
+        const size =
+          9 +
+          rng() ** 2 *
+            (75 - layer * 17 + 100 * (1 - Math.min(1, Math.abs(x - 606) / 600)) + (x > 1760 && x < 2292 ? 63 : 0));
+        const top = horizon - size,
+          hue = (
+            day
+              ? ["#86abc5", "#5a879d", "#32678e"]
+              : magic
+                ? ["#643b61", "#302547", "#1c1b3c"]
+                : ["#373259", "#172240", "#0a1631"]
+          )[layer];
+        rect(ctx, x, top, width, horizon - top + 2, hue);
+        rect(ctx, x, top, width * 0.22, size, day ? "#f6f9ecbb" : magic ? "#ff995e68" : "#10112868");
+        if (rng() > 0.6) rect(ctx, x + width * 0.4, top - 7, width * 0.4, 8, hue);
+        if (rng() > 0.86) {
+          const antenna = 7 + 23 * rng();
+          rect(ctx, x + width * 0.6, top - antenna, 1.6, antenna, hue);
+          dot(ctx, x + width * 0.6, top - antenna, 1.7, "#ff614e");
+        }
+        const tint = lights[Math.floor(rng() * lights.length)];
+        for (let yy = top + 4; yy < horizon - 5; yy += 6)
+          for (let xx = x + 4; xx < x + width - 3; xx += 5) {
+            if (rng() > 0.46) continue;
+            ctx.globalAlpha = 0.27 + rng() * 0.65;
+            rect(ctx, xx, yy, 1.3 + 2 * rng(), 1.5 + rng(), tint);
+          }
+        ctx.globalAlpha = 1;
+        if (rng() > 0.53) {
+          const xx = x + width / 2;
+          if (!day) glow(ctx, xx, horizon - 8, 26, tint, 0.38);
+          dot(ctx, xx, horizon - 8, 2.4, tint);
+          trails.push([xx, tint]);
+        }
+        x += width - 0.6;
+      }
+    }
+    // 海沿いの塔と吊り橋。
+    for (const [x, top] of [
+      [763, 1160],
+      [188, 1226],
+      [2012, 1207],
+    ]) {
+      const k = 1317 - top;
+      poly(
+        ctx,
+        [
+          [x - 17, 1327],
+          [x - 7, top + k * 0.57],
+          [x, top + 31],
+          [x + 8, top + k * 0.57],
+          [x + 18, 1327],
+        ],
+        "#151f38",
+      );
+      rect(ctx, x - 1.7, top, 3.4, k, "#172440");
+      for (const len of [0.05, 0.26, 0.49, 0.53, 0.74]) {
+        const y = top + len * k,
+          r = 1 + len * 18;
+        rect(ctx, x - r, y, r * 2, 3, "#ff7656");
+        glow(ctx, x, y, 25, "#ff5536", 0.28);
+      }
+      dot(ctx, x, top, 2.3, "#ff6255");
+    }
+    for (const x of [1228, 1726, 2224, 2722]) {
+      rect(ctx, x - 4, 1192, 9, 185, "#132144");
+      rect(ctx, x - 10, 1191, 21, 6, "#14152a");
+      dot(ctx, x, 1187, 2.6, "#ff604e");
+      glow(ctx, x, 1187, 17, "#ff5155", 0.53);
+      if (x === 2722) break;
+      const cable = [];
+      for (let n = 0; n <= 498; n += 3) {
+        const px = x + n,
+          y = 1198 + Math.sin((n / 498) * PI) * 81;
+        cable.push([px, y]);
+        if (n % 18 === 0) {
+          rect(ctx, px, y, 1.5, 1300 - y, "#20274fca");
+          dot(ctx, px, y, 1.5, "#fffed0");
+        }
+      }
+      stroke(ctx, cable, "#1d2853", 3);
+    }
+    rect(ctx, 1054, 1299, 1770, 11, "#101c3c");
+    for (let x = 1054; x < 2824; x += 12) dot(ctx, x, 1298, 1.6, x % 24 === 22 ? "#e4dffe" : "#f7ba81");
+    if (day || magic) lightSea(ctx, w, horizon, day);
+    else finishBay(ctx, w, horizon, rng, trails);
+    bays.set(scene, ctx.canvas);
+    return ctx.canvas;
+  }
+  function finishBay(ctx, w, horizon, rng, trails) {
+    const sea = grad(ctx, 0, horizon, 0, H, [
+      [0, "#0b213fb3"],
+      [0.24, "#0d1c38d9"],
+      [0.81, "#081126"],
+      [1, "#060f21"],
+    ]);
+    rect(ctx, 0, horizon, w, H - horizon, sea);
+    for (let n = 0; n < 4300; n++) {
+      const y = rng() * 188,
+        x = rng() * w;
+      ctx.globalAlpha = (1 - y / 210) * rng() * 0.5;
+      rect(ctx, x, horizon + y, 4 + 20 * rng(), 0.5 + 1.5 * rng(), rng() > 0.55 ? "#2c5990" : "#121732");
+    }
+    for (const [x, col] of [...trails, [2907, "#fba285"], [2919, "#ffc483"], [2888, "#f58986"]]) {
+      const length = x > 2860 ? 216 : 40 + rng() * 112;
+      for (let i = 0; i < 48; i++) {
+        const t = rng() ** 2,
+          y = 2 + t * length;
+        ctx.globalAlpha = (1 - t) * rng() * (x > 2860 ? 0.87 : 0.63);
+        rect(
+          ctx,
+          x + (rng() - 0.55) * (18 + y * 0.29),
+          horizon + y,
+          2 + rng() * (9 + t * 23),
+          0.7 + 2 * rng(),
+          col,
+        );
+      }
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 33; i++) {
+      const x = rng() * w,
+        y = horizon - 5 - rng() * 10;
+      sparkle(ctx, x, y, 5 + rng() * 7, "#fff2d5", 5 + rng() * 10);
+      glow(ctx, x, y, 26, "#ffad65", 0.5);
+    }
+  }
+  const nightLights = ["#6aa1db", "#79c7ee", "#ff967a", "#ffcf8d", "#fff4c6"];
+  function dawn(c, d, i) {
+    const cream = "#fff5df",
+      frost = "#dfedff",
+      accent = "#ffce91";
+    c.drawImage(bayPanorama(d.scene), i * W, 0, W, H, 0, 0, W, H);
+    rewindMark(c, 70, 83, 44, accent);
+    if (d.recent) {
+      text(
+        c,
+        "REWIND   " + d.first.replaceAll("-", ".") + " – " + d.end.replaceAll("-", "."),
+        137,
+        84,
+        32,
+        cream,
+        { weight: 650, space: 1, max: 565 },
+      );
+    } else text(c, "REWIND   " + d.yr, 137, 84, 38, cream, { weight: 650, space: 3 });
+    text(c, d.dj, 1009, 84, 38, cream, { font: sans, weight: 600, align: "right", max: d.recent ? 280 : 495 });
+    rect(c, 70, 137, 940, 2, "#efebe276");
+    if (i === 0) {
+      const [h, m] = hours(d);
+      const hwidth = [0, 122, 266, 422][String(h).length] ?? 445;
+      const total = hwidth + 112 + 273 + 130;
+      const x = (W - total) / 2;
+      ink(c, h, x, 186, hwidth, 187, cream, '"Times New Roman",serif', 500, -7);
+      text(c, "h", x + hwidth + 20, 326, 92, accent, { font: serif, weight: "italic 400" });
+      ink(c, m, x + hwidth + 112, 186, 273, 187, cream, '"Times New Roman",serif', 500, -7);
+      text(c, "m", x + hwidth + 405, 336, 86, accent, { font: serif, weight: "italic 400" });
+      text(c, weekly(d) ? "DJ TIME  /  WEEK" : "DJ TIME  /  DAY", 70, 458, 34, cream, { space: 3, weight: 600 });
+      if (d.djCount > 0) {
+        text(c, "DJ  " + d.djCount + " 回", 580, 458, 36, cream, { align: "center", max: 310, space: 2, weight: 600 });
+      }
+      heatKey(c, 807, 458, ["", ...nightLights.slice(0, 2), "#ff9e65", "#fff1bb"], frost, "round");
+      const cols = ["#c4e5ff3b", nightLights[0], nightLights[1], "#ff9e65", "#fff1bb"];
+      heat(c, d, 69, 523, 940, 493, {
+        cols,
+        label: frost,
+        draw: (ctx, x, y, size, level, col) => {
+          if (level >= 3) glow(ctx, x, y, size, col, 0.42);
+          dot(ctx, x, y, size * (level ? 0.384 : 0.24), col);
+          if (level === 4) sparkle(ctx, x, y, size * 0.54, "#fffbd4", size * 0.55);
+        },
+      });
+      text(c, d.n + "   TRACKS    /    " + d.artists + "   ARTISTS", 540, 1092, 37, cream, {
+        align: "center",
+        space: 3,
+        max: 940,
+      });
+    } else if (i === 1) {
+      ink(c, "BPM × KEY", 71, 197, 937, 122, cream, serif, 500, -7);
+      text(c, d.known + " 曲を集計", 70, 392, 31, frost, { font: jp, weight: 600 });
+      text(c, "KEY  1–12    /    A・B 合算", 1010, 392, 29, frost, { font: jp, align: "right", weight: 600 });
+      const style = {
+        label: cream,
+        colors: nightLights,
+        empty: "#e4ecff55",
+        guide: "#e2e9ff1f",
+        point: (c, x, y, r, col, n, t, row) => {
+          if (n && t >= 0.5 && row >= 0) glow(c, x, y, r * 1.7, col, 0.27);
+          dot(c, x, y, r, col);
+          if (n && t > 0.78) {
+            glow(c, x, y, r, "#ffffe4", 0.48);
+            sparkle(c, x, y, r * 0.63, "#fffff1", r * 0.66);
+          }
+        },
+      };
+      chart(c, d, 66, 451, 948, 579, style);
+      keyLegend(c, d, 78, 1106, 932, style);
+    } else {
+      titleYear(c, d, 71, 184, 938, 896, {
+        fill: "#fff3d4",
+        outside: "#ffe5d3db",
+        inside: "#b34f5b",
+        rows: 22,
+        margin: 19,
+        figures: '"Times New Roman",serif',
+        weight: 700,
+        spacing: -13,
+      });
+      text(c, d.n + "   TRACKS", 72, 1140, 32, cream, { weight: 700, space: 3 });
+      text(c, [d.artist, d.titles[0]].filter(Boolean).join("   /   "), 1007, 1140, 31, cream, {
+        align: "right",
+        max: 621,
+        font: jp,
+        weight: 600,
+      });
+    }
+    text(c, ["音をつないだ日々", "何度も戻った音", "耳に残る曲"][i], 70, 1518, 41, cream, {
+      font: mincho,
+      weight: 600,
+      space: 4,
+    });
+    text(c, "0" + (i + 1) + "   /   03", 1010, 1518, 33, frost, { font: mono, align: "right", space: 2 });
+    grain(c, 0.138);
+  }
+
+  const parts = ["DJ時間のヒートマップ", "BPM × KEY", "曲名で描く年"];
+  function draw(canvas, data, index) {
+    canvas.width = W;
+    canvas.height = H;
+    dawn(canvas.getContext("2d"), data, index);
+  }
+  return { width: W, height: H, scenes: timesOfDay, parts, dateCells, draw };
+})();
+
+const {width:W,height:H,scenes:timesOfDay,parts}=RewindArt;
+const sets=Object.entries(timesOfDay).map(([id,s])=>({id,...s,parts}));
+const two=n=>String(n).padStart(2,'0');
+const $=id=>document.getElementById(id);
+const icon=name=>'<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
+
+let current=0,all=false,page=0,readerSet=sets[0],sizeFull=false;
+let unit="day",separate=false,sample,typing;
+const cache=new Map();
+function title(s){return "夜明けまで　/　"+s.name;}
+function setSample(){
+  const dj=$("dj").value.trim();
+  const selected=examples[$("year").value];
+  const djCount=$("djs").checked?selected.djs:0;
+  if(sample&&sample.dj===dj&&sample.yr===selected.yr&&sample.unit===unit&&sample.djCount===djCount)return;
+  sample={...selected,dj,unit,djCount};
+  $("day").setAttribute("aria-pressed",String(unit==="day"));
+  $("week").setAttribute("aria-pressed",String(unit==="week"));
+  cache.clear();
+  const byWeek=unit==="week";
+  $("hint").textContent="架空の履歴　/　"+sample.n+"曲 ・ "+sample.artists+"組　/　ヒートマップは"+(byWeek?"週別":"日別");
+  $("heatAbout").textContent=byWeek?"1月1日から7日ずつ、左から13週を4段に並べます。52週目に年末の端数を含めます。DJ時間がゼロの週を除き、短い順に4段階で色を付けます。":"1マスが1日で、上から月曜〜日曜、左から時間順です。DJ時間を20分未満、1時間未満、2時間未満、2時間以上の4段階で示します。";
+  $("chartAbout").textContent=sample.n+"曲のうち両方が分かる"+sample.known+"曲を集計。横はキーの番号（A・B合算）、縦は下にいくほど速いBPMです。印が大きいほど曲数が多く、+ はその曲数以上を表します。";
+  render();
+}
+
+function art(s,i){
+  const key=s.id+i;
+  if(!cache.has(key)){
+    const canvas=document.createElement("canvas");
+    RewindArt.draw(canvas,{...sample,scene:s.id},i);
+    canvas.setAttribute("aria-label",title(s)+"、"+(i+1)+"枚目、"+s.parts[i]);
+    canvas.setAttribute("role","img");
+    cache.set(key,canvas);
+  }
+  return cache.get(key);
+}
+function strip(node,s,small){
+  node.style.setProperty("--n",s.parts.length);
+  node.replaceChildren(...s.parts.map((part,i)=>{
+    const fig=document.createElement("figure"),btn=document.createElement("button");
+    btn.className="art";fig.className="tile";
+    btn.setAttribute("aria-label",s.name+" ・ "+part+"を拡大");
+    btn.innerHTML='<span class="expand">'+icon("expand")+'</span>';
+    btn.prepend(art(s,i));btn.onclick=()=>showReader(s,i);fig.append(btn);
+    if(!small){
+      const cap=document.createElement("figcaption");
+      cap.innerHTML="<b>"+two(i+1)+"</b><span>"+part+"</span>";fig.append(cap);
+    }
+    return fig;
+  }));
+}
+
+function splitState(){
+  document.body.classList.toggle("separate",separate);
+  $("split").innerHTML=separate?icon("pan")+"つなげて見る":icon("diff")+"分けて見る";
+}
+function render(){
+  const s=sets[current];
+  $("toggleAll").setAttribute("aria-pressed",String(all));
+  $("toggleAll").setAttribute("aria-label",all?"1つずつ見る":"背景を一覧で比較");
+  $("toggleAll").querySelector("span").textContent=all?"1つずつ見る":"背景を比較";
+  $("focus").hidden=all;$("gallery").hidden=!all;
+  for(const a of sets)$("bg-"+a.id).setAttribute("aria-pressed",String(!all&&s===a));
+  splitState();
+  if(all){
+    $("spread").replaceChildren();
+    $("gallery").replaceChildren(...sets.map((a,i)=>{
+      const el=document.createElement("article");el.className="group";
+      el.innerHTML='<div class="galleryFoot"><h2>'+a.name+'</h2><button>この背景で見る</button></div><div class="strip"></div><p class="sub">'+a.about+'</p>';
+      el.querySelector("button").onclick=()=>{go(i);window.scrollTo(0,0)};
+      strip(el.querySelector(".strip"),a,true);
+      return el;
+    }));
+  }else{
+    $("gallery").replaceChildren();
+    $("activeName").textContent=title(s);
+    $("desc").textContent=s.about;
+    strip($("spread"),s,false);
+  }
+}
+function go(i){
+  current=(i+sets.length)%sets.length;
+  all=false;render();
+}
+for(const [i,s] of sets.entries())$("bg-"+s.id).onclick=()=>go(i);
+$("year").onchange=setSample;
+$("djs").onchange=setSample;
+for(const value of ["day","week"])$(value).onclick=()=>{unit=value;setSample()};
+$("dj").addEventListener("input",e=>{
+  clearTimeout(typing);if(!e.isComposing)typing=setTimeout(setSample,200);
+});
+$("dj").onchange=setSample;
+$("dj").oncompositionend=setSample;
+$("toggleAll").onclick=()=>{all=!all;render()};
+$("split").onclick=()=>{separate=!separate;splitState()};
+$("next").onclick=()=>go(current+1);
+$("prev").onclick=()=>go(current-1);
+$("help").onclick=()=>$("about").showModal();
+for(const modal of document.querySelectorAll("dialog")){
+  for(const b of modal.querySelectorAll(".close"))b.onclick=()=>modal.close();
+  modal.addEventListener("click",e=>{
+    if(e.target!==modal)return;
+    const r=modal.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();
+  });
+}
+// 拡大画面。左右キーは開いているセットの中だけを移動する。
+const readCanvas=$("readArt").querySelector("canvas");
+function showReader(s,i){
+  readerSet=s;page=(i+s.parts.length)%s.parts.length;
+  $("readName").textContent=s.name+"　/　"+s.parts[page];
+  $("readNumber").textContent=(page+1)+" / "+s.parts.length;
+  readCanvas.getContext("2d").drawImage(art(s,page),0,0);
+  if(!$("reader").open)$("reader").showModal();
+  sizeReader(false);
+}
+function sizeReader(full,x=.5,y=0){
+  sizeFull=full;
+  const view=$("readArea");
+  view.classList.toggle("full",full);
+  $("realSize").textContent=full?"全体":"原寸";
+  $("readArt").setAttribute("aria-label",full?"全体を表示":"原寸に拡大");
+  view.scrollTo(full?x*W-view.clientWidth/2:0,full?y*H-view.clientHeight/2:0);
+}
+$("backPage").onclick=()=>showReader(readerSet,page-1);
+$("nextPage").onclick=()=>showReader(readerSet,page+1);
+$("realSize").onclick=()=>sizeReader(!sizeFull);
+$("readArt").onclick=e=>{
+  const r=readCanvas.getBoundingClientRect();
+  if(!e.detail)return sizeReader(!sizeFull);
+  const scale=Math.min(r.width/W,r.height/H);
+  sizeReader(!sizeFull,.5+(e.clientX-r.left-r.width/2)/(W*scale),.5+(e.clientY-r.top-r.height/2)/(H*scale));
+};
+let swipe;
+$("readArea").addEventListener("touchstart",e=>{swipe=e.touches.length===1&&!sizeFull?e.touches[0]:null},{passive:true});
+$("readArea").addEventListener("touchend",e=>{
+  if(!swipe||sizeFull)return;
+  const x=e.changedTouches[0].clientX-swipe.clientX,y=e.changedTouches[0].clientY-swipe.clientY;
+  if(Math.abs(x)>58&&Math.abs(y)<Math.abs(x)*.65)showReader(readerSet,page+(x<0?1:-1));
+  swipe=null;
+},{passive:true});
+document.addEventListener("keydown",e=>{
+  if(e.altKey||e.shiftKey||e.ctrlKey||e.metaKey||e.isComposing||e.target.matches("select,input,textarea"))return;
+  const step=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;
+  if(step===0)return;
+  if($("reader").open){e.preventDefault();showReader(readerSet,page+step);return}
+  if(document.querySelector("dialog[open]"))return;
+  e.preventDefault();
+
+  const focus=$("scenes").contains(document.activeElement);
+  go(current+step);if(focus)$("bg-"+sets[current].id).focus();
+});
+setSample();
+// PNG と、複数の PNG を格納する ZIP。再圧縮せずにまとめ、原寸のまま書き出す。
+function asPng(canvas){
+  return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("png")),"image/png"));
+}
+function saveFile(blob,filename){
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download=filename;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function prefix(s){
+  return "Mixliner-Rewind-"+sample.yr+"-"+"dawn-"+s.id+"-"+sample.unit;
+}
+function zipSet(files){
+  const table=Uint32Array.from({length:256},(_,value)=>{
+    for(let i=0;i<8;i++)value=(value>>>1)^((value&1)?0xedb88320:0);
+    return value>>>0;
+  });
+  const le16=v=>[v&255,v>>>8&255];
+  const le32=v=>[...le16(v),...le16(v>>>16)];
+  const now=new Date();
+  const time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  const date=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  let offset=0,dirLen=0;
+  const local=[],dir=[];
+  for(const {name,bytes} of files){
+    const key=new TextEncoder().encode(name);
+    let crc=0xffffffff;
+    for(let i=0;i<bytes.length;i++)crc=(crc>>>8)^table[(crc^bytes[i])&255];
+    const common=[...le16(20),...le16(2048),...le16(0),...le16(time),...le16(date),...le32(~crc),...le32(bytes.length),...le32(bytes.length),...le16(key.length),0,0];
+    const head=new Uint8Array([...le32(0x04034b50),...common,...key]);
+    const entry=new Uint8Array([...le32(0x02014b50),...le16(20),...common,0,0,0,0,0,0,0,0,0,0,...le32(offset),...key]);
+    local.push(head,bytes);dir.push(entry);
+    offset+=head.length+bytes.length;dirLen+=entry.length;
+  }
+  const end=new Uint8Array([...le32(0x06054b50),0,0,0,0,...le16(files.length),...le16(files.length),...le32(dirLen),...le32(offset),0,0]);
+  return new Blob([...local,...dir,end],{type:"application/zip"});
+}
+async function makeFile(s,mode){
+  const base=prefix(s);
+  if(typeof mode==="number")return [await asPng(art(s,mode)),base+"-"+two(mode+1)+".png"];
+  const views=s.parts.map((_,i)=>art(s,i));
+  if(mode==="joined"){
+    const joined=document.createElement("canvas");joined.width=W*s.parts.length;joined.height=H;const ctx=joined.getContext("2d");
+    views.forEach((view,i)=>ctx.drawImage(view,W*i,0));
+    const blob=await asPng(ctx.canvas);
+    ctx.canvas.width=1;
+    return [blob,base+"-panorama.png"];
+  }
+  const files=[];
+  for(const [i,view] of views.entries()){
+    const bytes=new Uint8Array(await (await asPng(view)).arrayBuffer());
+    files.push({name:base+"-"+two(i+1)+".png",bytes});
+  }
+  return [zipSet(files),base+".zip"];
+}
+let encoding=false;
+async function saveExample(s,mode){
+  if(encoding)return;
+  encoding=true;
+  const status=$("reader").open?$("readStatus"):$("saveStatus");
+  const buttons=[...$("saveOptions").children,$("readSave")];
+  for(const b of buttons)b.disabled=true;
+  status.textContent="画像を準備しています…";
+  try{
+    const [blob,name]=await makeFile(s,mode);
+    saveFile(blob,name);
+    status.textContent="";
+    $("download").close();
+  }catch{
+    status.textContent="画像を保存できませんでした。";
+  }finally{
+    encoding=false;
+    for(const b of buttons)b.disabled=false;
+  }
+}
+function downloads(){
+  setSample();
+  const s=sets[current],count=s.parts.length;
+  $("saveName").textContent=s.name+" ・ 見本を保存";
+  $("saveAbout").textContent=sample.yr+"年　"+(sample.unit==="week"?"週ごと":"日ごと")+"　"+s.name+"　/　1枚 1080 × 1620 px";
+  $("saveStatus").textContent="";
+  $("saveOptions").replaceChildren();
+  const option=(mode,name,sub,primary=false)=>{
+    const btn=document.createElement("button");
+    btn.innerHTML=icon("download-icon")+"<span>"+name+"</span><small>"+sub+"</small>";
+    if(primary)btn.classList.add("primary");
+    btn.onclick=()=>saveExample(s,mode);
+    $("saveOptions").append(btn);
+  };
+  option("zip",count+"枚をまとめて保存","ZIP",true);
+  option("joined","横につないで保存","PNG ・ 幅 "+W*count+" px");
+  s.parts.forEach((part,i)=>option(i,(i+1)+"　"+part,"PNG"));
+  $("download").showModal();
+}
+$("readSave").onclick=()=>saveExample(readerSet,page);
+$("save").onclick=downloads;
+
+</script>
+</body>
+</html>

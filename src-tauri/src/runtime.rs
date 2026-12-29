@@ -34,6 +34,7 @@ pub fn dev_plain_db() -> bool {
 
 /// 開発時のコピー先のフォルダ。指定すると、クリップボードの代わりに
 /// `clipboard.txt`／`clipboard.png` へ書く（使い勝手のテストで、人のクリップボードを上書きしないため）。
+/// エクスプローラーでファイルを見せる代わりに、そのパスを `revealed.txt` へ書く（人の画面に出さないため）。
 pub fn dev_clipboard_dir() -> Option<PathBuf> {
     dev_env("MIXLINER_DEV_CLIPBOARD")
         .filter(|value| !value.is_empty())

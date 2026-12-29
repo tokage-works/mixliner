@@ -1,17 +1,7 @@
-//! 図案「BPM とキー」：縦が BPM（上が遅い）、横がキー（1〜12）のマスに、掛けた曲の数を色で置く。
-
-use super::{number, song_rows, spans, ImageInput, Page, Slots};
+//! 図案「BPM とキー」：縦が BPM（上が遅い）、横がキー（1〜12）。曲数を丸の色と大きさで示す。
 
 const ROWS: usize = 9;
 const KEYS: usize = 12;
-/// 図の幅と、左の目盛りの幅
-const WIDTH: f64 = 960.0;
-const AXIS: f64 = 84.0;
-const GAP: f64 = 8.0;
-/// マスの色。0 は曲なし、5 がいちばん多い
-const COLORS: [&str; 6] = [
-    "#561a37", "#8f2b46", "#c9433f", "#ee7038", "#fba945", "#ffe6a6",
-];
 /// 色の区切り（この数以上で次の段）。いちばん上の段に、曲のあるマスの 8% 以上が入るものを、大きいほうから選ぶ
 const CUTS: [&[usize]; 8] = [
     &[1, 4, 12, 36, 100],
@@ -23,9 +13,6 @@ const CUTS: [&[usize]; 8] = [
     &[1, 2],
     &[1],
 ];
-/// これより少ないと、まばらに見える
-const ENOUGH: usize = 60;
-
 /// 縦の目盛り。いちばん上の行の始まりと、1 行の幅
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Scale {
@@ -94,153 +81,48 @@ fn grid(points: &[(f64, u8)], scale: Scale) -> [[usize; KEYS]; ROWS] {
     cells
 }
 
-/// 色の段
-struct Levels {
-    cuts: &'static [usize],
-    /// 区切りごとの色の番号。区切りが少なくても、いちばん上は同じ明るさにする
-    ramp: &'static [usize],
+/// 丸と凡例で同じ区切りを使う。区切りは各段に入る最小曲数。
+fn cuts(cells: &[[usize; KEYS]; ROWS]) -> &'static [usize] {
+    let used: Vec<usize> = cells.iter().flatten().copied().filter(|c| *c > 0).collect();
+    let cuts = CUTS
+        .into_iter()
+        .find(|cuts| {
+            let top = cuts.last().copied().unwrap_or(1);
+            let bright = used.iter().filter(|count| **count >= top).count();
+            bright as f64 >= used.len() as f64 * 0.08 && bright > 0
+        })
+        .unwrap_or(CUTS[CUTS.len() - 1]);
+    // 2 曲以上のマスが 8% に届かないときでも、1 曲と 2 曲以上は区別する。
+    if cuts.len() == 1 && used.iter().any(|&n| n >= 2) {
+        return &[1, 2];
+    }
+    cuts
 }
 
-impl Levels {
-    fn new(cells: &[[usize; KEYS]; ROWS]) -> Self {
-        let used: Vec<usize> = cells.iter().flatten().copied().filter(|c| *c > 0).collect();
-        let cuts = CUTS
-            .into_iter()
-            .find(|cuts| {
-                let top = cuts.last().copied().unwrap_or(1);
-                let bright = used.iter().filter(|count| **count >= top).count();
-                bright as f64 >= used.len() as f64 * 0.08 && bright > 0
-            })
-            .unwrap_or(CUTS[CUTS.len() - 1]);
-        let ramp: &[usize] = match cuts.len() {
-            5 => &[1, 2, 3, 4, 5],
-            4 => &[2, 3, 4, 5],
-            3 => &[2, 3, 5],
-            2 => &[3, 5],
-            _ => &[5],
-        };
-        Levels { cuts, ramp }
-    }
-
-    fn color(&self, count: usize) -> &'static str {
-        let passed = self.cuts.iter().filter(|cut| count >= **cut).count();
-        match passed.checked_sub(1) {
-            Some(index) => COLORS[self.ramp[index]],
-            None => COLORS[0],
-        }
-    }
+pub(super) struct Chart {
+    pub axes: Vec<String>,
+    pub matrix: [[usize; KEYS]; ROWS],
+    pub cuts: &'static [usize],
 }
 
-fn chart(cells: &[[usize; KEYS]; ROWS], levels: &Levels, scale: Scale) -> String {
-    let pitch = (WIDTH - AXIS) / KEYS as f64;
-    let bottom = pitch * ROWS as f64;
-    let side = pitch - GAP;
-    let edge = AXIS - 14.0;
-    let mut svg = String::new();
-    for (row, counts) in cells.iter().enumerate() {
-        let y = row as f64 * pitch;
-        for (key, count) in counts.iter().enumerate() {
-            svg.push_str(&format!(
-                r#"<rect x="{:.1}" y="{:.1}" width="{side:.1}" height="{side:.1}" rx="9" fill="{}"/>"#,
-                AXIS + key as f64 * pitch + GAP / 2.0,
-                y + GAP / 2.0,
-                levels.color(*count)
-            ));
-        }
-        // 行の境目に、その BPM を書く
-        if row > 0 {
-            svg.push_str(&format!(
-                r#"<text x="{edge}" y="{:.1}" text-anchor="end">{}</text>"#,
-                y + 10.0,
-                scale.base + row as i64 * scale.step
-            ));
-        }
-    }
-    for key in 1..=KEYS {
-        svg.push_str(&format!(
-            r#"<text x="{:.1}" y="{:.1}" text-anchor="middle">{key}</text>"#,
-            AXIS + (key as f64 - 0.5) * pitch,
-            bottom + 38.0
-        ));
-    }
-    let height = (bottom + 50.0).ceil();
-    format!(
-        r#"<svg width="{WIDTH}" height="{height}">{svg}<text x="{edge}" y="30" text-anchor="end" class="ax">BPM</text><text x="{edge}" y="{:.1}" text-anchor="end" class="ax">キー</text></svg>"#,
-        bottom + 38.0
-    )
-}
-
-pub(super) fn draw(page: &Page, _: &ImageInput, slots: &mut Slots) -> Option<String> {
-    let points: Vec<(f64, u8)> = page
-        .songs
-        .iter()
-        .filter_map(|song| Some((song.bpm?, song.key?)))
-        .collect();
+pub(super) fn chart(points: &[(f64, u8)]) -> Chart {
     let bpms: Vec<f64> = points.iter().map(|(bpm, _)| *bpm).collect();
     let scale = Scale::new(&bpms);
-    let cells = grid(&points, scale);
-    let levels = Levels::new(&cells);
-    slots.html("chart", chart(&cells, &levels, scale));
-    slots.html(
-        "legend",
-        levels
-            .ramp
-            .iter()
-            .map(|level| format!(r#"<i style="background: {}"></i>"#, COLORS[*level]))
-            .collect(),
-    );
-    let total = page.songs.len();
-    let partial = points.len() < total;
-    slots.html(
-        "missing",
-        if partial {
-            format!("。両方が分かる {} 曲で描いた", number(points.len()))
-        } else {
-            String::new()
-        },
-    );
-    slots.html(
-        "title",
-        match page.year {
-            Some(year) => format!("Rewind {year}"),
-            None => format!("Rewind<i>{}</i>", page.dates()),
-        },
-    );
-
-    let mut stats = vec![
-        format!("<span><b>{}</b>曲</span>", number(total)),
-        format!("<span><b>{}</b>組</span>", number(page.artists.len())),
-    ];
-    if let Some(djs) = page.djs {
-        // 曲や組と並べると何の回数か分からないので、DJ を付ける
-        stats.push(format!(
-            "<span>DJ<b class=\"dj-count\">{}</b>回</span>",
-            number(djs)
-        ));
+    let matrix = grid(points, scale);
+    let axes = (0..ROWS)
+        .map(|row| {
+            if row == 0 {
+                format!("<{}", scale.base + scale.step)
+            } else {
+                format!("{}~", scale.base + row as i64 * scale.step)
+            }
+        })
+        .collect();
+    Chart {
+        axes,
+        cuts: cuts(&matrix),
+        matrix,
     }
-    slots.html(
-        "class",
-        if stats.len() > 2 { "wide" } else { "" }.to_string(),
-    );
-    // 桁が多い人は数字を小さくして 1 行に収める
-    let digits = format!("{total}{}", page.artists.len()).len();
-    let size = match digits {
-        _ if stats.len() > 2 => 92,
-        ..=5 => 104,
-        6..=7 => 74,
-        _ => 64,
-    };
-    slots.html("stat_size", size.to_string());
-    slots.html("stats", stats.concat());
-    slots.html("songs", song_rows(page, 5));
-    slots.html("artists", spans(page.artists.iter().take(5)));
-    (points.len() < ENOUGH || points.len() * 2 < total).then(|| {
-        format!(
-            "BPM とキーの両方が分かるのは、{} 曲のうち {} 曲です。",
-            number(total),
-            number(points.len())
-        )
-    })
 }
 
 #[cfg(test)]
@@ -304,26 +186,50 @@ mod tests {
         assert_eq!(scale.row(112.0), 1);
         assert_eq!(scale.row(168.0), ROWS - 1);
         assert_eq!(scale.row(300.0), ROWS - 1);
-        // 境目の数字も上から増える
-        let cells = grid(&[], scale);
-        let svg = chart(&cells, &Levels::new(&cells), scale);
-        let places: Vec<usize> = [112, 120, 168]
-            .iter()
-            .map(|bpm| svg.find(&format!(">{bpm}<")).unwrap())
-            .collect();
-        assert!(places.is_sorted());
-        assert_eq!(svg.matches("<rect").count(), ROWS * KEYS);
+        // 各段の下限も上から増える。先頭だけ上限未満。
+        let bpm = chart(&[]);
+        assert_eq!(
+            bpm.axes,
+            ["<112", "112~", "120~", "128~", "136~", "144~", "152~", "160~", "168~"]
+        );
+        assert_eq!(bpm.matrix, [[0; KEYS]; ROWS]);
     }
 
     #[test]
-    fn the_most_songs_are_always_the_brightest() {
-        for most in [1usize, 2, 3, 5, 9, 40, 500] {
+    fn a_rare_pair_stands_out_from_single_songs() {
+        // 2 曲のマスは 16 個のうち 1 個だけ（8% 未満）
+        let mut cells = [[0; KEYS]; ROWS];
+        cells[0].fill(1);
+        cells[1][..4].fill(1);
+        cells[1][3] = 2;
+        assert_eq!(cuts(&cells), &[1, 2]);
+    }
+
+    #[test]
+    fn legend_covers_all_counts_and_ignores_empty_cells() {
+        for (n, expected) in [
+            (0, 1),
+            (1, 1),
+            (2, 2),
+            (3, 3),
+            (5, 5),
+            (8, 8),
+            (16, 16),
+            (50, 50),
+            (100, 100),
+            (900, 100),
+        ] {
             let mut cells = [[0; KEYS]; ROWS];
-            cells[4][7] = most;
-            cells[4][8] = 1;
-            let levels = Levels::new(&cells);
-            assert_eq!(levels.color(most), COLORS[5], "{most}");
-            assert_eq!(levels.color(0), COLORS[0]);
+            cells[0][0] = n;
+            assert_eq!(cuts(&cells).last(), Some(&expected));
         }
+    }
+
+    #[test]
+    fn chart_counts_every_known_song_once() {
+        let chart = chart(&[(128., 1), (129., 12), (128., 1)]);
+        assert_eq!(chart.matrix.iter().flatten().sum::<usize>(), 3);
+        assert_eq!(chart.matrix.iter().map(|row| row[0]).sum::<usize>(), 2);
+        assert_eq!(chart.matrix.iter().map(|row| row[11]).sum::<usize>(), 1);
     }
 }

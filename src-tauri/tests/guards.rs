@@ -953,6 +953,7 @@ const WRITE_FILES: &[&str] = &[
     "app/bundle.rs",
     "app/library.rs",
     "app/mod.rs",
+    "app/ranking.rs",
     "app/template_manager.rs",
     "host.rs",
     "json_file.rs",

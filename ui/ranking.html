@@ -13,15 +13,16 @@
     <header class="pv-bar">
       <div class="pv-row">
         <div class="pv-tabs" role="tablist" aria-label="表示">
-          <button type="button" id="tab-summary" role="tab" aria-selected="true" aria-controls="summary">まとめ</button>
-          <button type="button" id="tab-list" role="tab" aria-selected="false" aria-controls="list">よく掛けた曲</button>
-          <button type="button" id="tab-image" role="tab" aria-selected="false" aria-controls="stage">画像</button>
+          <button type="button" id="tab-image" role="tab" aria-selected="true" aria-controls="stage">まとめ画像</button>
+          <button type="button" id="tab-summary" role="tab" aria-selected="false" aria-controls="summary" tabindex="-1">データ</button>
+          <button type="button" id="tab-list" role="tab" aria-selected="false" aria-controls="list" tabindex="-1">よく掛けた曲</button>
         </div>
         <p id="info" class="pv-info"></p>
         <div class="pv-actions">
           <button type="button" id="copy-text" hidden>テキストをコピー</button>
-          <button type="button" id="copy-image">画像をコピー</button>
-          <button type="button" id="save-image" class="primary">画像を保存…</button>
+          <button type="button" id="copy-image" disabled>横長でコピー</button>
+          <button type="button" id="save-image" disabled>横長で保存…</button>
+          <button type="button" id="save-set" class="primary" title="選んだ場所に新しいフォルダを作り、3 枚の PNG を保存します" disabled>3 枚まとめて保存…</button>
         </div>
       </div>
       <div class="pv-row">
@@ -33,36 +34,60 @@
           件数
           <select id="count"></select>
         </label>
-        <div id="image-fields" class="pv-row" hidden>
-          <label class="pv-field">
-            テンプレート
-            <select id="template"></select>
-          </label>
-          <label id="heatmap-field" class="pv-field" title="DJ した時間を、日、週、月のどれでまとめて描くか。自動は、DJ した日の多さで選ぶ">
+        <div id="image-fields" class="pv-row">
+          <div class="pv-field">
+            背景
+            <div id="scene" class="rw-options" role="group" aria-label="夜明けまでの背景">
+              <button type="button" data-scene="night" aria-pressed="true">夜景</button>
+              <button type="button" data-scene="noon" aria-pressed="false">昼</button>
+              <button type="button" data-scene="dusk" aria-pressed="false">マジックアワー</button>
+            </div>
+          </div>
+          <label class="pv-field" title="1 枚目に描く DJ 時間の集計単位">
             ヒートマップ
             <select id="heatmap">
-              <option value="auto">自動</option>
               <option value="day">日ごと</option>
               <option value="week">週ごと</option>
-              <option value="month">月ごと</option>
-              <option value="off">なし</option>
             </select>
           </label>
-          <label class="pv-field">
-            <input type="checkbox" id="djs" />
-            DJ 回数を入れる
-          </label>
-          <fieldset class="pv-scale">
-            <legend>画像の大きさ</legend>
-            <label><input type="radio" name="scale" value="1" checked /> 標準（1x）</label>
-            <label><input type="radio" name="scale" value="2" /> 高精細（2x）</label>
-          </fieldset>
+          <div class="pv-row rw-image-options">
+            <label class="pv-field" title="1 枚目に「データ」と同じ DJ 回数を表示します。0 回のときは表示しません">
+              <input type="checkbox" id="djs" />
+              DJ 回数を入れる
+            </label>
+            <button type="button" id="edit-dj" aria-haspopup="dialog" hidden>DJ 名を入力…</button>
+            <label class="pv-field pv-zoom" title="画面上の表示だけを変えます">
+              表示
+              <select id="zoom">
+                <option value="fit">全体</option>
+                <option value="720">1 枚 720 px</option>
+                <option value="original">原寸</option>
+              </select>
+            </label>
+          </div>
         </div>
       </div>
-      <p id="image-note" class="note" role="status" hidden></p>
     </header>
 
-    <section id="summary" class="rw" role="tabpanel" aria-labelledby="tab-summary">
+    <main id="stage" class="pv-stage" role="tabpanel" aria-labelledby="tab-image">
+      <p id="image-empty" class="note" hidden>この期間に掛けた曲はありません。</p>
+      <div id="image-view">
+        <div id="image-paper" class="pv-canvas">
+          <div id="frame" role="img" aria-label="夜明けまで">
+            <canvas></canvas><canvas></canvas><canvas></canvas>
+          </div>
+          <button type="button" id="zoom-image" aria-label="画像を拡大"></button>
+        </div>
+      </div>
+      <div id="parts" class="rw-options" role="group" aria-label="表示・コピーする画像" hidden>
+        <button type="button" data-part="0" aria-pressed="true">3 枚全体</button>
+        <button type="button" data-part="1" aria-pressed="false"><span>01</span>ヒートマップ</button>
+        <button type="button" data-part="2" aria-pressed="false"><span>02</span>BPM × KEY</button>
+        <button type="button" data-part="3" aria-pressed="false"><span>03</span>曲名</button>
+      </div>
+    </main>
+
+    <section id="summary" class="rw" role="tabpanel" aria-labelledby="tab-summary" hidden>
       <header class="rw-head">
         <h1 id="rw-heading"></h1>
         <p id="rw-none" class="note" hidden>この期間に掛けた曲はありません。</p>
@@ -138,16 +163,30 @@
       </table>
     </section>
 
-    <main id="stage" class="pv-stage is-offstage" role="tabpanel" aria-labelledby="tab-image">
-      <div class="pv-canvas">
-        <!-- テンプレートのスクリプトは動かさない。この枠の範囲がそのまま画像になる -->
-        <iframe id="frame" sandbox="allow-same-origin" tabindex="-1" title="Rewind の画像"></iframe>
-      </div>
-    </main>
+    <dialog id="dj-dialog" class="dialog" aria-labelledby="dj-title" aria-describedby="dj-note">
+      <form method="dialog">
+        <h2 id="dj-title">画像に DJ 名を入れますか？</h2>
+        <p class="note" id="dj-note">入力した名前が 3 枚の右上に入ります。</p>
+        <div class="field">
+          <label for="dj-name">DJ 名</label>
+          <input id="dj-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" autofocus />
+        </div>
+        <label class="choice" id="dj-remember-field">
+          <input id="dj-remember" type="checkbox" />
+          設定にも保存して、セトリや Mixcloud CUE で使う
+        </label>
+        <div class="dialog-actions">
+          <button type="button" id="dj-skip">名前なしで続ける</button>
+          <button type="button" id="dj-cancel">キャンセル</button>
+          <button type="submit" id="dj-apply" value="apply" class="primary" disabled>名前を入れる</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="toast" class="toast" role="status" hidden></div>
     <script src="common.js"></script>
     <script src="calendar.js"></script>
+    <script src="rewind-art.js"></script>
     <script src="ranking.js"></script>
   </body>
 </html>

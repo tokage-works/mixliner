@@ -101,26 +101,31 @@ fn outside_allowed(called: &BTreeSet<String>, allowed: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// `node --check` で構文を確かめる。node がなければ false（飛ばしたことを標準エラーに書く）。
-fn node_check(file: &str) -> bool {
-    let path = ui_dir().join(file);
-    let output = match Command::new("node").arg("--check").arg(&path).output() {
+/// 構文検査と JS のテスト。node がなければ飛ばしたことを標準エラーに書く。
+fn run_node(option: &str, path: PathBuf) {
+    let output = match Command::new("node").arg(option).arg(&path).output() {
         Ok(output) => output,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             let _ = writeln!(
                 std::io::stderr(),
-                "SKIPPED: node がないので {file} の構文は確かめていません"
+                "SKIPPED: node がないので {} は確かめていません",
+                path.display()
             );
-            return false;
+            return;
         }
         Err(err) => panic!("node を起動できません: {err}"),
     };
     assert!(
         output.status.success(),
-        "{file} に構文の誤りがあります:\n{}",
+        "node {option} {}\n{}\n{}",
+        path.display(),
+        String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    true
+}
+
+fn node_check(file: &str) {
+    run_node("--check", ui_dir().join(file));
 }
 
 /// ui 直下の、指定した拡張子のファイル（名前と本文）。
@@ -183,6 +188,12 @@ fn timeline_js_parses() {
 }
 
 #[test]
+fn timeline_layout_and_selection() {
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/timeline.test.mjs");
+    run_node("--test", script);
+}
+
+#[test]
 fn preview_js_parses() {
     node_check("preview.js");
 }
@@ -190,7 +201,14 @@ fn preview_js_parses() {
 #[test]
 fn ranking_js_parses() {
     node_check("calendar.js");
+    node_check("rewind-art.js");
     node_check("ranking.js");
+}
+
+#[test]
+fn rewind_preview() {
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/rewind.test.mjs");
+    run_node("--test", script);
 }
 
 #[test]

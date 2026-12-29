@@ -52,9 +52,8 @@ fn main() {
             "get_templates",
             "show_template",
             "copy_template_prompt",
-            "save_template_prompt",
-            "copy_template_html",
-            "save_template_html",
+            "edit_template_html",
+            "template_files_stamp",
             "pick_template_file",
             "check_template",
             "copy_fix_prompt",
@@ -83,17 +82,11 @@ fn silence_openssl_pdb_warning() {
     }
 }
 
-/// 同梱のテンプレート（templates/ の setlist と rewind の *.html）をすべて exe に埋め込むための一覧を作る。
+/// 同梱のテンプレート（templates/setlist/*.html）をすべて exe に埋め込むための一覧を作る。
 /// フォルダに置いた .html は、名前を書き足さなくても同梱される。
 fn embed_templates() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let mut code = String::new();
-    code.push_str(&template_list(&manifest, "setlist", "BUNDLED_TEMPLATES"));
-    code.push_str(&template_list(
-        &manifest,
-        "rewind",
-        "BUNDLED_REWIND_TEMPLATES",
-    ));
+    let code = template_list(&manifest, "setlist", "BUNDLED_TEMPLATES");
     let out =
         PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("bundled_templates.rs");
     std::fs::write(out, code).expect("bundled_templates.rs を書けません");

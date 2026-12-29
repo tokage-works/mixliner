@@ -1,11 +1,13 @@
-//! テンプレートの管理のウィンドウから呼ばれる処理（一覧、見本、AI への依頼文、取り込み、名前の変更、削除）。
+//! テンプレートの管理のウィンドウから呼ばれる処理（一覧、見本、AI への依頼文、HTML の編集、取り込み、名前の変更、削除）。
 //!
 //! 依頼文と、答えの読み取りは crate::export::template_ai、見本の曲は sample.rs。
 //! 書くのは `userData/templates/` の中だけ。変えたり消したりするファイルは名前で受け、
 //! 一覧にある自分のテンプレートから引く（画面からパスは受けない）。
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -19,7 +21,8 @@ use super::templates::{
 };
 use super::{base_request, fail, Application, State, WindowKind};
 use crate::export::template_ai::{
-    extract_template, fix_prompt, is_only_prompt, review_template, template_prompt, TemplateReview,
+    extract_template, fix_prompt, is_only_prompt, review_template, template_prompt, writing_guide,
+    TemplateReview,
 };
 use crate::export::{parse_template_meta, render};
 use crate::jscompat::py_strip;
@@ -31,6 +34,9 @@ use crate::sync::lock;
 
 /// Windows がファイル名に使わせない名前（拡張子を付けても使えない）
 const RESERVED_NAMES: [&str; 4] = ["con", "prn", "aux", "nul"];
+
+/// 編集するファイルと同じフォルダに置く、書き方の説明
+const GUIDE_FILE: &str = "書き方.txt";
 
 /// ユーザーのフォルダの .html の（名前, 更新時刻, 大きさ）。変わったかを見分けるために比べる
 pub(super) type TemplatesStamp = Vec<(String, u128, u64)>;
@@ -172,11 +178,25 @@ impl Application {
         json!({"ok": true, "changed": changed})
     }
 
+    fn stamp_text(&self) -> String {
+        let mut hasher = DefaultHasher::new();
+        self.templates_stamp().hash(&mut hasher);
+        format!("{:016x}", hasher.finish())
+    }
+
+    /// テンプレートのフォルダの様子。`get_templates` の `stamp` と違えば、読み直すものがある。
+    /// エディターで直している間、画面が 1 秒ごとに呼ぶので、ファイルの中身は読まない
+    pub fn template_files_stamp(&self) -> Value {
+        json!({"ok": true, "stamp": self.stamp_text()})
+    }
+
     // ---- 一覧と見本 ----
 
     /// 一覧（自分のもの、同梱のものを見出しごと）と、使えないファイル。
     /// `focus` は、セトリ編集・画像化から開いたときに選ぶ名前（1 回だけ返す）
     pub fn get_templates(&self) -> Value {
+        // 読む間に変わったら次に気づけるよう、先に取る
+        let stamp = self.stamp_text();
         let scan = self.scan_templates();
         let is_own = |name: &String| matches!(scan.found.get(name), Some(TemplateEntry::User(_)));
         let grouped = grouped_names(&scan);
@@ -201,6 +221,7 @@ impl Application {
         };
         sanitize(json!({
             "ok": true,
+            "stamp": stamp,
             "groups": groups,
             "rejected": rejected_json(&scan.rejected),
             "focus": focus.filter(|name| scan.found.contains_key(name)),
@@ -257,46 +278,17 @@ impl Application {
         })
     }
 
-    // ---- AI への依頼文と、HTML の書き出し ----
-
-    fn prompt_for(&self, options: &Value) -> Result<(String, String), &'static str> {
-        let name = text_of(options, "name").ok_or("bad_request")?;
-        let (text, _) = self.template_text(name).ok_or("template_missing")?;
-        let request = text_of(options, "request").unwrap_or_default();
-        Ok((name.to_string(), template_prompt(&text, request)))
-    }
+    // ---- AI への依頼文 ----
 
     pub fn copy_template_prompt(&self, options: &Value) -> Value {
-        match self.prompt_for(options) {
-            Ok((_, prompt)) => self.copy_template_text(&prompt),
-            Err(reason) => fail(reason),
-        }
-    }
-
-    pub fn save_template_prompt(&self, options: &Value) -> Value {
-        match self.prompt_for(options) {
-            Ok((name, prompt)) => {
-                self.save_template_text(&format!("{name}_依頼文.txt"), "txt", &prompt)
-            }
-            Err(reason) => fail(reason),
-        }
-    }
-
-    pub fn copy_template_html(&self, name: &Value) -> Value {
-        match name.as_str().and_then(|name| self.template_text(name)) {
-            Some((text, _)) => self.copy_template_text(&text),
-            None => fail("template_missing"),
-        }
-    }
-
-    pub fn save_template_html(&self, name: &Value) -> Value {
-        let Some(name) = name.as_str() else {
+        let Some(name) = text_of(options, "name") else {
             return fail("bad_request");
         };
-        match self.template_text(name) {
-            Some((text, _)) => self.save_template_text(&format!("{name}.html"), "html", &text),
-            None => fail("template_missing"),
-        }
+        let Some((text, _)) = self.template_text(name) else {
+            return fail("template_missing");
+        };
+        let request = text_of(options, "request").unwrap_or_default();
+        self.copy_template_text(&template_prompt(&text, request))
     }
 
     fn copy_template_text(&self, text: &str) -> Value {
@@ -307,18 +299,77 @@ impl Application {
         json!({"ok": true})
     }
 
-    fn save_template_text(&self, file_name: &str, extension: &str, text: &str) -> Value {
-        let saved = self.save_to_chosen_path(
-            WindowKind::Templates,
-            file_name,
-            extension,
-            text,
-            "templates.save_file",
-        );
-        match saved {
-            Ok(path) => json!({"ok": true, "path": path}),
-            Err(reason) => fail(reason),
+    // ---- HTML を自分で編集 ----
+
+    /// エディターで直すためのファイルを、フォルダで示す。同梱のものはコピーを作って選ぶ。`{name, own}`
+    pub fn edit_template_html(&self, options: &Value) -> Value {
+        let Some(name) = text_of(options, "name") else {
+            return fail("bad_request");
+        };
+        let folder = self.user_templates_dir();
+        let own = options.get("own").and_then(Value::as_bool) == Some(true);
+        let (name, path) = if own {
+            match self.own_file(name) {
+                Some(path) => (name.to_string(), path),
+                None => return fail("template_missing"),
+            }
+        } else {
+            let Some((text, _)) = self.template_text(name) else {
+                return fail("template_missing");
+            };
+            let base = clean_name(Some(name)).unwrap_or_else(|| "template".to_string());
+            let copy = free_name(&base, &self.used_names());
+            let path = folder.join(format!("{copy}.html"));
+            let written =
+                fs::create_dir_all(&folder).and_then(|()| write_file_atomic(&path, &text));
+            if written.is_err() {
+                logs::failure("templates.copy_file", Some("OSError"));
+                return fail("write_failed");
+            }
+            self.use_new_template(&copy);
+            (copy, path)
+        };
+        // 書き方の説明を隣に置く。置けなくても、編集はできる
+        let guide = writing_guide();
+        let guide_path = folder.join(GUIDE_FILE);
+        if fs::read(&guide_path).ok().as_deref() != Some(guide.as_bytes())
+            && write_file_atomic(&guide_path, &guide).is_err()
+        {
+            logs::failure("templates.guide", Some("OSError"));
         }
+        let opened = self.host.reveal_file(&path.to_string_lossy()).is_ok();
+        if !opened {
+            logs::failure("templates.open", Some("OSError"));
+        }
+        json!({"ok": true, "name": name, "created": !own, "opened": opened})
+    }
+
+    /// 自分のテンプレートのファイル。書き間違えて一覧から外れているものも含む
+    fn own_file(&self, name: &str) -> Option<PathBuf> {
+        let mut scan = self.scan_templates();
+        if let Some(TemplateEntry::User(path)) = scan.found.remove(name) {
+            return Some(path);
+        }
+        scan.rejected
+            .iter()
+            .find(|(file_name, _)| {
+                Path::new(file_name)
+                    .file_stem()
+                    .is_some_and(|stem| stem == name)
+            })
+            .map(|(file_name, _)| self.user_templates_dir().join(file_name))
+    }
+
+    /// 新しく作ったテンプレートを、セトリ編集・画像化で使うものにする（すぐ使うため）。
+    /// 前の中身に合わせた列の選択と幅は、新しい中身には合わないので捨てる
+    /// （上書きでなくても、フォルダから手で消したものの分が残っていることがある）
+    fn use_new_template(&self, name: &str) {
+        self.update_settings(|state| {
+            let settings = &mut state.settings;
+            settings.preview_layouts.retain(|(known, _)| known != name);
+            settings.preview_template = name.to_string();
+            Some(())
+        });
     }
 
     // ---- 取り込み ----
@@ -463,15 +514,7 @@ impl Application {
         let name = path
             .file_stem()
             .map_or(name, |stem| stem.to_string_lossy().into_owned());
-        // 前の中身に合わせた列の選択と幅は、新しい中身には合わない。上書きでなくても、フォルダから
-        // 手で消したものの分が残っていることがある。
-        // 作ったものはすぐ使うので、セトリ編集・画像化のテンプレートもこれにする
-        self.update_settings(|state| {
-            let settings = &mut state.settings;
-            settings.preview_layouts.retain(|(known, _)| *known != name);
-            settings.preview_template.clone_from(&name);
-            Some(())
-        });
+        self.use_new_template(&name);
         json!({"ok": true, "name": name})
     }
 

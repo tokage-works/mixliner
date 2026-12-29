@@ -33,6 +33,8 @@ pub const PREVIEW_COLUMNS_MAX: usize = 64;
 pub const PREVIEW_WIDTH_MIN: i64 = 16;
 pub const PREVIEW_WIDTH_MAX: i64 = 2000;
 pub const KEY_NOTATIONS: [&str; 2] = ["alphanumeric", "classic"];
+/// Rewind「夜明けまで」の背景。先頭が既定。
+pub const REWIND_BACKGROUNDS: [&str; 3] = ["night", "noon", "dusk"];
 /// よく掛けた曲のテキストに出せる件数
 pub const RANKING_COUNTS: [i64; 3] = [10, 20, 30];
 
@@ -152,14 +154,16 @@ pub struct Settings {
     pub preview_layouts: Vec<(String, PreviewLayout)>,
     /// キーの表記（"alphanumeric" = 8A、"classic" = Am）。メイン画面の一覧とセトリに使う
     pub key_notation: String,
-    /// Rewind の画像で選んでいる同梱のテンプレートの名前
-    pub ranking_template: String,
+    /// 3 枚で共通の背景
+    pub rewind_background: String,
     /// よく掛けた曲のテキストに出す件数（RANKING_COUNTS のどれか）
     pub ranking_count: i64,
     /// Rewind の画像のヒートマップの 1 マス
     pub rewind_heatmap: HeatmapUnit,
-    /// Rewind の画像に DJ した回数を入れる
+    /// Rewind の 1 枚目に DJ した回数を入れる
     pub rewind_djs: bool,
+    /// 年末年始に Rewind を開いた、最後の年（その年の「Rewind 2026」の色を戻すため。app/ranking.rs の open_ranking）
+    pub rewind_seen_year: Option<i32>,
     /// 画面のテーマ
     pub theme: ThemeChoice,
 }
@@ -191,13 +195,20 @@ impl Settings {
         }
         map.insert("previewLayouts".to_string(), Value::Object(layouts));
         map.insert("keyNotation".to_string(), text(&self.key_notation));
-        map.insert("rankingTemplate".to_string(), text(&self.ranking_template));
+        map.insert(
+            "rewindBackground".to_string(),
+            text(&self.rewind_background),
+        );
         map.insert("rankingCount".to_string(), Value::from(self.ranking_count));
         map.insert(
             "rewindHeatmap".to_string(),
             text(self.rewind_heatmap.as_str()),
         );
         map.insert("rewindDjs".to_string(), Value::Bool(self.rewind_djs));
+        map.insert(
+            "rewindSeenYear".to_string(),
+            self.rewind_seen_year.map_or(Value::Null, Value::from),
+        );
         map.insert("theme".to_string(), text(self.theme.as_str()));
         Value::Object(map)
     }
@@ -238,10 +249,11 @@ pub fn default_settings() -> Settings {
         preview_template: "default".to_string(),
         preview_layouts: Vec::new(),
         key_notation: KEY_NOTATIONS[0].to_string(),
-        ranking_template: "numbers".to_string(),
+        rewind_background: REWIND_BACKGROUNDS[0].to_string(),
         ranking_count: RANKING_COUNTS[0],
         rewind_heatmap: HeatmapUnit::default(),
         rewind_djs: false,
+        rewind_seen_year: None,
         theme: ThemeChoice::default(),
     }
 }
@@ -366,9 +378,9 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
             result.key_notation = notation.to_string();
         }
     }
-    if let Some(name) = raw.get("rankingTemplate").and_then(Value::as_str) {
-        if is_template_name(name) {
-            result.ranking_template = name.to_string();
+    if let Some(name) = raw.get("rewindBackground").and_then(Value::as_str) {
+        if REWIND_BACKGROUNDS.contains(&name) {
+            result.rewind_background = name.to_string();
         }
     }
     // int だけを受ける（10.0、"10"、true は不正）
@@ -386,6 +398,14 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
     }
     if let Some(shown) = raw.get("rewindDjs").and_then(Value::as_bool) {
         result.rewind_djs = shown;
+    }
+    if let Some(year) = raw
+        .get("rewindSeenYear")
+        .and_then(Value::as_i64)
+        .filter(|year| (1000..=9999).contains(year))
+        .and_then(|year| i32::try_from(year).ok())
+    {
+        result.rewind_seen_year = Some(year);
     }
     if let Some(theme) = raw
         .get("theme")
@@ -659,18 +679,37 @@ mod tests {
     #[test]
     fn ranking_settings_validation() {
         let d = default_settings();
-        assert_eq!(d.ranking_template, "numbers");
+        assert_eq!(d.rewind_background, "night");
         assert_eq!(d.ranking_count, 10);
-        assert_eq!(d.rewind_heatmap, HeatmapUnit::Auto);
+        assert_eq!(d.rewind_heatmap, HeatmapUnit::Day);
         assert!(!d.rewind_djs);
-        let got = norm(json!({"rankingTemplate": "record", "rankingCount": 30}));
-        assert_eq!(got.ranking_template, "record");
+        assert_eq!(d.rewind_seen_year, None);
+        let got = norm(json!({"rewindBackground": "noon", "rankingCount": 30}));
+        assert_eq!(got.rewind_background, "noon");
         assert_eq!(got.ranking_count, 30);
         let mut base = default_settings();
-        base.ranking_template = "titles".to_string();
+        base.rewind_background = "dusk".to_string();
         base.ranking_count = 20;
         base.rewind_heatmap = HeatmapUnit::Week;
         base.rewind_djs = true;
+        base.rewind_seen_year = Some(2026);
+        for bad in [json!(null), json!("2025"), json!(2025.0), json!(0)] {
+            let got = normalize(&json!({"rewindSeenYear": bad}), &base);
+            assert_eq!(got.rewind_seen_year, Some(2026), "{bad}");
+        }
+        for background in REWIND_BACKGROUNDS {
+            let got = norm(json!({"rewindBackground": background}));
+            assert_eq!(got.rewind_background, background);
+        }
+        // 旧版の単体画像と「自動・月・なし」の設定は 3 枚組の既定値に戻す。
+        for previous in ["auto", "month", "off"] {
+            let got = norm(
+                json!({"rankingTemplate":"ticket", "rewindHeatmap": previous, "rewindDjs": true}),
+            );
+            assert_eq!(got.rewind_background, "night");
+            assert_eq!(got.rewind_heatmap, HeatmapUnit::Day);
+            assert!(got.rewind_djs);
+        }
         for unit in HeatmapUnit::ALL {
             let got = norm(json!({"rewindHeatmap": unit.as_str()}));
             assert_eq!(got.rewind_heatmap, unit);
@@ -689,8 +728,8 @@ mod tests {
             json!(" a"),
             json!("a\n"),
         ] {
-            let got = normalize(&json!({"rankingTemplate": bad}), &base);
-            assert_eq!(got.ranking_template, "titles", "{bad}");
+            let got = normalize(&json!({"rewindBackground": bad}), &base);
+            assert_eq!(got.rewind_background, "dusk", "{bad}");
         }
         for bad in [
             json!(null),
@@ -936,10 +975,11 @@ mod tests {
     }
   },
   "keyNotation": "classic",
-  "rankingTemplate": "numbers",
+  "rewindBackground": "night",
   "rankingCount": 10,
-  "rewindHeatmap": "auto",
+  "rewindHeatmap": "day",
   "rewindDjs": false,
+  "rewindSeenYear": null,
   "theme": "dark"
 }
 "##;
@@ -1001,10 +1041,11 @@ mod tests {
   "previewTemplate": "default",
   "previewLayouts": {},
   "keyNotation": "alphanumeric",
-  "rankingTemplate": "numbers",
+  "rewindBackground": "night",
   "rankingCount": 10,
-  "rewindHeatmap": "auto",
+  "rewindHeatmap": "day",
   "rewindDjs": false,
+  "rewindSeenYear": null,
   "theme": "system"
 }
 "##;
@@ -1041,10 +1082,11 @@ mod tests {
                 "previewTemplate",
                 "previewLayouts",
                 "keyNotation",
-                "rankingTemplate",
+                "rewindBackground",
                 "rankingCount",
                 "rewindHeatmap",
                 "rewindDjs",
+                "rewindSeenYear",
                 "theme"
             ]
         );

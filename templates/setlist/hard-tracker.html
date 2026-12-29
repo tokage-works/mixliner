@@ -71,6 +71,16 @@ td[data-col="album"], td[data-col="genre"], td[data-col="label"], td[data-col="c
 .kn:empty { display: none; }
 .keys { margin: 5px 0 1px; padding: 6px; }
 .keys svg { display: block; }
+
+/* コンパクト版 */
+header { grid-template-columns: 1fr 395px; }
+.name { grid-column: 1; }
+.name h1 { padding: 7px 10px; font-size: 25px; }
+.btns, .env { display: none; }
+header .up { padding: 5px; }
+.f { margin-top: 2px; }
+.v { height: auto; min-height: 26px; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 16px; }
+.keys { padding: 3px; margin-top: 3px; }
 </style>
 </head>
 <body>

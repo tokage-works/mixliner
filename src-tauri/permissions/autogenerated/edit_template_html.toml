@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-edit-template-html"
+description = "Enables the edit_template_html command without any pre-configured scope."
+commands.allow = ["edit_template_html"]
+
+[[permission]]
+identifier = "deny-edit-template-html"
+description = "Denies the edit_template_html command without any pre-configured scope."
+commands.deny = ["edit_template_html"]

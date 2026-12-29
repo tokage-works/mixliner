@@ -540,6 +540,59 @@ textarea {
   color: var(--muted);
 }
 
+/* 一覧の下の Rewind。画像と同じ巻き戻しの印を名前に添える */
+.rewind-link {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 10px;
+  margin: 6px;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+/* button の hover より強くするため、要素名を付ける */
+button.rewind-link:hover {
+  background: var(--hover);
+}
+
+.rewind-link:focus-visible {
+  outline-offset: -2px;
+}
+
+.rewind-link .rewind-icon,
+.rewind-link::after {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.rewind-icon {
+  grid-column: 1;
+  color: var(--accent);
+}
+
+.rewind-link::after {
+  grid-column: 3;
+  color: var(--muted);
+  font: 11px/1 var(--font-icon);
+  content: "\e76c";
+}
+
+.rewind-link .session-meta {
+  grid-column: 2;
+}
+
+.rewind-name {
+  font: 600 16px/1.4 var(--font-heading);
+}
+
+/* 年末年始に、その年の Rewind をまだ開いていない間だけ */
+.rewind-link.is-new .rewind-name {
+  color: var(--accent);
+}
+
 /* 本文の面。左の欄と上下のバーは地のままにする */
 .tracks {
   display: flex;
@@ -558,6 +611,7 @@ textarea {
 }
 
 .tracks-head h1 {
+  flex: 1;
   overflow: hidden;
   margin: 0;
   font: 600 16px/1.4 var(--font-heading);
@@ -573,6 +627,7 @@ textarea {
 .timeline {
   display: block;
   flex: none;
+  cursor: pointer;
   width: calc(100% - 36px);
   height: 40px;
   margin: 2px 18px 4px;
@@ -714,7 +769,7 @@ td.short {
   font-weight: 600;
 }
 
-/* 前の曲から 10 分以上空いた行。セットの切れ目として、行の上だけに線を引く */
+/* 前の曲が終わる予定の時刻から 30 秒以上空いた行 */
 tbody tr.break td {
   border-top: 1px solid var(--muted); /* slop-ok: 表の区切り線。履歴の 10 分以上の空き（セットの切れ目）を示す。ユーザーの指定 */
 }
@@ -1074,5 +1129,25 @@ button.about-link:not(:disabled):hover {
 
   .sessions {
     max-height: 40vh;
+  }
+
+  /* 一覧の高さを残すため、1 行にする */
+  .rewind-link {
+    grid-template-columns: auto auto 1fr auto;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .rewind-link .rewind-icon,
+  .rewind-link::after {
+    grid-row: 1;
+  }
+
+  .rewind-link::after {
+    grid-column: 4;
+  }
+
+  .rewind-link .session-meta {
+    grid-column: 3;
   }
 }

@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use chrono::Utc;
 use common::{
-    build_closed_fixture, build_fixture, file_names, make_fixture, random_key, write_pioneer,
+    build_closed_fixture, build_fixture, file_names, make_fixture, random_key, run_sql,
+    write_pioneer,
 };
 use mixliner_lib::app::{
     parse_elapsed, parse_local_input, parse_month, parse_session_key, parse_shift, sanitize,
@@ -18,6 +20,7 @@ use mixliner_lib::app::{
 };
 use mixliner_lib::capture::{CaptureError, Clip, Scale};
 use mixliner_lib::jscompat::now_ms;
+use mixliner_lib::ranking::season_year;
 use mixliner_lib::rb::db::{open_database, DbError, DbErrorKind};
 use mixliner_lib::rb::key::resolver::KeyResolver;
 use mixliner_lib::rb::paths::PlatformEnv;
@@ -76,6 +79,7 @@ struct HostState {
     copied_images: Vec<Vec<u8>>,
     opened_folders: Vec<String>,
     fail_open_folder: bool,
+    revealed_files: Vec<String>,
     opened_urls: Vec<&'static str>,
     fail_open_url: bool,
     /// set_theme に渡されたテーマ（呼ばれた順）
@@ -265,6 +269,17 @@ impl Host for FakeHost {
                 return Err(std::io::Error::other("no explorer"));
             }
             s.opened_folders.push(path.to_string());
+            Ok(())
+        })
+    }
+
+    fn reveal_file(&self, path: &str) -> std::io::Result<()> {
+        self.run_hook();
+        self.with(|s| {
+            if s.fail_open_folder {
+                return Err(std::io::Error::other("no explorer"));
+            }
+            s.revealed_files.push(path.to_string());
             Ok(())
         })
     }
@@ -503,9 +518,9 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 fn dispatch_matches_command_lists() {
     let env = Env::new();
     assert_eq!(MAIN_COMMANDS.len(), 20);
-    assert_eq!(PREVIEW_COMMANDS.len(), 12);
+    assert_eq!(PREVIEW_COMMANDS.len(), 13);
     assert_eq!(RANKING_COMMANDS.len(), 7);
-    assert_eq!(TEMPLATES_COMMANDS.len(), 13);
+    assert_eq!(TEMPLATES_COMMANDS.len(), 12);
     for name in MAIN_COMMANDS {
         assert!(
             env.app.dispatch(WindowKind::Main, name, &[]).is_some(),
@@ -554,7 +569,12 @@ fn dispatch_matches_command_lists() {
             "{name}"
         );
         for kind in [WindowKind::Main, WindowKind::Preview, WindowKind::Ranking] {
-            assert!(env.app.dispatch(kind, name, &[]).is_none(), "{name}");
+            // 見本を読む処理だけは、セトリ編集・画像化の「見本から選ぶ」でも使える。
+            assert_eq!(
+                env.app.dispatch(kind, name, &[]).is_some(),
+                kind == WindowKind::Preview && *name == "show_template",
+                "{name}"
+            );
         }
     }
     for name in MAIN_COMMANDS
@@ -562,8 +582,9 @@ fn dispatch_matches_command_lists() {
         .chain(PREVIEW_COMMANDS)
         .chain(RANKING_COMMANDS)
     {
-        assert!(
-            env.app.dispatch(WindowKind::Templates, name, &[]).is_none(),
+        assert_eq!(
+            env.app.dispatch(WindowKind::Templates, name, &[]).is_some(),
+            *name == "show_template",
             "{name}"
         );
     }
@@ -649,6 +670,7 @@ fn status_reports_played_time_from_rekordbox_settings() {
             "version",
             "build",
             "theme",
+            "rewind",
             "source",
             "key",
             "playedTime",
@@ -691,8 +713,20 @@ fn sessions_and_tracks() {
         assert_eq!(
             keys,
             [
-                "id", "date", "clock", "startMs", "gapSec", "title", "artist", "album", "genre",
-                "bpm", "key", "spotify", "unknown"
+                "id",
+                "date",
+                "clock",
+                "startMs",
+                "gapSec",
+                "lengthSec",
+                "title",
+                "artist",
+                "album",
+                "genre",
+                "bpm",
+                "key",
+                "spotify",
+                "unknown"
             ]
         );
     }
@@ -704,6 +738,8 @@ fn sessions_and_tracks() {
     sorted.sort_unstable();
     assert_eq!(starts, sorted);
     assert!(tracks[0]["gapSec"].is_null());
+    assert_eq!(tracks[0]["lengthSec"], 415.0);
+    assert!(tracks[1]["lengthSec"].is_null()); // Length が 0
 }
 
 #[test]
@@ -1687,6 +1723,8 @@ fn get_preview_switches_template_title_and_columns() {
             "djName",
             "tracks",
             "edited",
+            "canUndo",
+            "canRedo",
             "formats",
             "columnWidths",
             "resizable",
@@ -2616,7 +2654,7 @@ fn renaming_and_deleting_templates_updates_the_settings() {
 }
 
 #[test]
-fn template_prompt_and_html_are_copied_and_saved() {
+fn template_prompt_is_copied() {
     let env = Env::new();
     let app = &env.app;
     let options = json!({"name": "default", "request": "青くして"});
@@ -2634,33 +2672,10 @@ fn template_prompt_and_html_are_copied_and_saved() {
     assert_eq!(checked["problem"], Value::Null);
     assert_eq!(checked["fixable"], false);
 
-    assert_eq!(app.copy_template_html(&json!("default"))["ok"], true);
-    assert_eq!(
-        env.host.last_copied(),
-        bundled_default().replace("\r\n", "\n")
-    );
-
-    // ウィンドウが閉じていれば、保存先を尋ねない
-    env.host.set_save_choice(Some(&env.root.join("prompt")));
-    assert_eq!(app.save_template_prompt(&options)["reason"], "cancelled");
-    assert_eq!(app.open_template_manager()["ok"], true);
-    let saved = app.save_template_prompt(&options);
-    assert_eq!(saved["ok"], true, "{saved}");
-    assert_eq!(
-        fs::read_to_string(env.root.join("prompt.txt")).unwrap(),
-        prompt
-    );
-    let call = env
-        .host
-        .with(|s| s.save_calls.last().map(|c| c.file_name.clone()));
-    assert_eq!(call.as_deref(), Some("default_依頼文.txt"));
-    env.host.set_save_choice(Some(&env.root.join("t.html")));
-    assert_eq!(app.save_template_html(&json!("default"))["ok"], true);
-    assert!(env.root.join("t.html").exists());
-
     for value in [
         app.copy_template_prompt(&json!({"name": "ない"})),
-        app.copy_template_html(&json!("ない")),
+        app.edit_template_html(&json!({"name": "ない"})),
+        app.edit_template_html(&json!({"name": "default", "own": true})),
         app.show_template(&json!("ない")),
     ] {
         assert_eq!(value["reason"], "template_missing");
@@ -2670,6 +2685,55 @@ fn template_prompt_and_html_are_copied_and_saved() {
     assert_eq!(app.copy_fix_prompt(&json!(broken))["ok"], true);
     assert!(env.host.last_copied().contains("全体がそろっていません"));
     assert_eq!(app.copy_fix_prompt(&json!(answer("A")))["ok"], false);
+}
+
+#[test]
+fn template_html_is_edited_as_a_copy_beside_the_guide() {
+    let env = Env::new();
+    let app = &env.app;
+    let folder = env.ud.join("templates");
+    // 同梱のものは、名前の重ならないコピーを作り、セトリ編集・画像化でも選ぶ
+    let made = app.edit_template_html(&json!({"name": "default", "own": false}));
+    assert_eq!(
+        made,
+        json!({"ok": true, "name": "default-2", "created": true, "opened": true})
+    );
+    let file = folder.join("default-2.html");
+    let copied = fs::read_to_string(&file).unwrap();
+    assert_eq!(copied, bundled_default().replace("\r\n", "\n"));
+    assert_eq!(app.get_templates()["current"], "default-2");
+    let guide = folder.join("書き方.txt");
+    assert!(fs::read_to_string(&guide).unwrap().contains("{{title}}"));
+    // 説明のファイルは、使えないファイルとして出さない
+    assert_eq!(app.get_templates()["rejected"], json!([]));
+
+    // 自分のものは、そのファイルを示すだけ
+    fs::remove_file(&guide).unwrap();
+    let own = json!({"name": "default-2", "own": true});
+    assert_eq!(app.edit_template_html(&own)["created"], false);
+    assert!(guide.exists());
+    assert_eq!(
+        env.host.with(|st| st.revealed_files.clone()),
+        [s(&file), s(&file)]
+    );
+
+    // 直すと印が変わる。書き間違えて一覧から外れても、ファイルを示せる
+    let stamp = app.get_templates()["stamp"].clone();
+    assert_eq!(app.template_files_stamp()["stamp"], stamp);
+    fs::write(&file, "<html>").unwrap();
+    assert_ne!(app.template_files_stamp()["stamp"], stamp);
+    assert_eq!(app.get_templates()["rejected"][0]["name"], "default-2.html");
+    assert_eq!(app.edit_template_html(&own)["opened"], true);
+    // 使えないファイルの名前は、コピーの名前に使わない
+    let again = app.edit_template_html(&json!({"name": "default", "own": false}));
+    assert_eq!(again["name"], "default-3");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "<html>");
+
+    // フォルダを開けなくても、コピーはできている
+    env.host.with(|st| st.fail_open_folder = true);
+    let made = app.edit_template_html(&json!({"name": "emo-dark", "own": false}));
+    assert_eq!(made["opened"], false);
+    assert!(folder.join("emo-dark-2.html").exists());
 }
 
 #[test]
@@ -2968,7 +3032,7 @@ fn host_calls_do_not_hold_application_locks() {
     assert_eq!(p.app().manage_template(&json!("default"))["ok"], true);
     let prompt = json!({"name": "default"});
     assert_eq!(p.app().copy_template_prompt(&prompt)["ok"], true);
-    assert_eq!(p.app().save_template_prompt(&prompt)["ok"], true);
+    assert_eq!(p.app().edit_template_html(&prompt)["ok"], true);
     assert_eq!(p.app().pick_template_file()["reason"], "cancelled");
     p.env
         .host
@@ -3266,6 +3330,116 @@ fn edit_rows(result: &Value) -> Vec<Value> {
 }
 
 #[test]
+fn preview_gallery_uses_sample_tracks_without_switching_templates() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    app.get_preview(&json!({"template": "default", "title": "本番用"}));
+    app.edit_preview(&json!({"index": 0, "field": "title", "value": "編集後の曲名"}));
+    let sample = app
+        .dispatch(WindowKind::Preview, "show_template", &[json!("emo-dark")])
+        .unwrap();
+    assert_eq!(sample["ok"], true);
+    assert_eq!(sample["name"], "emo-dark");
+    let html = str_of(&sample, "html");
+    assert!(html.contains("Sample Night"));
+    assert!(!html.contains("編集後の曲名"));
+    let after = app.get_preview(&json!({}));
+    assert_eq!(after["template"], "default");
+    assert_eq!(after["title"], "本番用");
+    assert_eq!(after["canUndo"], true);
+    assert!(str_of(&after, "html").contains("編集後の曲名"));
+}
+
+#[test]
+fn preview_history_restores_text_lead_shifts_reset_and_exports() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    let edit = |options: Value| app.edit_preview(&options);
+    let original = app.get_preview(&json!({}));
+    assert_eq!(original["canUndo"], false);
+    assert_eq!(original["canRedo"], false);
+    let text = edit(json!({"index": 1, "field": "title", "value": "修正曲"}));
+    let lead = edit(json!({"index": 0, "offset": "0:10"}));
+    let shift = edit(json!({"index": 2, "offset": "-30"}));
+    assert_eq!(shift["tracks"][3]["offset"], "19:40");
+    let reset = edit(json!({"reset": true}));
+    assert_eq!(reset["tracks"], original["tracks"]);
+    assert_eq!(reset["edited"], false);
+    assert_eq!(reset["canUndo"], true);
+    assert_eq!(reset["canRedo"], false);
+    let copy = || {
+        assert_eq!(app.copy_preview_export(&json!("youtube"))["ok"], true);
+        p.env.host.last_copied()
+    };
+    let unedited = copy();
+    for previous in [&shift, &lead, &text, &original] {
+        let result = edit(json!({"undo": true}));
+        assert_eq!(edit_rows(&result), edit_rows(previous));
+        assert_eq!(result["canUndo"], previous["canUndo"]);
+        assert_eq!(result["canRedo"], true);
+        if previous == &shift {
+            let exported = copy();
+            assert!(exported.starts_with("0:00 Intro\n0:10 "));
+            assert!(exported.contains("修正曲"));
+            assert!(exported.contains("19:40 "));
+        }
+    }
+    assert_eq!(copy(), unedited);
+    assert_eq!(edit(json!({"undo": true}))["canUndo"], false);
+    for next in [&text, &lead, &shift, &reset] {
+        assert_eq!(edit_rows(&edit(json!({"redo": true}))), edit_rows(next));
+    }
+    assert_eq!(app.get_preview(&json!({}))["canRedo"], false);
+    assert_eq!(copy(), unedited);
+}
+
+#[test]
+fn preview_history_only_branches_on_a_changed_value() {
+    let p = PreviewEnv::new();
+    p.open();
+    let edit = |options: Value| p.app().edit_preview(&options);
+    let text = json!({"index": 0, "field": "title", "value": "変更"});
+    edit(text.clone());
+    edit(json!({"index": 1, "offset": "+10"}));
+    edit(json!({"undo": true}));
+    assert_eq!(
+        edit(json!({"undo": true, "redo": true}))["reason"],
+        "bad_request"
+    );
+    assert_eq!(
+        edit(json!({"index": 1, "field": "bpm", "value": "a"}))["reason"],
+        "bad_value"
+    );
+    assert_eq!(edit(text)["canRedo"], true);
+    let changed = edit(json!({"index": 1, "offset": "+20"}));
+    assert_eq!(changed["canRedo"], false);
+    assert_eq!(edit_rows(&edit(json!({"redo": true}))), edit_rows(&changed));
+    edit(json!({"undo": true}));
+    assert_eq!(edit(json!({"undo": true}))["edited"], false);
+}
+
+#[test]
+fn preview_history_keeps_the_last_hundred_operations() {
+    let p = PreviewEnv::new();
+    p.open();
+    let app = p.app();
+    for n in 1..=101 {
+        let result =
+            app.edit_preview(&json!({"index": 0, "field": "title", "value": n.to_string()}));
+        assert_eq!(result["canUndo"], true);
+    }
+    for _ in 0..100 {
+        app.edit_preview(&json!({"undo": true}));
+    }
+    let data = app.get_preview(&json!({}));
+    assert_eq!(data["tracks"][0]["values"]["title"], "1");
+    assert_eq!(data["canUndo"], false);
+    assert_eq!(data["canRedo"], true);
+}
+
+#[test]
 fn preview_text_edit_reaches_image_and_exports() {
     let p = PreviewEnv::new();
     p.open();
@@ -3402,6 +3576,8 @@ fn preview_edits_are_dropped_when_reopened() {
     p.open();
     let data = app.get_preview(&json!({}));
     assert_eq!(data["edited"], false);
+    assert_eq!(data["canUndo"], false);
+    assert_eq!(data["canRedo"], false);
     assert_ne!(data["tracks"][1]["values"]["artist"], "別名");
 }
 
@@ -3809,7 +3985,8 @@ fn listed_rows(result: &Value) -> Vec<Value> {
                 t["artist"],
                 t["bpm"],
                 t["key"],
-                t["gapSec"]
+                t["gapSec"],
+                t["lengthSec"]
             ])
         })
         .collect()
@@ -4507,6 +4684,31 @@ fn open_ranking_passes_a_new_serial_and_reports_failure() {
     assert_eq!(env.app.open_ranking()["reason"], "open_failed");
 }
 
+/// 年末年始に振り返る年。テストを走らせた日で変わる（年の決め方は crate::ranking の単体テスト）
+fn season() -> Option<i32> {
+    season_year(Utc::now(), "Asia/Tokyo")
+}
+
+#[test]
+fn opening_rewind_in_the_season_is_remembered() {
+    let env = Env::new();
+    let status = |app: &Application| app.get_status()["rewind"].clone();
+    let year = season();
+    assert_eq!(status(&env.app), json!({"year": year, "seen": false}));
+    // 開けなかったら、開いたことにしない
+    env.host.with(|st| st.open_ranking_fails = true);
+    env.app.open_ranking();
+    assert_eq!(status(&env.app)["seen"], false);
+    env.host.with(|st| st.open_ranking_fails = false);
+    env.app.open_ranking();
+    let seen = json!({"year": year, "seen": year.is_some()});
+    assert_eq!(status(&env.app), seen);
+    let saved = env.app.get_settings()["settings"]["rewindSeenYear"].clone();
+    assert_eq!(saved, json!(year));
+    // 起動し直しても覚えている
+    assert_eq!(status(&env.restart()), seen);
+}
+
 #[test]
 fn ranking_window_accepts_only_ranking_commands() {
     let env = Env::new();
@@ -4555,18 +4757,28 @@ fn get_ranking_counts_sets_in_a_year() {
     assert_eq!(result["heading"], "2026 年によく掛けた曲");
     assert_eq!(result["periodLabel"], "2026/01/01〜2026/12/31");
     assert_eq!(result["source"], "rekordbox の履歴");
-    assert_eq!(result["template"], "numbers");
+    assert_eq!(result["scene"], "night");
+    assert_eq!(result["heatmap"], "day");
     assert_eq!(result["count"], 10);
     assert_eq!(result["counts"], json!([10, 20, 30]));
     assert!(result["warnings"].as_array().unwrap().is_empty());
-    assert!(result["width"].as_i64().unwrap() >= 320);
-    let templates = result["templates"].as_array().unwrap();
-    let names: Vec<&str> = templates.iter().map(|t| str_of(t, "name")).collect();
-    assert_eq!(names, ["numbers", "record", "bpmkey", "titles"]);
-    assert!(templates.iter().all(|t| !str_of(t, "label").is_empty()));
-    let html = str_of(&result, "html");
-    assert!(html.contains("Rewind"), "{html}");
-    assert!(!html.contains("{{"));
+    assert!(result.get("templates").is_none());
+    assert!(result.get("html").is_none());
+    let art = &result["art"];
+    assert_eq!(art["end"], "2026-12-31");
+    assert_eq!(art["weeks"].as_array().unwrap().len(), 52);
+    let matrix = art["matrix"].as_array().unwrap();
+    assert_eq!(matrix.len(), 9);
+    let mut known = 0;
+    for row in matrix {
+        let cells = row.as_array().unwrap();
+        assert_eq!(cells.len(), 12);
+        known += cells.iter().map(|n| n.as_u64().unwrap()).sum::<u64>();
+    }
+    assert_eq!(art["known"], known);
+    assert!(known > 0);
+    assert_eq!(art["axes"].as_array().unwrap().len(), 9);
+    assert_eq!(art["cuts"][0], 1);
 
     let entries = ranking_entries(&result);
     assert_eq!(result["trackCount"], entries.len());
@@ -4601,6 +4813,7 @@ fn get_ranking_counts_sets_in_a_year() {
     env.app.set_settings(&json!({"keyNotation": "classic"}));
     let classic = env.app.get_ranking(&json!({"period": 2026}));
     assert_eq!(ranking_entries(&classic)[2]["key"], "Am");
+    assert_eq!(classic["art"], result["art"]);
 }
 
 #[test]
@@ -4711,7 +4924,8 @@ fn get_ranking_period_options_and_empty_years() {
     assert_eq!(empty["trackCount"], 0);
     assert_eq!(empty["setCount"], 0);
     assert_eq!(empty["entries"], json!([]));
-    assert!(!str_of(&empty, "html").contains("{{"));
+    assert_eq!(empty["art"]["known"], 0);
+    assert_eq!(empty["art"]["weeks"], json!(vec![0; 52]));
     // 読めない値は直近 1 年
     for options in [
         json!({}),
@@ -4732,6 +4946,33 @@ fn get_ranking_period_options_and_empty_years() {
 }
 
 #[test]
+fn get_ranking_chooses_the_first_period_by_the_season() {
+    let env = Env::new();
+    // 架空の DB の履歴は 2026 年だけ。年末年始でも、その年の履歴が無ければ直近 1 年
+    let result = env.app.get_ranking(&json!({"period": "auto"}));
+    assert_eq!(result["ok"], true, "{result}");
+    let expected = if season() == Some(2026) {
+        "2026"
+    } else {
+        "recent"
+    };
+    assert_eq!(result["period"], expected);
+    let chosen = env.app.get_ranking(&json!({"period": expected}));
+    assert_eq!(result["entries"], chosen["entries"]);
+    assert_eq!(result["rewind"]["heading"], chosen["rewind"]["heading"]);
+    // 履歴がどれも昔のものなら、いつ開いても直近 1 年
+    let db = rusqlite::Connection::open(&env.db).unwrap();
+    run_sql(
+        &db,
+        "UPDATE djmdSongHistory SET created_at = '2001' || substr(created_at, 5)",
+    );
+    drop(db);
+    let old = env.app.get_ranking(&json!({"period": "auto"}));
+    assert_eq!(old["period"], "recent", "{old}");
+    assert_eq!(old["years"], json!([2001]));
+}
+
+#[test]
 fn get_ranking_fails_when_the_db_is_missing() {
     let env = Env::new();
     fs::remove_file(&env.db).unwrap();
@@ -4741,7 +4982,49 @@ fn get_ranking_fails_when_the_db_is_missing() {
 }
 
 #[test]
-fn update_ranking_layout_saves_and_rerenders() {
+fn rewind_can_fill_in_a_missing_dj_name_without_changing_other_settings() {
+    let env = Env::new();
+    let name = json!({"djName": "　DJ 夕凪  "});
+    assert_eq!(env.app.update_ranking_layout(&name)["reason"], "no_ranking");
+    let first = env.app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(first["fromBundle"], false);
+    assert_eq!(first["art"]["dj"], "");
+    for bad in [
+        json!({"djName": "　 "}),
+        json!({"djName": 5}),
+        json!({"djName": "DJ", "scene": "noon"}),
+    ] {
+        assert_eq!(env.app.update_ranking_layout(&bad)["reason"], "bad_request");
+    }
+    assert_eq!(env.app.get_settings()["settings"]["djName"], "");
+    let saved = env.app.update_ranking_layout(&name);
+    assert_eq!(
+        saved,
+        json!({"ok": true, "djName": "DJ 夕凪", "saved": true})
+    );
+    let next = env.restart().get_ranking(&json!({"period": "2026"}));
+    assert_eq!(next["art"]["dj"], "DJ 夕凪");
+    assert_eq!(next["scene"], first["scene"]);
+    assert_eq!(next["entries"], first["entries"]);
+}
+
+#[test]
+fn rewind_does_not_overwrite_a_name_entered_in_the_main_window() {
+    let env = Env::new();
+    env.app.get_ranking(&json!({"period": "2026"}));
+    env.app.set_settings(&json!({"djName": "メインで設定"}));
+    let result = env
+        .app
+        .update_ranking_layout(&json!({"djName": "別の名前"}));
+    assert_eq!(result["reason"], "dj_name_changed");
+    assert_eq!(
+        env.restart().get_settings()["settings"]["djName"],
+        "メインで設定"
+    );
+}
+
+#[test]
+fn update_ranking_layout_preserves_the_set_and_saves_the_scene() {
     let env = Env::new();
     // まだ集計がない
     assert_eq!(
@@ -4749,46 +5032,49 @@ fn update_ranking_layout_saves_and_rerenders() {
         "no_ranking"
     );
     let first = env.app.get_ranking(&json!({"period": "2026"}));
-    assert_eq!(first["template"], "numbers");
-    let first_html = str_of(&first, "html").to_string();
+    assert_eq!(first["scene"], "night");
+    assert_eq!(first["heatmap"], "day");
+    assert_eq!(first["djs"], false);
     let result = env
         .app
-        .update_ranking_layout(&json!({"template": "record", "count": 20}));
+        .update_ranking_layout(&json!({"scene": "dusk", "count":20, "heatmap":"week", "djs":true}));
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result["template"], "record");
+    assert_eq!(result["scene"], "dusk");
     assert_eq!(result["count"], 20);
+    assert_eq!(result["heatmap"], "week");
+    assert_eq!(result["djs"], true);
     assert_eq!(result["saved"], true);
-    assert_ne!(str_of(&result, "html"), first_html);
-    assert!(result["width"].as_i64().unwrap() >= 320);
-    // 設定に保存される（作り直したアプリでも同じ）
-    let settings = env.app.get_settings();
-    assert_eq!(settings["settings"]["rankingTemplate"], "record");
+    let settings = env.restart().get_settings();
+    assert_eq!(settings["settings"]["rewindBackground"], "dusk");
     assert_eq!(settings["settings"]["rankingCount"], 20);
-    let again = env.restart().get_settings();
-    assert_eq!(again["settings"]["rankingTemplate"], "record");
-    assert_eq!(again["settings"]["rankingCount"], 20);
-    // 次の get_ranking にも効く
-    let next = env.app.get_ranking(&json!({"period": "2026"}));
-    assert_eq!(next["template"], "record");
+    assert_eq!(settings["settings"]["rewindHeatmap"], "week");
+    assert_eq!(settings["settings"]["rewindDjs"], true);
+    let next = env.app.get_ranking(&json!({"period":"2026"}));
+    assert_eq!(next["art"], first["art"]);
+    assert_eq!(next["rewind"]["djs"], first["rewind"]["djs"]);
+    assert_eq!(next["djs"], true);
+    assert_eq!(next["scene"], "dusk");
     assert_eq!(next["count"], 20);
-    // どちらか片方だけでもよい
-    let only_count = env.app.update_ranking_layout(&json!({"count": 10}));
-    assert_eq!(only_count["template"], "record");
+    let only_count = env.app.update_ranking_layout(&json!({"count":10}));
+    assert_eq!(only_count["scene"], "dusk");
+    assert_eq!(only_count["heatmap"], "week");
+    assert_eq!(only_count["djs"], true);
     assert_eq!(only_count["count"], 10);
-    // 不正な値は保存しない
     for bad in [
-        json!({"template": "nope"}),
-        json!({"template": "chart"}),
-        json!({"template": "../record"}),
-        json!({"template": 1}),
-        json!({"count": 15}),
-        json!({"count": "10"}),
-        json!({"count": 10.5}),
-        json!({"template": "titles", "count": 99}),
-        json!({"heatmap": "year"}),
-        json!({"heatmap": 7}),
-        json!({"djs": "true"}),
-        json!({"template": "titles", "djs": 1}),
+        json!({"scene":"../bad"}),
+        json!({"scene":"layers"}),
+        json!({"scene":3}),
+        json!({"scene":"noon","count":99}),
+        json!({"template":"record"}),
+        json!({"count":15}),
+        json!({"count":"10"}),
+        json!({"count":10.5}),
+        json!({"heatmap":"auto"}),
+        json!({"heatmap":"month"}),
+        json!({"heatmap":"off"}),
+        json!({"heatmap":7}),
+        json!({"djs":1}),
+        json!({"djs":"true","scene":"noon"}),
         json!(null),
         json!([]),
     ] {
@@ -4799,60 +5085,52 @@ fn update_ranking_layout_saves_and_rerenders() {
         );
     }
     let settings = env.app.get_settings();
-    assert_eq!(settings["settings"]["rankingTemplate"], "record");
+    assert_eq!(settings["settings"]["rewindBackground"], "dusk");
     assert_eq!(settings["settings"]["rankingCount"], 10);
+    assert_eq!(settings["settings"]["rewindHeatmap"], "week");
+    assert_eq!(settings["settings"]["rewindDjs"], true);
+    let off = env.app.update_ranking_layout(&json!({"djs":false}));
+    assert_eq!(off["djs"], false);
+    let restored = env.restart().get_ranking(&json!({"period":"2026"}));
+    assert_eq!(restored["djs"], false);
+    assert_eq!(restored["rewind"], first["rewind"]);
 }
 
 #[test]
-fn unknown_saved_ranking_template_falls_back_to_the_first() {
+fn old_ranking_templates_keep_the_weekly_heatmap_and_dj_count() {
     let env = Env::new();
     fs::create_dir_all(&env.ud).unwrap();
-    // 0.5.0 にあったテンプレート
-    fs::write(
-        env.ud.join("settings.json"),
-        r#"{"rankingTemplate": "chart", "rankingCount": 30}"#,
-    )
-    .unwrap();
+    fs::write(env.ud.join("settings.json"),
+        r#"{"rankingTemplate": "ticket", "rewindHeatmap":"week", "rewindDjs":true, "rankingCount": 30}"#,
+    ).unwrap();
     let app = env.restart();
     let result = app.get_ranking(&json!({"period": "2026"}));
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result["template"], "numbers");
+    assert_eq!(result["scene"], "night");
+    assert_eq!(result["heatmap"], "week");
+    assert_eq!(result["djs"], true);
     assert_eq!(result["count"], 30);
+    assert!(result.get("templates").is_none());
 }
 
 #[test]
-fn rewind_image_options_are_saved_and_rerendered() {
+fn every_rewind_background_shares_the_same_summary() {
     let env = Env::new();
-    let first = env.app.get_ranking(&json!({"period": "2026"}));
-    assert_eq!(first["heatmap"], "auto");
-    assert_eq!(first["djs"], false);
-    let caption = |result: &Value| {
-        ["day", "week", "month"]
-            .into_iter()
-            .find(|unit| str_of(result, "html").contains(&format!("DJ time by {unit}")))
-    };
-    for unit in ["day", "week", "month"] {
-        let result = env.app.update_ranking_layout(&json!({"heatmap": unit}));
-        assert_eq!(result["ok"], true, "{result}");
-        assert_eq!(result["heatmap"], unit);
-        assert_eq!(caption(&result), Some(unit));
+    let first = env.app.get_ranking(&json!({"period":"2026"}));
+    for scene in ["night", "noon", "dusk"] {
+        for heatmap in ["day", "week"] {
+            let result = env
+                .app
+                .update_ranking_layout(&json!({"scene":scene,"heatmap":heatmap}));
+            assert_eq!(result["ok"], true, "{result}");
+            let restored = env.restart().get_ranking(&json!({"period":"2026"}));
+            assert_eq!(restored["scene"], scene);
+            assert_eq!(restored["heatmap"], heatmap);
+            assert_eq!(restored["art"], first["art"]);
+            assert_eq!(restored["entries"], first["entries"]);
+            assert_eq!(restored["rewind"], first["rewind"]);
+        }
     }
-    let off = env
-        .app
-        .update_ranking_layout(&json!({"heatmap": "off", "djs": true}));
-    assert_eq!(caption(&off), None);
-    assert_eq!(off["djs"], true);
-    // 次の起動でも同じ。ほかの設定は変わらない
-    let app = env.restart();
-    let again = app.get_ranking(&json!({"period": "2026"}));
-    assert_eq!(again["heatmap"], "off");
-    assert_eq!(again["djs"], true);
-    assert_eq!(again["template"], "numbers");
-    // 曲が少なくて図案がうまく出ないときは、一言を返す
-    let sparse = app.update_ranking_layout(&json!({"template": "bpmkey"}));
-    assert!(str_of(&sparse, "note").contains("BPM とキー"), "{sparse}");
-    let numbers = app.update_ranking_layout(&json!({"template": "numbers"}));
-    assert!(numbers["note"].is_null());
 }
 
 #[test]
@@ -4986,6 +5264,98 @@ fn ranking_image_goes_through_the_ranking_window() {
     );
 }
 
+fn panorama(part: Value) -> Value {
+    json!({"part":part,"clip":{"x":4,"y":90,"width":3240,"height":1620},"scale":1, "pixelRatio":1.5})
+}
+
+#[test]
+fn rewind_saves_three_crops_with_one_folder_choice_and_no_overwrite() {
+    let env = Env::new();
+    env.app.get_ranking(&json!({"period":"2026"}));
+    let out = env.root.join("rewind");
+    fs::create_dir_all(&out).unwrap();
+    env.host.with(|st| {
+        st.ranking_open = true;
+        st.folder_choice = Some(s(&out));
+    });
+    let set = panorama(json!("set"));
+    let first = env.app.save_ranking_image(&set);
+    assert_eq!(first["ok"], true, "{first}");
+    let folder = out.join("rewind_2026");
+    assert_eq!(first["path"], s(&folder));
+    assert_eq!(env.host.with(|st| st.folder_calls.len()), 1);
+    assert_eq!(env.host.with(|st| st.save_calls.len()), 0);
+    let shots = env.host.with(|st| st.ranking_captures.clone());
+    assert_eq!(shots.len(), 3);
+    for (i, (clip, scale)) in shots.iter().enumerate() {
+        assert_eq!(clip.x, 4.0 + i as f64 * 1080.0);
+        assert_eq!((clip.y, clip.width, clip.height), (90.0, 1080.0, 1620.0));
+        assert_eq!((scale.output, scale.pixel_ratio), (1.0, 1.5));
+        assert_eq!(
+            fs::read(folder.join(format!("rewind_2026_{:02}.png", i + 1))).unwrap(),
+            PNG_BYTES
+        );
+    }
+    let original = folder.join("rewind_2026_01.png");
+    fs::write(&original, "original").unwrap();
+    let second = env.app.save_ranking_image(&set);
+    assert_eq!(second["path"], s(&out.join("rewind_2026_2")));
+    assert_eq!(fs::read(&original).unwrap(), b"original");
+    assert_eq!(
+        env.host.with(|st| st.folder_calls.last().cloned().unwrap()),
+        s(&out)
+    );
+    env.host.set_save_choice(Some(&env.root.join("single.png")));
+    assert_eq!(env.app.save_ranking_image(&panorama(json!(2)))["ok"], true);
+    assert_eq!(
+        env.host
+            .with(|st| st.save_calls.last().unwrap().file_name.clone()),
+        "rewind_2026_02.png"
+    );
+    assert_eq!(
+        env.host.with(|st| *st.ranking_captures.last().unwrap()),
+        shots[1]
+    );
+}
+
+#[test]
+fn rewind_set_cancellation_and_failures_leave_no_partial_output() {
+    let env = Env::new();
+    env.app.get_ranking(&json!({"period":"2026"}));
+    let set = panorama(json!("set"));
+    assert_eq!(env.app.save_ranking_image(&set)["reason"], "no_ranking");
+    env.host.with(|st| st.ranking_open = true);
+    assert_eq!(env.app.save_ranking_image(&set)["reason"], "cancelled");
+    for bad in [json!(-1), json!(4), json!("2"), json!(true), json!(null)] {
+        assert_eq!(
+            env.app.save_ranking_image(&panorama(bad))["reason"],
+            "bad_request"
+        );
+    }
+    assert_eq!(env.app.copy_ranking_image(&set)["reason"], "bad_request");
+    let mut doubled = set.clone();
+    doubled["scale"] = json!(2);
+    assert_eq!(
+        env.app.save_ranking_image(&doubled)["reason"],
+        "bad_request"
+    );
+    assert!(env.host.with(|st| st.ranking_captures.is_empty()));
+    let out = env.root.join("rewind");
+    fs::create_dir_all(&out).unwrap();
+    env.host.with(|st| {
+        st.fail_capture = true;
+        st.folder_choice = Some(s(&out));
+    });
+    assert_eq!(env.app.save_ranking_image(&set)["reason"], "capture_failed");
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+    env.host.with(|st| {
+        st.fail_capture = false;
+        st.folder_choice = Some(s(&out.join("missing")));
+    });
+    assert_eq!(env.app.save_ranking_image(&set)["reason"], "write_failed");
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
+}
+
 #[test]
 fn ranking_image_needs_a_ranking() {
     let env = Env::new();
@@ -5081,7 +5451,13 @@ fn get_ranking_counts_the_imported_data() {
     assert_eq!(entries[0]["title"], "Bassline Test Pattern");
     assert_eq!(entries[0]["sets"], 3);
     // DJ 名は書き出したときの名前
-    assert!(str_of(&result, "html").contains("Club PC"));
+    assert_eq!(result["art"]["dj"], "Club PC");
+    assert_eq!(result["fromBundle"], true);
+    assert_eq!(
+        env.app.update_ranking_layout(&json!({"djName": "Club PC"}))["reason"],
+        "bad_request"
+    );
+    assert_eq!(env.app.get_settings()["settings"]["djName"], "");
     // 範囲の外の年は空
     let other = env.app.get_ranking(&json!({"period": "2025"}));
     assert_eq!(other["trackCount"], 0);

@@ -122,6 +122,7 @@ pub(super) fn track_json(
         "clock": format_clock(start, zone),
         "startMs": epoch_ms(start),
         "gapSec": gap,
+        "lengthSec": track.length_seconds.filter(|n| n.is_finite() && *n > 0.0),
         "title": display_title(track),
         "artist": track.artist,
         "album": track.album,

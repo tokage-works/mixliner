@@ -53,20 +53,42 @@ h1 { margin: 0; font-family: "Arial Black", "Yu Gothic UI", "Meiryo", sans-serif
 .side { flex: none; display: flex; align-items: baseline; gap: 12px; margin-left: 12px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; }
 .kn:empty { display: none; }
+
+/* コンパクト版 */
+body { padding-bottom: 42px; background: linear-gradient(90deg,
+  #e3e8e4 0 7px,#007049 7px 15px,#ff62a4 15px 22px,#007049 22px 29px,#ff62a4 29px 36px,
+  #007049 36px 51px,#e3e8e4 51px 57px,#003f28 57px 76px,#ff62a4 76px 1004px,
+  #003f28 1004px 1023px,#e3e8e4 1023px 1029px,#007049 1029px 1044px,#ff62a4 1044px 1051px,
+  #007049 1051px 1058px,#ff62a4 1058px 1065px,#007049 1065px 1073px,#e3e8e4 1073px); }
+.zip { top: 63px; bottom: 34px; width: 7px; }
+.zl { left: 65px; }
+.zr { right: 65px; }
+.label { width: 316px; margin-left: -158px; top: 18px; padding: 4px 12px; font-size: 14px; }
+.label > span { display: inline; }
+.label > span + span { margin-left: 14px; }
+.back { margin: 0 95px; padding-top: 61px; }
+header { min-height: 72px; padding: 0 0 8px; gap: 14px; }
+header svg { width: 61px; height: 61px; }
+h1 { font-size: 29px; }
+.by { margin-top: 2px; font-size: 16px; }
 </style>
 </head>
 <body>
-<svg class="neck" width="1080" height="262" viewBox="0 0 1080 262" fill="none" aria-hidden="true">
-<defs><pattern id="kn" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 0H3V3H0Z" fill="#007d50"/><path d="M0 0H1V3H0Z" fill="#007049"/></pattern><pattern id="rib" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 0H9V9H0Z" fill="#00754a"/><path d="M0 0H3V9H0Z" fill="#004a2f"/></pattern>
-<g id="half"><path d="M404 30C320 50 226 66 142 96 66 124 20 186 16 262H116L123 236 130 262H540V110Z" fill="url(#kn)"/><path d="M404 30C320 50 226 66 142 96 66 124 20 186 17 262M115 262 123 234 131 262" stroke="#003f28" stroke-width="2"/>
-<path d="M392 42C306 60 222 78 146 112 82 142 48 196 46 262M396 66C318 82 238 100 166 134 106 164 74 206 72 262" stroke="#ff62a4" stroke-width="16"/>
-<path d="M123 234C150 176 226 110 330 88" stroke="#003f28" stroke-width="2"/><path d="M129 236C156 182 230 117 332 95" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 4"/>
-<path d="M418 74C300 96 208 150 204 262H542V74Z" fill="#ff62a4"/>
-<path d="M414 78C300 100 200 150 197 262" stroke="#003f28" stroke-width="26"/><path d="M417 82C304 104 207 154 204 262" stroke="#f7f9f8" stroke-width="12" stroke-dasharray="5 4"/>
-</g></defs>
-<path d="M0 0H1080V262H0Z" fill="#e3e8e4"/>
-<use href="#half"/><use href="#half" transform="matrix(-1 0 0 1 1080 0)"/>
-<path d="M430 2 388 26C396 58 402 74 412 92 456 112 500 118 540 118S624 112 668 92C678 74 684 58 692 26L650 2C624 22 580 34 540 34S456 22 430 2Z" fill="url(#rib)" stroke="#003f28" stroke-width="2"/><path d="M400 58C440 76 490 84 540 84S640 76 680 58" stroke="#ff62a4" stroke-width="7"/>
+<svg class="neck" width="1080" height="63" viewBox="0 0 1080 63" fill="none" aria-hidden="true">
+<defs>
+<pattern id="rib" width="6" height="6" patternUnits="userSpaceOnUse"><path fill="#00754a" d="M0 0h6v6H0Z"/><path fill="#004a2f" d="M0 0h2v6H0Z"/></pattern>
+<g id="half">
+<path fill="#007049" d="M395 7C202 11 7 17 7 63H51C51 29 199 18 407 16Z"/>
+<path stroke="#ff62a4" stroke-width="7" d="M18.5 63C18.5 21 200 12 399 9M32.5 63C32.5 26 200 15 405 13"/>
+<path fill="#003f28" d="M57 63C57 24 210 20 406 14H540V63Z"/>
+<path fill="#ff62a4" d="M76 63C76 31 232 23 406 21H541V63Z"/>
+<path stroke="#f7f9f8" stroke-width="7" stroke-dasharray="4 4" stroke-dashoffset="1" d="M68.5 63C68.5 28 217 22 406 18"/>
+</g>
+</defs>
+<path fill="#e3e8e4" d="M0 0H1080V63H0Z"/>
+<use href="#half"/><use href="#half" transform="translate(1080 0) scale(-1 1)"/>
+<path d="M400 1Q540 24 680 1L705 9L686 29Q540 47 394 29L375 9Z" fill="url(#rib)" stroke="#003f28" stroke-width="2"/>
+<path d="M382 14Q540 41 698 14" stroke="#ff62a4" stroke-width="3"/>
 </svg>
 <div class="zip zl"></div><div class="zip zr"></div>
 <div class="label"><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} TRACKS</span></div>
@@ -84,6 +106,12 @@ h1 { margin: 0; font-family: "Arial Black", "Yu Gothic UI", "Meiryo", sans-serif
 <!--/tracks-->
 </div>
 </div>
-<svg class="hem" width="1080" height="84" viewBox="0 0 1080 84" fill="none" aria-hidden="true"><path d="M0 40H1080V84H0Z" fill="#e3e8e4"/><path d="M16 24H116V70H16ZM130 24H950V70H130ZM964 24h100v46H964z" fill="url(#rib)" stroke="#003f28" stroke-width="2"/><path d="M17 44H115M131 44H949M965 44h98" stroke="#ff62a4" stroke-width="7"/><path d="M196 0h16v28h-16zM868 0h16v28h-16z" fill="#f7f9f8" stroke="#003f28" stroke-width="2"/><path d="M200 20h8v26h-8zM872 20h8v26h-8z" fill="#c9d3ce" stroke="#003f28" stroke-width="2"/></svg>
+<svg class="hem" width="1080" height="34" viewBox="0 0 1080 34" fill="none" aria-hidden="true">
+<path d="M0 12H1080V34H0Z" fill="#e3e8e4"/>
+<path d="M7 8H51V28H7ZM57 8H1023V28H57ZM1029 8h44v20h-44Z" fill="url(#rib)" stroke="#003f28" stroke-width="2"/>
+<path d="M8 17H50M58 17H1022M1030 17h42" stroke="#ff62a4" stroke-width="4"/>
+<path d="M63 0h11v12H63zM1006 0h11v12h-11z" fill="#f7f9f8" stroke="#003f28" stroke-width="2"/>
+<path d="M66 8h5v13h-5zM1009 8h5v13h-5z" fill="#c9d3ce" stroke="#003f28" stroke-width="2"/>
+</svg>
 </body>
 </html>

@@ -44,6 +44,14 @@ h1 { margin: 0; font-family: "Trebuchet MS", "Yu Gothic UI", sans-serif; font-si
 .kn { display: inline-block; min-width: 2ch; text-align: right; }
 .kn:empty { display: none; }
 .deck { display: block; width: 760px; height: 106px; margin-top: -44px; position: relative; }
+
+/* コンパクト版 */
+header { padding: 14px 132px 0 24px; }
+h1 { font-size: 31px; }
+.meta { font-size: 15px; }
+.scene { height: 123px; }
+.pool { padding: 10px 18px 30px 0; }
+.deck { height: 65px; margin-top: -25px; }
 </style>
 </head>
 <body>
@@ -51,7 +59,7 @@ h1 { margin: 0; font-family: "Trebuchet MS", "Yu Gothic UI", sans-serif; font-si
 <h1>{{title}}</h1>
 <p class="meta"><span>{{dj}}</span><span>{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></span><span>{{track_count}} 曲</span></p>
 </header>
-<svg class="scene" viewBox="0 0 760 185" aria-hidden="true">
+<svg preserveAspectRatio="none" class="scene" viewBox="0 0 760 185" aria-hidden="true">
 <g fill="#fff"><g transform="translate(0 -30.8) scale(.6)"><path d="M0 128V92q18-14 36-2 10-30 42-24 30 4 34 28 26-8 36 14 24-4 30 20Z"/></g><g transform="translate(-20 -30.8) scale(.6)"><path d="M300 128q4-20 26-16 12-26 40-16 14-20 38-6 16 10 12 24 22-2 26 14Z"/></g></g>
 <path fill="#1f97a8" d="M0 45h460v40H0z"/><path fill="#d9fbf6" d="M104 53h50v2h-50zM196 58h44v2h-44zM400 52h34v2h-34z"/>
 <g transform="translate(18.5 -34.2) scale(.9756 .7)"><path fill="#fff" d="M452 74h308v112H452z"/><path fill="#cfe3e6" d="M452 88h308v9H452z"/><path fill="#fff" d="M432 66h328v16H432z"/><path fill="#0f7f8c" d="M480 106h118v80H480zM630 106h130v80H630z"/><path fill="#62ccd6" d="M480 106h118l-60 80h-58zM630 106h80l-50 80h-30z"/><path fill="#fff" d="M536 106h5v80h-5zM690 106h5v80h-5z"/><path fill="#ff7f66" d="M598 118h32v68h-32z"/><path fill="#ffd27a" d="M622 150h4v8h-4z"/></g>
@@ -71,6 +79,6 @@ h1 { margin: 0; font-family: "Trebuchet MS", "Yu Gothic UI", sans-serif; font-si
 <!--/tracks-->
 </div>
 </div>
-<svg class="deck" viewBox="0 0 760 106" aria-hidden="true"><path fill="#f7f4ee" d="M0 44h760v74H0z"/><path fill="#fff" d="M0 40h760v26H0z"/><path fill="#dcd9d0" d="M0 66h760v2H0z"/><path fill="#0f7f8c" d="M20 42h718v3H20z"/><path stroke="#dcd9d0" stroke-width="2" d="M0 88h760M120 60v58M250 60v58M380 60v58M510 60v58M640 60v58"/><g fill="none"><circle cx="196" cy="34" r="25" stroke="#4db9bf" stroke-width="16" transform="translate(6 7)"/><circle cx="196" cy="34" r="25" stroke="#fff" stroke-width="16"/><circle cx="196" cy="34" r="25" stroke="#ff7f66" stroke-width="16" stroke-dasharray="19.63 19.63"/><circle cx="196" cy="34" r="33" stroke="#0b3350" stroke-width="2"/><circle cx="196" cy="34" r="17" stroke="#0b3350" stroke-width="2"/></g><g fill="none" stroke-linecap="round"><path stroke="#2fa3ae" stroke-width="7" d="M604 16h54M604 32h54"/><path stroke="#c9d6d6" stroke-width="8" d="M612 90V50M668 90V50"/><path stroke="#d9fbf6" stroke-width="7" d="M600 10h56M600 26h56"/><path stroke="#0b3350" stroke-width="11" d="M600 84V4M656 84V4"/><path stroke="#fff" stroke-width="6" d="M600 84V4M656 84V4"/></g></svg>
+<svg preserveAspectRatio="none" class="deck" viewBox="0 0 760 106" aria-hidden="true"><path fill="#f7f4ee" d="M0 44h760v74H0z"/><path fill="#fff" d="M0 40h760v26H0z"/><path fill="#dcd9d0" d="M0 66h760v2H0z"/><path fill="#0f7f8c" d="M20 42h718v3H20z"/><path stroke="#dcd9d0" stroke-width="2" d="M0 88h760M120 60v58M250 60v58M380 60v58M510 60v58M640 60v58"/><g fill="none"><circle cx="196" cy="34" r="25" stroke="#4db9bf" stroke-width="16" transform="translate(6 7)"/><circle cx="196" cy="34" r="25" stroke="#fff" stroke-width="16"/><circle cx="196" cy="34" r="25" stroke="#ff7f66" stroke-width="16" stroke-dasharray="19.63 19.63"/><circle cx="196" cy="34" r="33" stroke="#0b3350" stroke-width="2"/><circle cx="196" cy="34" r="17" stroke="#0b3350" stroke-width="2"/></g><g fill="none" stroke-linecap="round"><path stroke="#2fa3ae" stroke-width="7" d="M604 16h54M604 32h54"/><path stroke="#c9d6d6" stroke-width="8" d="M612 90V50M668 90V50"/><path stroke="#d9fbf6" stroke-width="7" d="M600 10h56M600 26h56"/><path stroke="#0b3350" stroke-width="11" d="M600 84V4M656 84V4"/><path stroke="#fff" stroke-width="6" d="M600 84V4M656 84V4"/></g></svg>
 </body>
 </html>

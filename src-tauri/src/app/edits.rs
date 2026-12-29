@@ -20,7 +20,7 @@ const TEXT_MAX: usize = 500;
 /// BPM として受ける範囲
 const BPM_MAX: f64 = 999.0;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct PreviewEdits {
     /// (曲の位置, 項目) -> 上書きした値。None は「空にした」
     text: BTreeMap<(usize, &'static str), Option<String>>,

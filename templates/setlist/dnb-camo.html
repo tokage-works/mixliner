@@ -59,6 +59,21 @@ h1 { margin: 0; font-family: Impact, "Yu Gothic UI", "Meiryo", sans-serif; font-
 .bpm { width: 28px; text-align: right; }
 .kn { display: inline-block; min-width: 2ch; text-align: right; }
 .kn:empty { display: none; }
+
+/* コンパクト版 */
+body { padding: 17px 24px 20px; }
+header { min-height: 108px; margin-bottom: 11px; gap: 12px; }
+.patch { padding: 11px 14px 10px 17px; }
+.unit { margin-bottom: 5px; }
+.unit svg { width: 348px; height: 21px; }
+h1 { font-size: 31px; line-height: 36px; }
+.tags { width: 171px; }
+.tags > svg { width: 171px; height: 136px; top: -18px; }
+.tag { width: 145px; left: 13px; }
+.t1 { top: 17px; font-size: 14px; }
+.t2 { top: 73px; font-size: 14px; }
+.by { margin: 4px 0 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.by:empty { display: none; }
 </style>
 </head>
 <body>
@@ -89,7 +104,7 @@ h1 { margin: 0; font-family: Impact, "Yu Gothic UI", "Meiryo", sans-serif; font-
 <path d="M250 7h58v3H250zM250 14h58v3H250z"/>
 </svg>
 </div>
-<h1>{{title}}</h1>
+<h1>{{title}}</h1><p class="by">{{dj}}</p>
 </div>
 <div class="tags">
 <svg width="214" height="200" viewBox="0 0 214 200" aria-hidden="true">
@@ -100,7 +115,7 @@ h1 { margin: 0; font-family: Impact, "Yu Gothic UI", "Meiryo", sans-serif; font-
 <g transform="translate(0 -59) rotate(4 107 199)"><rect x="9" y="162" width="200" height="82" rx="38" fill="#1d1c1477"/><rect x="7" y="158" width="200" height="82" rx="38" fill="url(#m)" stroke="#77787a" stroke-width="1.500"/><rect x="13" y="164" width="188" height="70" rx="33" fill="none" stroke="#8b8c8c" stroke-width="2"/><rect x="14" y="165" width="188" height="70" rx="33" fill="none" stroke="#fbfbf6" stroke-width="1"/><circle cx="107" cy="172" r="5" fill="#2b2d1c"/></g>
 </svg>
 <div class="tag t1">{{date}}<span class="st" data-col="set_start"> {{set_start}}</span></div>
-<div class="tag t2"><span>{{dj}}</span><span>{{track_count}} TRACKS</span></div>
+<div class="tag t2"><span>{{track_count}} TRACKS</span></div>
 </div>
 </header>
 <div class="list">

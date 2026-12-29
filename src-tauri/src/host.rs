@@ -23,7 +23,10 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::ProcessFailedEventHandler;
 use windows::core::{Interface, HSTRING, PCWSTR};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+use windows::Win32::UI::Shell::{
+    ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems, ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 use crate::app::{AppOptions, Application, Discard, Host, WindowKind};
@@ -310,6 +313,26 @@ fn screens(window: &WebviewWindow) -> Screens {
     screens
 }
 
+/// ファイルの入っているフォルダをエクスプローラーで開き、そのファイルを選ぶ（開いていれば、そのウィンドウを使う）。
+fn shell_reveal(path: &str) -> std::io::Result<()> {
+    // SAFETY: COM は、このスレッドで始められたときだけ終える。項目の ID は作れたことを確かめてから渡し、1 回だけ解放する
+    unsafe {
+        let started = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let item = ILCreateFromPathW(&HSTRING::from(path));
+        let result = if item.is_null() {
+            Err(std::io::Error::other("ILCreateFromPathW"))
+        } else {
+            let shown = SHOpenFolderAndSelectItems(item, None, 0);
+            ILFree(Some(item));
+            shown.map_err(|_| std::io::Error::other("SHOpenFolderAndSelectItems"))
+        };
+        if started {
+            CoUninitialize();
+        }
+        result
+    }
+}
+
 /// ファイルを関連付けで、フォルダをエクスプローラーで、URL を既定のブラウザで開く。
 fn shell_open(target: &str) -> std::io::Result<()> {
     // SAFETY: 引数は呼び出しの間だけ生きる HSTRING と null で、親ウィンドウは持たない。戻り値は下で確かめる
@@ -534,6 +557,13 @@ impl Host for TauriHost {
 
     fn open_folder(&self, path: &str) -> std::io::Result<()> {
         shell_open(path)
+    }
+
+    fn reveal_file(&self, path: &str) -> std::io::Result<()> {
+        match runtime::dev_clipboard_dir() {
+            Some(dir) => json_file::write_file_atomic(dir.join("revealed.txt"), path),
+            None => shell_reveal(path),
+        }
     }
 
     fn open_url(&self, url: &'static str) -> std::io::Result<()> {
@@ -838,9 +868,8 @@ commands!(
     get_templates,
     show_template,
     copy_template_prompt,
-    save_template_prompt,
-    copy_template_html,
-    save_template_html,
+    edit_template_html,
+    template_files_stamp,
     pick_template_file,
     check_template,
     copy_fix_prompt,
