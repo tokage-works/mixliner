@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 
 use super::bundle::{create_fresh_dir, folder_names, BUNDLE_ARTWORK_DIR, BUNDLE_DATA_FILE};
 use super::imported::{bundle_from, parse_bundle, read_bundle, read_data_text};
-use super::{fail, Application, Origin, WindowKind};
+use super::{fail, origin_of, Application, Origin, WindowKind};
 use crate::artwork::ArtworkLoader;
 use crate::json_file::{rename_with_retry, write_file_atomic};
 use crate::logs;
@@ -462,18 +462,19 @@ impl Application {
         result
     }
 
-    /// 取り込んだデータを消す。出していれば rekordbox の DB の一覧に戻す（戻したら switched: true）。
-    /// 消すのに失敗しても、一部が消えているかもしれないので DB に戻したままにし、switched を返す
+    /// 取り込んだデータを消す。出していれば元の履歴の一覧に戻す（戻したら switched: true）。
+    /// 消すのに失敗しても、一部が消えているかもしれないので元の履歴に戻したままにし、switched を返す
     pub fn delete_library(&self, id: &Value) -> Value {
         let Some(id) = self.known_entry(id) else {
             return fail("library_missing");
         };
         let _write = lock(&self.library_write);
+        let origin = origin_of(self.home());
         let switched = {
             let mut state = lock(&self.state);
             let showing = matches!(&state.view, Origin::Bundle(bundle) if bundle.name == id);
             if showing {
-                state.view = Origin::Db;
+                state.view = origin;
             }
             showing
         };
@@ -494,12 +495,6 @@ impl Application {
             .into_iter()
             .find(|entry| entry.id == id)
             .map(|entry| entry.id)
-    }
-
-    /// 取り込んだデータをやめて、rekordbox の DB の一覧に戻す。一覧に出している曲は、読み直すまで変えない
-    pub fn close_bundle(&self) -> Value {
-        lock(&self.state).view = Origin::Db;
-        json!({"ok": true})
     }
 }
 

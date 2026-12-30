@@ -2,7 +2,7 @@
 // 1. %LOCALAPPDATA%\<name>\demo\db に、平文のデモの DB を作り直す（src-tauri/examples/demo_db.rs）。
 // 2. 開発用の環境変数（MIXLINER_DEV_*）でその DB と、デモ用の設定の保存先を指定して起動する。
 //    設定（demo\userdata）は残すので、テンプレートや列幅の保存も確かめられる。--reset で消してから起動する。
-// 実際の rekordbox のフォルダ、設定、鍵には触れない。
+// 実際の rekordbox と Serato のフォルダ、設定、鍵には触れない。
 // 使い方（プロジェクトのルートで）: node scripts/dev-demo.mjs [--reset]
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
@@ -60,5 +60,6 @@ cargo(["run", "--manifest-path", "src-tauri/Cargo.toml"], {
   ...process.env,
   MIXLINER_DEV_DB_PATH: join(dbDir, "master.db"),
   MIXLINER_DEV_PLAIN_DB: "1",
+  MIXLINER_DEV_SERATO_DB: join(dbDir, "serato", "master.sqlite"),
   MIXLINER_DEV_USER_DATA: userData,
 });

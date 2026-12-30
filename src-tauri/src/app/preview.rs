@@ -20,6 +20,7 @@ use crate::export::{format_spec, parse_template_meta, render, TemplateMeta};
 use crate::jscompat::py_strip;
 use crate::logs;
 use crate::model::{PlayedTime, PlayedTrack};
+use crate::serato;
 use crate::settings::{
     clean_dj_name, normalize, normalize_preview_layout, PreviewLayout, PREVIEW_LAYOUT_MAX_TEMPLATES,
 };
@@ -370,6 +371,7 @@ impl Application {
         let artwork = Arc::new(self.artwork_for(&selected.origin));
         let played = match &selected.origin {
             Origin::Db => None,
+            Origin::Serato => Some(serato::PLAYED_TIME),
             Origin::Bundle(bundle) => Some(bundle.played),
         };
         let serial = {

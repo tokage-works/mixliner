@@ -48,9 +48,10 @@ use crate::rb::paths::{
 use crate::rb::schema::HistoryError;
 use crate::rewind::Play;
 use crate::secure_store::{KeyStore, SecureStore};
+use crate::serato;
 use crate::settings::{
-    clean_dj_name, load_settings_detailed, normalize, save_settings, Settings, SettingsIssue,
-    ThemeChoice,
+    clean_dj_name, load_settings_detailed, normalize, save_settings, HistorySource, Settings,
+    SettingsIssue, ThemeChoice,
 };
 use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
@@ -125,7 +126,7 @@ pub const MAIN_COMMANDS: &[&str] = &[
     "apply_update",
     "export_bundle",
     "import_bundle",
-    "close_bundle",
+    "open_history",
     "list_library",
     "open_library",
     "delete_library",
@@ -290,6 +291,8 @@ pub struct AppOptions {
     pub user_data: PathBuf,
     pub dev_db_path: Option<String>,
     pub dev_plain: bool,
+    /// Serato の履歴の DB の場所。試験では架空の DB か None を渡す
+    pub serato_db_path: Option<PathBuf>,
     pub host: Arc<dyn Host>,
     /// None なら SecureStore(user_data/key.dpapi)
     pub key_store: Option<Arc<dyn KeyStore>>,
@@ -312,6 +315,8 @@ struct UpdateStatus {
 enum Origin {
     /// rekordbox の DB（毎回読む）
     Db,
+    /// Serato の DB（毎回読む）
+    Serato,
     /// 読み込んだデータ一式（メモリにだけ持つ）
     Bundle(Arc<ImportedBundle>),
 }
@@ -361,6 +366,8 @@ pub struct Application {
     env: PlatformEnv,
     state: Mutex<State>,
     source: Mutex<Arc<DbSource>>,
+    /// Serato の DB。ファイルが無いこともある
+    serato: Option<DbSource>,
     template_checks: Mutex<TemplateChecks>,
     /// false の間は、設定の画面の保存以外では settings.json を書かない（読めなかったとき）
     settings_writable: AtomicBool,
@@ -392,6 +399,22 @@ impl TrackQuery {
             TrackQuery::Session(history_id) => list_tracks_in_session(db, history_id.as_deref()),
             TrackQuery::Range(from, to) => list_tracks_in_range(db, *from, *to),
             TrackQuery::Plays(from, to) => list_plays_in_range(db, *from, *to),
+        }
+    }
+
+    /// Serato の DB から読む。条件は read と同じ
+    fn read_serato(
+        &self,
+        db: &rusqlite::Connection,
+        zone: &str,
+    ) -> Result<Vec<PlayedTrack>, HistoryError> {
+        match self {
+            TrackQuery::Session(history_id) => {
+                serato::list_tracks_in_session(db, history_id.as_deref(), zone)
+            }
+            TrackQuery::Range(from, to) | TrackQuery::Plays(from, to) => {
+                serato::list_tracks_in_range(db, *from, *to, zone)
+            }
         }
     }
 
@@ -465,6 +488,34 @@ fn create_source(
     ))
 }
 
+fn db_exists(source: &DbSource) -> bool {
+    source
+        .db_path()
+        .is_some_and(|path| !path.is_empty() && Path::new(path).exists())
+}
+
+/// どちらの履歴を出すか。前に選んだほう。まだ選んでいなければ rekordbox で、
+/// rekordbox が無い PC では Serato（rekordbox のエラーを見せないため）。
+fn home(settings: &Settings, rekordbox: &DbSource, serato: Option<&DbSource>) -> HistorySource {
+    if !serato.is_some_and(db_exists) {
+        return HistorySource::Rekordbox;
+    }
+    settings.history_source.unwrap_or_else(|| {
+        if db_exists(rekordbox) {
+            HistorySource::Rekordbox
+        } else {
+            HistorySource::Serato
+        }
+    })
+}
+
+fn origin_of(source: HistorySource) -> Origin {
+    match source {
+        HistorySource::Rekordbox => Origin::Db,
+        HistorySource::Serato => Origin::Serato,
+    }
+}
+
 /// ExportRequest の必須の項目を埋める。残りの項目は呼ぶ側で足す。
 fn base_request<'a>(
     settings: &'a Settings,
@@ -503,6 +554,17 @@ impl Application {
             &env,
             &key_store,
         );
+        // 暗号化されていないので、鍵なしで開く
+        let serato = options.serato_db_path.map(|path| {
+            DbSource::with_env(
+                Some(path.to_string_lossy().into_owned()),
+                true,
+                Arc::clone(&key_store),
+                Vec::new(),
+                env.clone(),
+            )
+        });
+        let origin = origin_of(home(&settings, &source, serato.as_ref()));
         Application {
             user_data: options.user_data,
             settings_path,
@@ -513,9 +575,9 @@ impl Application {
             env,
             state: Mutex::new(State {
                 settings,
-                view: Origin::Db,
+                view: origin.clone(),
                 tracks: HashMap::new(),
-                tracks_origin: Origin::Db,
+                tracks_origin: origin,
                 preview: None,
                 preview_serial: 0,
                 ranking: None,
@@ -526,6 +588,7 @@ impl Application {
                 update: None,
             }),
             source: Mutex::new(source),
+            serato,
             template_checks: Mutex::new(HashMap::new()),
             settings_writable,
             settings_issue: loaded.issue,
@@ -636,7 +699,7 @@ impl Application {
             "apply_update" => self.apply_update(),
             "export_bundle" => self.export_bundle(arg(0)),
             "import_bundle" => self.import_bundle(),
-            "close_bundle" => self.close_bundle(),
+            "open_history" => self.open_history(arg(0)),
             "list_library" => self.list_library(),
             "open_library" => self.open_library(arg(0)),
             "delete_library" => self.delete_library(arg(0)),
@@ -706,16 +769,61 @@ impl Application {
         }
     }
 
-    // ---- 一覧の出どころ（DB か、読み込んだデータか） ----
+    // ---- 一覧の出どころ（rekordbox か Serato の DB か、読み込んだデータか） ----
 
     fn view(&self) -> Origin {
         lock(&self.state).view.clone()
+    }
+
+    /// 取り込んだデータを閉じたときに戻る履歴。ファイルを見るので、ロックの外で呼ぶ
+    fn home(&self) -> HistorySource {
+        home(&self.settings(), &self.source(), self.serato.as_ref())
+    }
+
+    /// rekordbox か Serato の履歴に切り替え、次の起動のために覚える。null なら、取り込んだデータを閉じて
+    /// 元の履歴に戻る。一覧に出している曲は、読み直すまで変えない
+    pub fn open_history(&self, source: &Value) -> Value {
+        if source.is_null() {
+            let origin = origin_of(self.home());
+            lock(&self.state).view = origin;
+            return json!({"ok": true});
+        }
+        let Some(source) = source.as_str().and_then(HistorySource::parse) else {
+            return fail("bad_request");
+        };
+        if source == HistorySource::Serato && !self.serato.as_ref().is_some_and(db_exists) {
+            return fail("serato_missing");
+        }
+        self.update_settings(|state| {
+            state.view = origin_of(source);
+            if state.settings.history_source == Some(source) {
+                return None;
+            }
+            state.settings.history_source = Some(source);
+            Some(())
+        });
+        json!({"ok": true})
+    }
+
+    /// Serato の DB を読む。画面が鍵や rekordbox の案内を出さないよう、理由を分ける
+    fn read_serato<T>(
+        &self,
+        reader: impl Fn(&rusqlite::Connection) -> Result<T, HistoryError>,
+    ) -> Result<T, &'static str> {
+        let source = self.serato.as_ref().ok_or("serato_missing")?;
+        source.read(reader).map_err(|err| match err.reason {
+            "db_missing" => "serato_missing",
+            // 暗号化されていないので、鍵の違いではなく、DB が壊れているか別のもの
+            "key_error" => "io_error",
+            reason => reason,
+        })
     }
 
     /// 開始時刻を求める再生時間設定。読み込んだデータは、書き出したときの値を使う
     fn played_for(&self, origin: &Origin, settings: &Settings) -> PlayedTime {
         match origin {
             Origin::Db => self.played_time(settings),
+            Origin::Serato => serato::PLAYED_TIME,
             Origin::Bundle(bundle) => bundle.played,
         }
     }
@@ -723,6 +831,8 @@ impl Application {
     fn artwork_for(&self, origin: &Origin) -> ArtworkLoader {
         match origin {
             Origin::Db => self.artwork_loader(),
+            // Serato のアートワークは音楽ファイルの中にあり、読まない
+            Origin::Serato => ArtworkLoader::new(None),
             Origin::Bundle(bundle) => bundle.artwork_loader(),
         }
     }
@@ -737,6 +847,10 @@ impl Application {
                 .source()
                 .read(|db| wanted.read(db))
                 .map_err(|err| err.reason),
+            Origin::Serato => {
+                let zone = self.settings().display_time_zone;
+                self.read_serato(|db| wanted.read_serato(db, &zone))
+            }
             Origin::Bundle(bundle) => Ok(wanted.pick(&bundle.tracks)),
         }
     }
@@ -752,6 +866,12 @@ impl Application {
                 .source()
                 .read(|db| Ok((wanted.read(db)?, list_sessions(db)?)))
                 .map_err(|err| err.reason),
+            Origin::Serato => {
+                let zone = self.settings().display_time_zone;
+                self.read_serato(|db| {
+                    Ok((wanted.read_serato(db, &zone)?, serato::list_sessions(db)?))
+                })
+            }
             Origin::Bundle(bundle) => Ok((wanted.pick(&bundle.tracks), bundle.sessions.clone())),
         }
     }
@@ -767,6 +887,10 @@ impl Application {
                 .source()
                 .read(|db| Ok((wanted.read(db)?, list_plays(db)?)))
                 .map_err(|err| err.reason),
+            Origin::Serato => {
+                let zone = self.settings().display_time_zone;
+                self.read_serato(|db| Ok((wanted.read_serato(db, &zone)?, serato::list_plays(db)?)))
+            }
             Origin::Bundle(bundle) => Ok((
                 wanted.pick(&bundle.tracks),
                 bundle.tracks.iter().map(Play::from).collect(),
@@ -806,9 +930,20 @@ impl Application {
             }),
             // 読み込んだデータを出しているときだけ。フォルダのパスは出さない（名前だけ）
             "bundle": match &view {
-                Origin::Db => Value::Null,
+                Origin::Db | Origin::Serato => Value::Null,
                 Origin::Bundle(bundle) => imported::status_json(bundle),
             },
+            // 出している履歴。読み込んだデータを出しているときは、閉じたら戻る履歴
+            "history": match &view {
+                Origin::Db => HistorySource::Rekordbox,
+                Origin::Serato => HistorySource::Serato,
+                Origin::Bundle(_) => self.home(),
+            }
+            .as_str(),
+            // Serato の DB がこの PC にあるときだけ（画面は選ぶ欄に出す）
+            "serato": self.serato.as_ref().filter(|source| db_exists(source)).map(|source| {
+                json!({"lastReadAt": source.status()["lastReadAt"]})
+            }),
             // データ一式を取り込んでいる間だけ（画面は進み具合を出す）
             "importing": lock(&self.import_progress).map_or(Value::Null, |(done, total)| {
                 json!({"done": done, "total": total})
@@ -853,6 +988,10 @@ impl Application {
             Origin::Db => match self.source().read(list_sessions) {
                 Ok(sessions) => sessions,
                 Err(SourceError { reason }) => return fail(reason),
+            },
+            Origin::Serato => match self.read_serato(serato::list_sessions) {
+                Ok(sessions) => sessions,
+                Err(reason) => return fail(reason),
             },
             Origin::Bundle(bundle) => bundle.sessions.clone(),
         };

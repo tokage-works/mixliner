@@ -623,6 +623,14 @@ button.rewind-link:hover {
   flex: none;
 }
 
+/* Serato の履歴で、時刻の意味を断る 1 行 */
+.time-note {
+  margin: 0;
+  padding: 0 18px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* 曲の長さを並べた帯（timeline.js が描く）。文字の書体はここから取る */
 .timeline {
   display: block;

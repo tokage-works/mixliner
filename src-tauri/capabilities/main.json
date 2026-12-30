@@ -20,7 +20,7 @@
     "allow-apply-update",
     "allow-export-bundle",
     "allow-import-bundle",
-    "allow-close-bundle",
+    "allow-open-history",
     "allow-list-library",
     "allow-open-library",
     "allow-delete-library",

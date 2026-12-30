@@ -26,6 +26,7 @@ pub mod rb;
 pub mod rewind;
 pub mod runtime;
 pub mod secure_store;
+pub mod serato;
 pub mod settings;
 pub mod shell;
 pub mod source;

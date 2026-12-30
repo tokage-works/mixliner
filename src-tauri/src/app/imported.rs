@@ -151,6 +151,7 @@ pub(super) fn parse_bundle(text: &str) -> Result<ParsedBundle, &'static str> {
     let source = match meta.get("played_time_source").and_then(Value::as_str) {
         Some("settings_file") => PlayedTimeSource::SettingsFile,
         Some("manual") => PlayedTimeSource::Manual,
+        Some("serato_load") => PlayedTimeSource::SeratoLoad,
         _ => PlayedTimeSource::Fallback,
     };
     let played = PlayedTime { seconds, source };

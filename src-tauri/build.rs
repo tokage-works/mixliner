@@ -26,7 +26,7 @@ fn main() {
             "apply_update",
             "export_bundle",
             "import_bundle",
-            "close_bundle",
+            "open_history",
             "list_library",
             "open_library",
             "delete_library",

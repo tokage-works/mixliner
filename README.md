@@ -1,18 +1,19 @@
 # Mixliner
 
-rekordbox の再生履歴から、開始時刻つきのセトリを作る Windows アプリです（非公式）。
+rekordbox と Serato DJ の再生履歴から、開始時刻つきのセトリを作る Windows アプリです（非公式）。
 YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセトリ、セトリ画像（PNG）を書き出せます。
 
-- AlphaTheta（Pioneer DJ）とは関係ありません。
-- rekordbox のデータベース（`master.db`）は読むだけで、書き換えません。
+- AlphaTheta（Pioneer DJ）、Serato とは関係ありません。
+- rekordbox と Serato のデータベースは読むだけで、書き換えません。
+- Serato DJ への対応は試験的です。Serato DJ Lite 5.2.0 の履歴で確かめました（[下の「Serato DJ の履歴」](#serato-dj-の履歴)）。
 
 ![履歴の一覧から曲を選び、「書き出し」で YouTube タイムスタンプや Mixcloud CUE、セトリ画像などに書き出す画面](docs/images/screenshot.png)
 
 ## 動作環境
 
 - Windows（WebView2 ランタイム）
-- rekordbox 6.x / 7.x
-- 初めて使うときはインターネット接続（rekordbox のデータを開く鍵を取るため。下の「通信」）
+- rekordbox 6.x / 7.x か、Serato DJ 5.2
+- rekordbox を初めて読むときはインターネット接続（rekordbox のデータを開く鍵を取るため。下の「通信」）
 - 画面は日本語だけです。
 
 ## 入手と起動
@@ -43,6 +44,15 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
 ほかに、履歴のデータ一式の書き出しと取り込みができます（rekordbox の無い PC で開く）。
 セトリ画像のテンプレートは、ChatGPT などの AI を使ってカスタマイズできます（メニューの「表示」→「テンプレートの管理…」。[手順](docs/usage.md#テンプレートを足す)）。
 キー操作、設定の項目、テンプレートの一覧などは [docs/usage.md](docs/usage.md) にあります。
+
+### Serato DJ の履歴
+
+Serato DJ の入っている PC では、左上の欄で「Serato の履歴」を選べます。セトリ画像、書き出し、Rewind は rekordbox と同じように使えます。
+
+- **時刻は、曲をデッキに読み込んだ時刻です。** 音が出た時刻は履歴に残らないため、実際より数秒から数分早くなります。YouTube や Mixcloud に使うときは、録音と合わせて直してください。
+- 読み込んでから 20 秒未満で入れ替えた曲は出しません。
+- アートワークは出ません。
+- 古い Serato の履歴（`_Serato_\History` フォルダ）は読めません。
 
 ## 通信
 
@@ -77,11 +87,12 @@ GitHub の Releases から、どちらかを取ります。管理者の権限は
 - rekordbox の設定（`rekordbox3.settings`）は読むだけです。読むのは `playedTime` だけです。
 - アートワークは rekordbox の `share` フォルダから読むだけです。
 - 鍵は画面、ログ、出力ファイルに出しません。
+- Serato の `master.sqlite` も読み取り専用で開き、Serato のフォルダにファイルを作りません。認証の情報が入ったファイルは開きません。
 
 ## 既知の制限
 
 - 再生開始時刻は「履歴の記録時刻 − 再生時間設定（playedTime）」で求めています。この式は実機で検証していません（[docs/rekordbox-history.md](docs/rekordbox-history.md)）。
-- Spotify の曲は曲名を読めません。曲名の代わりに `(Spotify) <曲の ID>` と出します。
+- rekordbox では、Spotify の曲の曲名を読めません。曲名の代わりに `(Spotify) <曲の ID>` と出します。
 - rekordbox 7.2 では、rekordbox の設定（`options.json`）から鍵を取れません。鍵の取得元 URL か手での入力が要ります。
 - 鍵の取得元 URL への接続はプロキシを使いません。プロキシ経由でしか外へ出られない環境では接続できません。
 

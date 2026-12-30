@@ -8,7 +8,7 @@ use std::fmt;
 
 use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::model::{PlayedTime, PlayedTrack};
+use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
 use crate::timing::{format_offset, start_time, to_local};
 
 /// HTML の列幅などの固定。
@@ -188,6 +188,13 @@ pub fn split_negative(entries: Vec<Entry<'_>>) -> (Vec<Entry<'_>>, Vec<String>) 
         ));
     }
     (kept, warnings)
+}
+
+/// Serato の履歴なら、時刻が実際より早いことの注意。YouTube と CUE の警告に足す。
+pub fn load_time_warning(request: &ExportRequest) -> Option<String> {
+    (request.played_time.source == PlayedTimeSource::SeratoLoad).then(|| {
+        "Serato の履歴の時刻は、デッキに読み込んだ時刻です（実際より早いことがあります）。録音や動画と合わせて確かめてください。".to_string()
+    })
 }
 
 /// 「経過時間 行」を 1 行ずつ並べる。1 時間以上があれば全行を H:MM:SS にする。

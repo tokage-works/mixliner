@@ -1078,3 +1078,110 @@ pub fn run_sql(db: &Connection, sql: &str) {
     db.execute_batch(sql)
         .unwrap_or_else(|err| panic!("SQL の実行: {err}"));
 }
+
+// ---- Serato DJ の履歴 ----
+
+const SERATO_SCHEMA: &str = "
+CREATE TABLE history_session (id INTEGER PRIMARY KEY AUTOINCREMENT, start_time INTEGER NOT NULL,
+  end_time INTEGER, name TEXT);
+CREATE TABLE asset (id INTEGER PRIMARY KEY, portable_id TEXT, name TEXT, bpm REAL, key TEXT,
+  dj_play_count INTEGER);
+CREATE TABLE history_entry (id INTEGER PRIMARY KEY AUTOINCREMENT,
+  portable_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
+  artist TEXT NOT NULL DEFAULT '', album TEXT NOT NULL DEFAULT '', genre TEXT NOT NULL DEFAULT '',
+  label TEXT NOT NULL DEFAULT '', remixer TEXT NOT NULL DEFAULT '',
+  composer TEXT NOT NULL DEFAULT '', comments TEXT NOT NULL DEFAULT '', bpm REAL,
+  key TEXT NOT NULL DEFAULT '', length_ms INTEGER, length_sec INTEGER,
+  year TEXT NOT NULL DEFAULT '', rating REAL, time_added INTEGER NOT NULL DEFAULT 0,
+  session_id INTEGER NOT NULL DEFAULT -1, asset_id INTEGER DEFAULT -1,
+  start_time INTEGER NOT NULL, end_time INTEGER DEFAULT -1, played INTEGER NOT NULL DEFAULT 0);
+";
+/// 架空の Serato の履歴（名前、最初の曲を読み込んだ時刻、DEMO_TRACKS の番号）
+const SERATO_DAYS: [(&str, i64, &[usize]); 3] = [
+    // 2025-12-20 20:00（日本時間）
+    ("2025/12/20", 1_766_228_400, &[0, 1, 2, 3, 4, 5]),
+    // 2026-10-03 21:00
+    ("2026/10/03", 1_791_028_800, &[3, 5, 7, 1]),
+    // 2026-11-28 23:30。日をまたぐ
+    ("2026/11/28", 1_795_876_200, &[0, 2, 4, 6, 8, 5, 3, 1]),
+];
+/// 1 曲を読み込んでから、次の曲を読み込むまで
+const SERATO_STEP: i64 = 240;
+
+/// dest に、架空の Serato の DB（master.sqlite。平文、WAL）を作り、書き込む側の接続を開いたまま返す
+/// （Serato の起動中と同じく、-wal がある）。接続を閉じると -wal と -shm は消える。
+///
+/// どの履歴にも、選曲中に 3 秒だけ読み込んだ曲を 1 つずつ入れる（一覧には出ない）。
+pub fn build_serato_writer(dest: &Path) -> (PathBuf, Connection) {
+    fs::create_dir_all(dest).unwrap_or_else(|_| panic!("フォルダを作る"));
+    let path = dest.join("master.sqlite");
+    let db = Connection::open(&path).unwrap_or_else(|_| panic!("書き込み用に開く"));
+    db.execute_batch("PRAGMA journal_mode=WAL")
+        .unwrap_or_else(|_| panic!("WAL"));
+    run_sql(&db, SERATO_SCHEMA);
+    db.execute_batch("BEGIN")
+        .unwrap_or_else(|_| panic!("BEGIN"));
+    for (index, (title, _, _, _, _, key, bpm, ..)) in DEMO_TRACKS.iter().enumerate() {
+        exec(
+            &db,
+            "INSERT INTO asset VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+            &[
+                &(index as i64 + 1),
+                &format!("Music/demo-{index:02}.mp3"),
+                title,
+                bpm,
+                key,
+            ],
+        );
+    }
+    for (number, (name, start, tracks)) in SERATO_DAYS.iter().enumerate() {
+        let session = number as i64 + 1;
+        let end = start + SERATO_STEP * tracks.len() as i64;
+        exec(
+            &db,
+            "INSERT INTO history_session VALUES (?1, ?2, ?3, ?4)",
+            &[&session, start, &end, name],
+        );
+        for (order, track) in tracks.iter().enumerate() {
+            let loaded = start + SERATO_STEP * order as i64;
+            insert_serato_entry(&db, session, *track, loaded, loaded + SERATO_STEP * 2);
+        }
+        insert_serato_entry(&db, session, 9, start + 100, start + 103);
+    }
+    db.execute_batch("COMMIT")
+        .unwrap_or_else(|_| panic!("COMMIT"));
+    (path, db)
+}
+
+/// DEMO_TRACKS の曲を、デッキに読み込んだ記録を足す。end が -1 なら、まだ入れ替えていない
+pub fn insert_serato_entry(db: &Connection, session: i64, track: usize, start: i64, end: i64) {
+    let (title, artist, album, genre, label, key, bpm, length, ..) = DEMO_TRACKS[track];
+    exec(
+        db,
+        "INSERT INTO history_entry (portable_id, name, artist, album, genre, label, bpm, key, \
+         length_ms, year, time_added, session_id, asset_id, start_time, end_time, played) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '2024', 1735689600, ?10, ?11, ?12, ?13, 1)",
+        &[
+            &format!("Music/demo-{track:02}.mp3"),
+            &title,
+            &artist,
+            &album,
+            &genre,
+            &label,
+            &bpm,
+            &key,
+            &(length * 1000),
+            &session,
+            &(track as i64 + 1),
+            &start,
+            &end,
+        ],
+    );
+}
+
+/// dest に、架空の Serato の DB を作る（終了後と同じく、-wal は無い）
+pub fn build_serato(dest: &Path) -> PathBuf {
+    let (path, db) = build_serato_writer(dest);
+    drop(db);
+    path
+}

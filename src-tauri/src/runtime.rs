@@ -32,6 +32,23 @@ pub fn dev_plain_db() -> bool {
     dev_env("MIXLINER_DEV_PLAIN_DB").as_deref() == Some("1")
 }
 
+/// Serato の履歴の DB。ファイルが無いこともある。
+///
+/// 開発用の DB を読むときは、本物の Serato の履歴は出さず、`MIXLINER_DEV_SERATO_DB` で指定したものだけを読む。
+pub fn serato_db_path() -> Option<PathBuf> {
+    let given = dev_env("MIXLINER_DEV_SERATO_DB").filter(|value| !value.is_empty());
+    match given {
+        Some(path) => Some(PathBuf::from(path)),
+        None if dev_db_path().is_some() => None,
+        None => Some(
+            local_app_data_dir()
+                .join("Serato")
+                .join("Library")
+                .join("master.sqlite"),
+        ),
+    }
+}
+
 /// 開発時のコピー先のフォルダ。指定すると、クリップボードの代わりに
 /// `clipboard.txt`／`clipboard.png` へ書く（使い勝手のテストで、人のクリップボードを上書きしないため）。
 /// エクスプローラーでファイルを見せる代わりに、そのパスを `revealed.txt` へ書く（人の画面に出さないため）。

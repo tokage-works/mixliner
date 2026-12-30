@@ -3,7 +3,8 @@
 use chrono::Timelike;
 
 use crate::export::common::{
-    build_entries, make_file_name, split_negative, ExportError, ExportRequest, ExportResult,
+    build_entries, load_time_warning, make_file_name, split_negative, ExportError, ExportRequest,
+    ExportResult,
 };
 use crate::model::display_title;
 use crate::timing::{format_offset, start_time, to_local};
@@ -65,6 +66,7 @@ fn sanitize_file_name(text: &str) -> String {
 pub fn render_mixcloud_cue(request: &ExportRequest) -> Result<ExportResult, ExportError> {
     let all_entries = build_entries(request)?;
     let (entries, mut warnings) = split_negative(all_entries.clone());
+    warnings.extend(load_time_warning(request));
 
     let base_start = start_time(
         request.tracks[request.base_index].created_at_utc,

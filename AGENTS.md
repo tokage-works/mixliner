@@ -2,7 +2,7 @@
 
 ## 概要
 
-**Mixliner**（ミックス＋ライナーノーツ）。rekordbox（6.x / 7.x）の `master.db` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
+**Mixliner**（ミックス＋ライナーノーツ）。rekordbox（6.x / 7.x）の `master.db` と、Serato DJ の `master.sqlite` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
 
 - 履歴の一覧から曲を選び、右クリックで形式を選んで書き出すことを、簡単に軽く行える。
 - 書き出す前に、セトリ編集・画像化の画面で文字と経過を直せる（DB には書き戻さない）。
@@ -17,7 +17,7 @@
 - 前の名前のデータの読み取り：設定フォルダ（`migrate.rs`）、データ一式の `format`（`OLD_BUNDLE_FORMAT`）、テンプレートの `rsr:`（`export/html.rs` の `meta_regex`）
 - CHANGELOG の 0.4.0 以前、削除した Python 版のモジュール名（`src/rsr`）、開発フォルダの名前
 
-要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`。
+要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md` と `docs/serato-history.md`。
 
 ## 使うスキル
 
@@ -40,6 +40,7 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
 - 記録の持ち方（2026-12-14 に改めた。`docs/requirements.md` の決定事項 3）：
   - rekordbox の履歴は毎回 `master.db` から読み、写しを持たない（正は DB）。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
+  - Serato の履歴も毎回 `master.sqlite` から読み、写しを持たない。
   - アプリが自分で作るデータは `userData` に持ってよい。今あるのは、取り込んだデータ一式（`userData/library/`）と、ウィンドウの位置（`userData/window.json`）。手での修正の保存は未実装。
   - 前の名前の設定フォルダ（`%APPDATA%\rekordbox-setlist-recorder`）は、`%APPDATA%\mixliner` が無い最初の起動で 1 回だけ写す（`migrate.rs`。設定、鍵、ウィンドウの位置、テンプレート、取り込んだデータ。ログは写さない）。`.mixliner-importing` に写し終えてから名前を変える。前のフォルダは変えず、消さない。
   - 取り込んだデータ一式は、取り込んだときのまま変えない（`data.json` はバイト単位で同じ）。修正を持つときは別のファイルにする。
@@ -64,10 +65,16 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 - 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「Mixliner について」）に、制作の tokage works とほかのリンクを 1 行ずつ出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
 - メイン画面の左上は年月のバー（< 年月 >、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
+- Serato DJ の履歴（2026-12-30。段階 1。`docs/requirements.md` の決定事項 25）：左の上の選ぶ欄か、メニューの「表示」で切り替える（`open_history`。`rekordbox`、`serato`、取り込んだデータを閉じて元の履歴に戻る `null`）。選んだほうを設定の `historySource` に覚える。最初にどちらを出すかは `app/mod.rs` の `home`。
+  - 読むのは `serato.rs`。`Origin::Serato` のとき、`Application.serato`（鍵なしの `DbSource`）から読み、rekordbox と同じ `PlayedTrack`、`Session`、`Play` にする。ID は `serato:` で始める。
+  - 時刻はデッキに読み込んだ時刻。再生時間設定は 0 秒、出どころは `PlayedTimeSource::SeratoLoad`（`serato_load`）。画面（`#time-note`）と YouTube・CUE の警告（`load_time_warning`）は、これを見て注意を出す。取り込んだデータでも同じ。
+  - 読み込みから 20 秒未満で入れ替えた行は除く（`played_clause`。一覧、曲数、Rewind で共通）。
+  - 曲の `content_id` は `portable_id`（曲の場所）のハッシュ。`asset` の行は曲を消すと無くなるため。場所そのものは書き出さない。
+  - 失敗の理由は rekordbox と分ける（`read_serato`。`serato_missing`。鍵の案内を出さないため）。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
   - 写す間は `library/.importing-<名前>/` に書き、`data.json` まで書けてから名前を変える（`.` で始まるので一覧に出ない）。途中で終了して残ったものは、次の取り込みの前に消す。アートワークは 16 本のスレッドで並べて読む（Dropbox のオンラインのみのファイルは 1 枚ごとにダウンロードを待ち、1 枚ずつでは 136 枚で 1 分を超えた）。進み具合は `get_status` の `importing`（`{done, total}`）で、画面は取り込みの間だけ 0.5 秒ごとに読んで下の 1 行に出す。
-  - 左の上の選ぶ欄（`list_library`、`open_library`）で、rekordbox の履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`close_bundle` で DB に戻す。
-  - 削除（`delete_library`）は確かめてから `userData/library/<id>` を消す。出していたら DB に戻す。ID は `library` の中の 1 階層のフォルダ名だけを受け、一覧にあるものだけを開く・消す。
+  - 左の上の選ぶ欄（`list_library`、`open_library`、`open_history`）で、履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`open_history(null)` で元の履歴に戻す。
+  - 削除（`delete_library`）は確かめてから `userData/library/<id>` を消す。出していたら元の履歴に戻す。ID は `library` の中の 1 階層のフォルダ名だけを受け、一覧にあるものだけを開く・消す。
   - 一覧は `data.json` の更新時刻と大きさが変わるまで要約を覚える（`Application.library_cache`）。取り込みと削除は `library_write` で 1 つずつ行う（取る順は `library_write` → 状態）。
   - 開始時刻は書き出したときの `played_time_sec` で求める（今の設定は使わない）。アートワークはそのフォルダの中から、DB のときと同じ確認（フォルダの中、jpg と png、2 MiB 以下）で読む。DJ 名は書き出したときの名前を既定にする。
   - 一覧の曲の出どころは `State.tracks_origin`、セトリ編集・画像化は `PreviewState.played` と `artwork` に持つ。`view` を変えても、一覧を読み直すまで（プレビューは開き直すまで）は前の出どころのまま書き出す。
@@ -129,6 +136,7 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 | `src-tauri/src/rb/` | DB を開く（`db.rs` が唯一の場所）、スキーマ、値の整形、パス、鍵の取得 |
 | `src-tauri/src/source.rs` | DB の場所、鍵の解決、読むたびに開いて閉じる。読み取り中に `-wal` ができたら読み直す |
 | `src-tauri/src/history.rs` | セッション（HistoryID ごと）と曲の一覧 |
+| `src-tauri/src/serato.rs` | Serato DJ の履歴（セッションと曲の一覧） |
 | `src-tauri/src/timing.rs` | 時刻の補正、時刻帯、相対時間の書式 |
 | `src-tauri/src/ranking.rs` | よく掛けた曲の集計、期間、年の一覧、テキスト（純粋関数） |
 | `src-tauri/src/rewind.rs` | 1 年のまとめの集計：DJ した回数と時間、日ごと、記録、活動歴（純粋関数） |
@@ -227,13 +235,14 @@ Now Playing と同じ。
 - 鍵をコード・ログ・画面・出力ファイルに出さない。
 - 実 DB での確認はコピーを使う。
 - `Pioneer/rekordbox6/rekordbox3.settings` は読むだけ。読むのは `playedTime` だけ。
+- Serato の `master.sqlite` も同じ決まりで開く（`open_database` だけ。読み取り専用、`-wal` が無ければ `immutable=1`）。Serato のフォルダにもファイルを作らない。`%LOCALAPPDATA%\Serato` のほかのファイルは開かない（`Streaming\Keystore` と `Serato DJ\user_tokens.json` には認証の情報があると見られる）。
 - `master.db` の隣の `share` のアートワークは読むだけ。`artwork.rs` で share の中にあること（実パス）、拡張子（jpg、png）、2 MiB 以下を確かめる。
 - HTTP サーバーを持つ場合は、既定で `127.0.0.1` のみに bind する。
 
 ## 時刻の扱い（このツールの中心）
 
 - `djmdSongHistory.created_at` は UTC（`2026-11-01 03:27:19.630 +00:00` 形式、ミリ秒まで）。表示時に変換する。既定の表示は PC の時刻帯（取れなければ Asia/Tokyo）。
-- rekordbox は「再生時間設定」（例：15 秒）だけ再生してから履歴に行を追加する。再生開始時刻は `created_at - playedTime` で求める。**この式は未検証**（`docs/rekordbox-history.md` の「検証が必要な仮説」）。
+- rekordbox は「再生時間設定」（例：15 秒）だけ再生してから履歴に行を追加する。Serato は「Serato DJ の履歴」のとおり別。再生開始時刻は `created_at - playedTime` で求める。**この式は未検証**（`docs/rekordbox-history.md` の「検証が必要な仮説」）。
 - 並べ替えは `created_at` で行う。rowid の順と `created_at` の順が逆転する行がある。
 - 補正に使った `playedTime` の値は、出力した履歴と一緒に保存する。設定は後から変わるため。
 

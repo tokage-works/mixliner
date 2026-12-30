@@ -30,8 +30,9 @@ use crate::settings::{clean_dj_name, RANKING_COUNTS, REWIND_BACKGROUNDS};
 use crate::sync::lock;
 use crate::timing::to_local;
 
-/// 画面に出す「rekordbox の履歴」の名前
+/// 画面に出す履歴の名前
 const DB_SOURCE: &str = "rekordbox の履歴";
+const SERATO_SOURCE: &str = "Serato の履歴";
 
 /// Rewind のウィンドウに出している内容。get_ranking で作り直す。
 #[derive(Clone)]
@@ -176,6 +177,7 @@ impl Application {
         let year_list = years(&plays, played.seconds, zone);
         let (source, dj_name) = match &view {
             Origin::Db => (DB_SOURCE.to_string(), settings.dj_name.clone()),
+            Origin::Serato => (SERATO_SOURCE.to_string(), settings.dj_name.clone()),
             Origin::Bundle(bundle) => (
                 imported::status_json(bundle)["name"]
                     .as_str()
@@ -266,7 +268,7 @@ impl Application {
         }
         // メインで別のデータに切り替えていたら、同じ履歴は無い
         let same = match (&state.origin, &self.view()) {
-            (Origin::Db, Origin::Db) => true,
+            (Origin::Db, Origin::Db) | (Origin::Serato, Origin::Serato) => true,
             (Origin::Bundle(shown), Origin::Bundle(current)) => Arc::ptr_eq(shown, current),
             _ => false,
         };
@@ -362,7 +364,7 @@ impl Application {
         let mut reason = "no_ranking";
         let outcome = self.update_settings(|state| {
             let ranking = state.ranking.as_ref()?;
-            if !matches!(ranking.origin, Origin::Db) {
+            if matches!(ranking.origin, Origin::Bundle(_)) {
                 reason = "bad_request";
                 return None;
             }

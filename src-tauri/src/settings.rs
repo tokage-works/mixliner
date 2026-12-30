@@ -108,6 +108,29 @@ impl ThemeChoice {
     }
 }
 
+/// どの DJ ソフトの履歴を出すか
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistorySource {
+    Rekordbox,
+    Serato,
+}
+
+impl HistorySource {
+    /// settings.json と画面で使う名前
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HistorySource::Rekordbox => "rekordbox",
+            HistorySource::Serato => "serato",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Rekordbox, Self::Serato]
+            .into_iter()
+            .find(|source| source.as_str() == text)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PreviewLayout {
     /// 隠す列の id。None ならテンプレートの既定（mixliner:hidden）を使う
@@ -166,6 +189,8 @@ pub struct Settings {
     pub rewind_seen_year: Option<i32>,
     /// 画面のテーマ
     pub theme: ThemeChoice,
+    /// 選んだ履歴。None なら、まだ選んでいない（どちらを出すかは app/mod.rs の home）
+    pub history_source: Option<HistorySource>,
 }
 
 impl Settings {
@@ -210,6 +235,11 @@ impl Settings {
             self.rewind_seen_year.map_or(Value::Null, Value::from),
         );
         map.insert("theme".to_string(), text(self.theme.as_str()));
+        map.insert(
+            "historySource".to_string(),
+            self.history_source
+                .map_or(Value::Null, |source| text(source.as_str())),
+        );
         Value::Object(map)
     }
 }
@@ -255,6 +285,7 @@ pub fn default_settings() -> Settings {
         rewind_djs: false,
         rewind_seen_year: None,
         theme: ThemeChoice::default(),
+        history_source: None,
     }
 }
 
@@ -413,6 +444,13 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
         .and_then(ThemeChoice::parse)
     {
         result.theme = theme;
+    }
+    if let Some(source) = raw
+        .get("historySource")
+        .and_then(Value::as_str)
+        .and_then(HistorySource::parse)
+    {
+        result.history_source = Some(source);
     }
     result
 }
@@ -893,6 +931,25 @@ mod tests {
     }
 
     #[test]
+    fn history_source_accepts_known_values_only() {
+        let mut base = default_settings();
+        assert_eq!(base.history_source, None);
+        for (name, source) in [
+            ("rekordbox", HistorySource::Rekordbox),
+            ("serato", HistorySource::Serato),
+        ] {
+            let got = norm(json!({"historySource": name}));
+            assert_eq!(got.history_source, Some(source));
+            assert_eq!(got.to_json()["historySource"], name);
+        }
+        base.history_source = Some(HistorySource::Serato);
+        for bad in [json!("Serato"), json!(""), json!(1), Value::Null] {
+            let got = normalize(&json!({"historySource": bad}), &base);
+            assert_eq!(got.history_source, Some(HistorySource::Serato), "{bad}");
+        }
+    }
+
+    #[test]
     fn theme_accepts_known_values_only() {
         for (name, theme) in [
             ("system", ThemeChoice::System),
@@ -980,7 +1037,8 @@ mod tests {
   "rewindHeatmap": "day",
   "rewindDjs": false,
   "rewindSeenYear": null,
-  "theme": "dark"
+  "theme": "dark",
+  "historySource": "serato"
 }
 "##;
 
@@ -999,6 +1057,7 @@ mod tests {
         s.key_sources = Vec::new();
         s.key_notation = "classic".to_string();
         s.theme = ThemeChoice::Dark;
+        s.history_source = Some(HistorySource::Serato);
         s.preview_layouts = vec![
             ("default".to_string(), layout(Some(&[]), &[])),
             (
@@ -1046,7 +1105,8 @@ mod tests {
   "rewindHeatmap": "day",
   "rewindDjs": false,
   "rewindSeenYear": null,
-  "theme": "system"
+  "theme": "system",
+  "historySource": null
 }
 "##;
         // 取得元の URL はソースに書かない決まりなので、同梱のファイルから差し込む
@@ -1087,7 +1147,8 @@ mod tests {
                 "rewindHeatmap",
                 "rewindDjs",
                 "rewindSeenYear",
-                "theme"
+                "theme",
+                "historySource"
             ]
         );
         let layout_json = layout(None, &[("b", 20), ("a", 30)]).to_json();

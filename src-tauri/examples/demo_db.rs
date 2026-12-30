@@ -1,6 +1,6 @@
 //! rekordbox のない環境で画面を確かめるための、平文のデモの DB を作る（開発用）。
 //!
-//! 使い方：demo_db <作るフォルダ>。フォルダに master.db と share を作る。
+//! 使い方：demo_db <作るフォルダ>。フォルダに master.db と share、serato/master.sqlite（Serato の履歴）を作る。
 //! 中身は試験の補助（tests/common/mod.rs）と同じ架空の DB に、アートワークつきの回を足したもの。
 //! ふだんは `npm run dev:demo` から呼ぶ（scripts/dev-demo.mjs）。
 
@@ -20,6 +20,7 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     let path = common::build_demo(&dest);
+    common::build_serato(&dest.join("serato"));
     eprintln!("デモの DB を作りました: {}", path.display());
     ExitCode::SUCCESS
 }

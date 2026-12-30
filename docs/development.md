@@ -112,6 +112,7 @@ debug 版だけが読む。`npm run build` で作った exe では無視する�
 |---|---|
 | `MIXLINER_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
 | `MIXLINER_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
+| `MIXLINER_DEV_SERATO_DB` | 読む Serato の DB のパス。無くて `MIXLINER_DEV_DB_PATH` があるときは、この PC の Serato の履歴を出さない |
 | `MIXLINER_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
 | `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く。エクスプローラーでファイルを示す代わりに、そのパスを `revealed.txt` へ書く（使い勝手のテストで使う） |
 
@@ -126,11 +127,12 @@ npm run dev:demo -- --reset  # 設定も消してから起動する
 
 ルートの `dev-demo.bat` をダブルクリックしても同じ（引数はそのまま渡す。ドライブ文字は大文字にそろえてから動かす）。
 
-- `%LOCALAPPDATA%\mixliner\demo\db` に平文のデモの DB（`master.db` と `share`）を毎回作り直し、`MIXLINER_DEV_DB_PATH`、`MIXLINER_DEV_PLAIN_DB=1`、`MIXLINER_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
-- 実際の rekordbox のフォルダ、設定（`%APPDATA%\mixliner`）、鍵には触れない。
+- `%LOCALAPPDATA%\mixliner\demo\db` に平文のデモの DB（`master.db` と `share`、Serato の `serato\master.sqlite`）を毎回作り直し、`MIXLINER_DEV_DB_PATH`、`MIXLINER_DEV_PLAIN_DB=1`、`MIXLINER_DEV_SERATO_DB`、`MIXLINER_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
+- 実際の rekordbox と Serato のフォルダ、設定（`%APPDATA%\mixliner`）、鍵には触れない。
 - 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきのデモの回を足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
   - 2026/11/26 の 10 曲と、前の月の 2026/10/12 の 6 曲（月の切り替えの確かめ用）。
   - よく掛けた曲の順位の確かめ用の 8 回（2025 年と 2026 年に 4 回ずつ。どれも 20 分に満たないので、Rewind の DJ した回数には入らない）。
+  - Serato の履歴は 3 回（2025/12/20、2026/10/03、2026/11/28）。中身は `build_serato`。
   - 曲の長さは 4〜8 分のまま、実際にかけた長さ（次の曲までの間隔）は 1〜2 分半にしている。
 - rekordbox の「再生時間設定」は読めないので、補正は 0 秒になる。変えるときは設定の画面で指定する。
 

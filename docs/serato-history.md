@@ -1,6 +1,6 @@
 # Serato の再生履歴について分かっていること
 
-Serato DJ Lite 5.2.0（Windows、DJ 機材なし）で曲を掛けながら、DB のコピーを読んで確かめた（2026-12-30）。Mixliner はまだ Serato に対応していない。
+Serato DJ Lite 5.2.0（Windows、DJ 機材なし）で曲を掛けながら、DB のコピーを読んで確かめた（2026-12-30）。Mixliner は `src-tauri/src/serato.rs` で読む（決めたことは `docs/requirements.md` の決定事項 25）。
 
 **要点：履歴の `start_time` は、再生を始めた時刻ではなく、曲をデッキに読み込んだ時刻。** 音が出た時刻は履歴に残らない。演奏中に DB を見張れば、再生回数が増えた時刻から分かる。
 
@@ -8,7 +8,7 @@ Serato DJ Lite 5.2.0（Windows、DJ 機材なし）で曲を掛けながら、DB
 
 - `%LOCALAPPDATA%\Serato\Library\master.sqlite`。暗号化されていない SQLite で、鍵は要らない。`PRAGMA user_version` は 203。
 - WAL モード。起動中は `master.sqlite-wal` と `-shm` があり、履歴は演奏中から読める。普通に終了すると、どちらも消えた。
-- 終了後の `master.sqlite` のコピーは `mode=ro&immutable=1` で読めた。rekordbox と同じ開き方（`rb/db.rs` の `open_database`）が使える見込み。
+- 終了後の `master.sqlite` のコピーは `mode=ro&immutable=1` で読めた。rekordbox と同じ開き方（`rb/db.rs` の `open_database`）で読んでいる。
 - 起動中に元のファイルを直接開くことは、まだ試していない（確認はすべてコピーで行った）。
 - 独自の照合順序 `serato_asset_string_comparator` を使う索引がある。登録しないと `PRAGMA quick_check` は失敗するが、下の 2 つの表を ID でつないで読むだけなら要らない。
 - 同じフォルダに `root.sqlite` と `spotify.sqlite` がある。履歴は `master.sqlite` にあった。

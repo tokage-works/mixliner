@@ -1,8 +1,8 @@
 //! YouTube のタイムスタンプ（チャプター）。
 
 use crate::export::common::{
-    build_entries, format_entries, make_file_name, split_negative, ExportError, ExportRequest,
-    ExportResult,
+    build_entries, format_entries, load_time_warning, make_file_name, split_negative, ExportError,
+    ExportRequest, ExportResult,
 };
 use crate::model::{display_line, display_title};
 use crate::timing::format_offset;
@@ -14,6 +14,7 @@ const INTRO_TITLE: &str = "Intro";
 
 pub fn render_youtube(request: &ExportRequest) -> Result<ExportResult, ExportError> {
     let (entries, mut warnings) = split_negative(build_entries(request)?);
+    warnings.extend(load_time_warning(request));
     // 各行の（経過、名前）。チャプターの条件を確かめるのに使う
     let mut rows: Vec<(f64, String)> = entries
         .iter()

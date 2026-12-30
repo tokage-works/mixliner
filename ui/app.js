@@ -52,6 +52,12 @@ const PLAYED_SOURCES = {
   fallback: "設定を読めないため 0 秒",
 };
 
+// 一覧に出せる DJ ソフトの履歴。id は選ぶ欄の値で、取り込んだデータの ID（フォルダの名前）には使えない文字を付ける
+const HISTORIES = [
+  { id: ":rekordbox", source: "rekordbox", label: "rekordbox の履歴" },
+  { id: ":serato", source: "serato", label: "Serato の履歴" },
+];
+
 // 右クリックのメニュー。format は export の FORMATS の id。
 // いちばん使う「編集・画像」を先頭に置く（決定 2026-12-20）
 const MENU = [
@@ -96,6 +102,8 @@ const state = {
   tracks: [],
   // 一覧の読み込みに使った再生時間設定。取り込んだ履歴では書き出し元の値。
   playedSec: 0,
+  // 時刻がデッキに読み込んだ時刻か（Serato の履歴と、そこから書き出したデータ）
+  loadTimes: false,
   selected: new Set(),
   anchor: -1,
   cursor: -1,
@@ -208,13 +216,18 @@ function renderStatus() {
     const count = importing.total ? ` 画像 ${importing.done} / ${importing.total}` : "";
     parts.push(`<strong>データを取り込んでいます…${count}</strong>`);
   }
-  if (!bundle && status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
+  const serato = !bundle && status.history === "serato";
+  if (!bundle && !serato && status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
   // 読み込んだデータは、書き出したときの再生時間設定で開始時刻を出す（この PC の設定は使わない）
-  const playedSource = bundle ? "書き出したときの値" : PLAYED_SOURCES[played.source] || "";
-  parts.push(`再生時間設定 <strong>${played.seconds} 秒</strong>（${escapeHtml(playedSource)}）`);
+  // Serato の時刻は、ずらさない
+  if (played.source !== "serato_load") {
+    const playedSource = bundle ? "書き出したときの値" : PLAYED_SOURCES[played.source] || "";
+    parts.push(`再生時間設定 <strong>${played.seconds} 秒</strong>（${escapeHtml(playedSource)}）`);
+  }
   parts.push(`表示 ${escapeHtml(status.timeZone)}`);
-  if (!bundle && status.source.lastReadAt) {
-    parts.push(`読み込み ${escapeHtml(formatReadTime(status.source.lastReadAt, status.timeZone))}`);
+  const readAt = (serato ? status.serato : status.source)?.lastReadAt;
+  if (!bundle && readAt) {
+    parts.push(`読み込み ${escapeHtml(formatReadTime(readAt, status.timeZone))}`);
   }
   $("status").innerHTML = parts.join(" ・ ");
   renderBundleBar(bundle, status.timeZone);
@@ -320,6 +333,8 @@ function renderBundleBar(bundle, zone) {
   $("bundle-bar").hidden = !bundle;
   renderSourceSelect();
   if (!bundle) return;
+  const history = HISTORIES.find(({ source }) => source === lastStatus.history);
+  $("close-bundle").textContent = `${history.label}に戻る`;
   const details = [`${bundle.count} 曲`];
   if (bundle.exportedAtMs) details.push(`${formatDateTime(bundle.exportedAtMs, zone)} に書き出し`);
   if (bundle.djName) details.push(`DJ ${bundle.djName}`);
@@ -329,13 +344,27 @@ function renderBundleBar(bundle, zone) {
 // 左の上の欄に今出している選択肢（名前と件数）。変わらなければ作り直さない
 let sourceOptions = "";
 
-// 左の上の、一覧に出すデータを選ぶ欄。選んでいるものは get_status の bundle で決まる。
+// 選べる履歴。Serato は、この PC に履歴があるときだけ（選んだ後で無くなったときは残す）
+function histories() {
+  const status = lastStatus;
+  return HISTORIES.filter(
+    ({ source }) => source === "rekordbox" || status?.serato || (!status?.bundle && status?.history === source),
+  );
+}
+
+// 今出している履歴か、取り込んだデータの ID
+function currentSource() {
+  return lastStatus?.bundle?.id ?? `:${lastStatus?.history ?? "rekordbox"}`;
+}
+
+// 左の上の、一覧に出すデータを選ぶ欄。選んでいるものは get_status の bundle と history で決まる。
 // 状態の読み直し（30 秒ごと）でも呼ばれるので、開いている欄を閉じないよう、選択肢が変わったときだけ作り直す
 function renderSourceSelect() {
   const select = $("source-select");
-  const current = lastStatus?.bundle?.id ?? "";
-  const unlisted = Boolean(current) && !state.library.some((entry) => entry.id === current);
+  const current = currentSource();
+  const unlisted = Boolean(lastStatus?.bundle) && !state.library.some((entry) => entry.id === current);
   const signature = JSON.stringify([
+    histories().map((history) => history.id),
     state.library.map((entry) => [entry.id, entry.count, entry.djName]),
     unlisted ? current : "",
   ]);
@@ -351,7 +380,7 @@ function renderSourceSelect() {
     return element;
   };
   select.textContent = "";
-  select.append(option("", "rekordbox の履歴"));
+  select.append(...histories().map((history) => option(history.id, history.label)));
   const entries = state.library.map((entry) => {
     const details = [`${entry.count} 曲`];
     if (entry.djName) details.push(`DJ ${entry.djName}`);
@@ -775,6 +804,7 @@ async function loadTracks(query, title, { auto = false } = {}) {
   state.title = (query.kind === "session" && sessionTitle(query.key)) || title;
   state.tracks = result.tracks;
   state.playedSec = result.playedTime.seconds;
+  state.loadTimes = result.playedTime.source === "serato_load";
   const ids = new Set(state.tracks.map((t) => t.id));
   state.selected = new Set([...previous].filter((id) => ids.has(id)));
   if (!ids.has(state.baseId)) state.baseId = null;
@@ -807,6 +837,7 @@ function offsetFormatter(base) {
 
 function renderTracks() {
   $("tracks-title").textContent = state.title || "履歴を選んでください";
+  $("time-note").hidden = !(state.loadTimes && state.tracks.length);
   const body = $("track-body");
   body.textContent = "";
   const base = state.tracks.length ? baseIndex() : -1;
@@ -1416,7 +1447,7 @@ async function loadLibrary() {
   renderSourceSelect();
 }
 
-// 一覧の出どころ（rekordbox の DB か、取り込んだデータか）が変わったときに、出している曲と選択を捨てる
+// 一覧の出どころ（どの履歴か、取り込んだデータか）が変わったときに、出している曲と選択を捨てる
 function clearTracks() {
   tracksRequest++;
   lastQuery = null;
@@ -1451,7 +1482,7 @@ async function showNewSource(month) {
   if (first) await openSession(first.key);
 }
 
-// 書き出したデータ一式のフォルダを選んで取り込み（このアプリの中に写す）、rekordbox の DB の代わりに一覧へ出す
+// 書き出したデータ一式のフォルダを選んで取り込み（このアプリの中に写す）、履歴の代わりに一覧へ出す
 async function importBundle() {
   if (state.busy) return;
   state.busy = true;
@@ -1476,21 +1507,19 @@ function changeSource() {
   return selectSource($("source-select").value);
 }
 
-// 一覧に出すデータを切り替える（"" は rekordbox の履歴）
+// 一覧に出すデータを切り替える。id は HISTORIES の id か、取り込んだデータの ID
 async function selectSource(id) {
   if (state.busy) {
     renderSourceSelect();
     return;
   }
-  if (id === "") {
-    await closeBundle();
-    return;
-  }
+  const history = HISTORIES.find((item) => item.id === id);
   state.busy = true;
   try {
-    const result = await call("open_library", id);
+    const result = await (history ? call("open_history", history.source) : call("open_library", id));
     if (!result.ok) {
       showToast(reasonText(result.reason), [], true);
+      await refreshStatus();
       await loadLibrary();
       return;
     }
@@ -1500,7 +1529,7 @@ async function selectSource(id) {
   }
 }
 
-// 出している取り込んだデータを、確かめてから削除する。元のフォルダと rekordbox の履歴は消さない
+// 出している取り込んだデータを、確かめてから削除する。元のフォルダと DJ ソフトの履歴は消さない
 async function deleteBundle() {
   const id = lastStatus?.bundle?.id;
   if (state.busy || !id) return;
@@ -1511,7 +1540,7 @@ async function deleteBundle() {
     const result = await call("delete_library", id);
     report(result, () => `${id} を削除しました。`);
     await loadLibrary();
-    // 失敗しても、出していたデータからは rekordbox の履歴に戻っている（switched）
+    // 失敗しても、出していたデータからは元の履歴に戻っている（switched）
     if (result.switched) await showNewSource(null);
   } finally {
     state.busy = false;
@@ -1522,7 +1551,7 @@ async function closeBundle() {
   if (state.busy) return;
   state.busy = true;
   try {
-    await call("close_bundle");
+    await call("open_history", null);
     await showNewSource(null);
   } finally {
     state.busy = false;
@@ -1562,7 +1591,7 @@ function menuModel() {
     }
   }
   const sources = [
-    { label: "rekordbox の履歴", checked: bundleId === "", run: () => selectSource("") },
+    ...histories().map(({ id, label }) => ({ label, checked: id === currentSource(), run: () => selectSource(id) })),
     ...state.library.map((entry) => ({
       label: entry.id,
       checked: entry.id === bundleId,
@@ -1841,7 +1870,7 @@ async function reload() {
   }
 }
 
-// ウィンドウに戻ってきたときの読み直し。rekordbox で掛けた曲を、F5 を押さなくても出す。
+// ウィンドウに戻ってきたときの読み直し。DJ ソフトで掛けた曲を、F5 を押さなくても出す。
 // 見ている月、開いている履歴、選択、スクロールの位置は変えない
 async function autoReload() {
   // 取り込んだデータは変わらない

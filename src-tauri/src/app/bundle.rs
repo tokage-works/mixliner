@@ -292,7 +292,7 @@ impl Application {
             // 読み込んだデータは、書き出したときの DJ 名を引き継ぐ
             dj_name: match &view {
                 Origin::Bundle(bundle) => bundle.dj_name.as_deref().unwrap_or(&settings.dj_name),
-                Origin::Db => &settings.dj_name,
+                Origin::Db | Origin::Serato => &settings.dj_name,
             },
             scope: scope_json,
             exported_at: Utc::now(),

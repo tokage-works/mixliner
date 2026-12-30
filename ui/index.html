@@ -19,7 +19,7 @@
       <p id="bundle-text"></p>
       <div class="bundle-actions">
         <button type="button" id="delete-bundle">この取り込んだデータを削除…</button>
-        <button type="button" id="close-bundle">rekordbox の履歴に戻る</button>
+        <button type="button" id="close-bundle"></button>
       </div>
     </section>
 
@@ -31,7 +31,7 @@
     <main class="layout">
       <aside class="sessions" aria-label="履歴">
         <div class="source-bar">
-          <select id="source-select" aria-label="一覧に出すデータ" title="rekordbox の履歴か、取り込んだデータかを選ぶ"></select>
+          <select id="source-select" aria-label="一覧に出すデータ" title="一覧に出す履歴か、取り込んだデータを選ぶ"></select>
         </div>
         <div class="month-area">
           <div id="month-bar" class="month-bar" tabindex="-1">
@@ -81,6 +81,7 @@
             書き出し
           </button>
         </div>
+        <p id="time-note" class="time-note" hidden>時刻はデッキに読み込んだ時刻です（実際より早いことがあります）</p>
         <!-- 曲の表と同じ内容を図にしたもの。キーと読み上げは表で受ける -->
         <canvas id="timeline" class="timeline" aria-hidden="true" hidden></canvas>
         <div class="table-wrap" id="table-wrap">
@@ -224,7 +225,7 @@
       <form method="dialog">
         <h2>取り込んだデータを削除</h2>
         <p id="delete-dialog-text"></p>
-        <p class="note">このアプリの中に写したものだけを消します。元のフォルダと rekordbox の履歴は消しません。</p>
+        <p class="note">このアプリの中に写したものだけを消します。元のフォルダと DJ ソフトの履歴は消しません。</p>
         <div class="dialog-actions">
           <button type="button" id="delete-cancel">キャンセル</button>
           <button type="submit" id="delete-confirm" class="primary" value="delete">削除する</button>
@@ -240,7 +241,7 @@
             <path class="about-cue" d="M87 4h10l-5 6zM90.5 8h3v72h-3zM191 4h10l-5 6zM194.5 8h3v72h-3zM263 4h10l-5 6zM266.5 8h3v72h-3zM383 4h10l-5 6zM386.5 8h3v72h-3z" />
           </svg>
           <h2>Mixliner</h2>
-          <p class="about-lead">rekordbox の再生履歴から、開始時刻つきのセトリを作る</p>
+          <p class="about-lead">rekordbox や Serato DJ の再生履歴から、開始時刻つきのセトリを作る</p>
           <p id="about-build" class="about-build"></p>
         </div>
         <div class="about-links">

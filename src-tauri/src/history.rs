@@ -47,7 +47,7 @@ const IN_CHUNK: usize = 500;
 const MAX_DEPTH: usize = 16;
 
 /// 読み取り専用のトランザクション。エラーのときも必ず終わらせる。
-fn snapshot<T>(
+pub(crate) fn snapshot<T>(
     db: &Connection,
     body: impl FnOnce() -> Result<T, HistoryError>,
 ) -> Result<T, HistoryError> {
@@ -80,7 +80,10 @@ fn live_clause(info: &SchemaInfo) -> &'static str {
 }
 
 /// 1 行ぶんの値を SqlValue にして読む
-fn read_row(row: &rusqlite::Row<'_>, count: usize) -> Result<Vec<SqlValue>, rusqlite::Error> {
+pub(crate) fn read_row(
+    row: &rusqlite::Row<'_>,
+    count: usize,
+) -> Result<Vec<SqlValue>, rusqlite::Error> {
     (0..count)
         .map(|i| row.get_ref(i).map(SqlValue::from_ref))
         .collect()

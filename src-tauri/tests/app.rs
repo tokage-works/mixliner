@@ -390,6 +390,7 @@ fn plain_app(ud: &Path, db: &Path, app_data: &Path, host: &Arc<FakeHost>) -> Arc
         user_data: ud.to_path_buf(),
         dev_db_path: Some(s(db)),
         dev_plain: true,
+        serato_db_path: None,
         host: host.clone(),
         key_store: Some(Arc::new(MemoryStore::default())),
         env: Some(fake_env(app_data)),
@@ -678,6 +679,8 @@ fn status_reports_played_time_from_rekordbox_settings() {
             "settingsNotice",
             "update",
             "bundle",
+            "history",
+            "serato",
             "importing"
         ]
     );
@@ -1015,6 +1018,7 @@ fn db_path_override_recreates_the_source() {
         user_data: env.ud.clone(),
         dev_db_path: None,
         dev_plain: true,
+        serato_db_path: None,
         host: env.host.clone(),
         key_store: Some(Arc::new(MemoryStore::default())),
         env: Some(fake_env(&env.app_data)),
@@ -1562,6 +1566,7 @@ fn application_status_never_contains_key() {
         user_data: ud,
         dev_db_path: Some(s(&db)),
         dev_plain: false,
+        serato_db_path: None,
         host: host.clone(),
         key_store: Some(store.clone()),
         env: Some(fake_env(&root.join("appdata"))),
@@ -1602,6 +1607,7 @@ fn stored_key_is_used_after_restart() {
         user_data: ud,
         dev_db_path: Some(s(&db)),
         dev_plain: false,
+        serato_db_path: None,
         host: FakeHost::new(),
         key_store: Some(store),
         env: Some(fake_env(&root.join("appdata"))),
@@ -4051,7 +4057,7 @@ fn imported_bundle_lists_the_same_sessions_and_tracks() {
     assert_eq!(other["tracks"], json!([]));
 
     // 戻ると DB の一覧
-    assert_eq!(env.app.close_bundle()["ok"], true);
+    assert_eq!(env.app.open_history(&Value::Null)["ok"], true);
     assert_eq!(env.app.get_status()["bundle"], Value::Null);
     assert_eq!(env.app.list_sessions(), db_sessions);
 }
@@ -4126,7 +4132,7 @@ fn imported_bundle_keeps_played_time_and_exports_with_artwork() {
     assert_eq!(again["artworkCount"], original_artwork_count(&original));
 
     // 読み込みをやめても、開いているセトリ編集・画像化は読み込んだデータのまま
-    env.app.close_bundle();
+    env.app.open_history(&Value::Null);
     let preview = env.app.get_preview(&json!({}));
     assert_eq!(preview["tracks"][0]["clock"], first_listed["clock"]);
     // 一覧を読み直すまでは、選択の元も読み込んだデータのまま
@@ -4284,7 +4290,7 @@ fn import_bundle_failures_keep_the_db_view() {
         "{result}"
     );
     // メインの画面からだけ呼べる
-    for name in ["import_bundle", "close_bundle"] {
+    for name in ["import_bundle", "open_history"] {
         assert!(env.app.dispatch(WindowKind::Preview, name, &[]).is_none());
     }
 }
@@ -4397,7 +4403,7 @@ fn same_bundle_is_not_imported_twice() {
         copy.join(mixliner_lib::app::BUNDLE_DATA_FILE),
     )
     .unwrap();
-    env.app.close_bundle();
+    env.app.open_history(&Value::Null);
     let second = import(&env, &copy);
     assert_eq!(second["ok"], true, "{second}");
     assert_eq!(second["existed"], true);
@@ -4405,7 +4411,7 @@ fn same_bundle_is_not_imported_twice() {
     assert_eq!(env.app.get_status()["bundle"]["id"], first["id"]);
     assert_eq!(library_ids(&env.app).len(), 1);
     // 中身が違えば、同じ名前でも番号を付けて別に取り込む
-    env.app.close_bundle();
+    env.app.open_history(&Value::Null);
     let other = env
         .app
         .export_bundle(&json!({"kind": "month", "month": "2026-10"}));
@@ -4510,7 +4516,7 @@ fn delete_library_removes_the_folder_and_returns_to_the_db() {
     assert!(env.ud.exists());
     // 出していないものを消しても、出しているものは変えない
     let first = str_of(&import(&env, &folder), "id").to_string();
-    env.app.close_bundle();
+    env.app.open_history(&Value::Null);
     let other = env
         .app
         .export_bundle(&json!({"kind": "month", "month": "2026-10"}));
@@ -4905,7 +4911,7 @@ fn open_ranking_day_stops_when_the_main_window_shows_other_data() {
     );
     let imported = first_key(&env.app.get_ranking(&json!({"period": "2026"})));
     assert_eq!(env.app.open_ranking_day(&imported)["ok"], true);
-    assert_eq!(env.app.close_bundle()["ok"], true);
+    assert_eq!(env.app.open_history(&Value::Null)["ok"], true);
     assert_eq!(
         env.app.open_ranking_day(&imported)["reason"],
         "source_changed"
@@ -5466,7 +5472,261 @@ fn get_ranking_counts_the_imported_data() {
     assert_eq!(env.app.copy_ranking_image(&ranking_clip())["ok"], true);
 
     // DB に戻すと DB の集計
-    assert_eq!(env.app.close_bundle()["ok"], true);
+    assert_eq!(env.app.open_history(&Value::Null)["ok"], true);
     let back = env.app.get_ranking(&json!({"period": "2026"}));
     assert_eq!(back["source"], "rekordbox の履歴");
+}
+
+// ---- Serato の履歴 ----
+
+impl Env {
+    /// 架空の Serato の DB もある PC のアプリ
+    fn with_serato(&self, rekordbox: &Path, serato: &Path) -> Arc<Application> {
+        Arc::new(Application::new(AppOptions {
+            user_data: self.ud.clone(),
+            dev_db_path: Some(s(rekordbox)),
+            dev_plain: true,
+            serato_db_path: Some(serato.to_path_buf()),
+            host: self.host.clone(),
+            key_store: Some(Arc::new(MemoryStore::default())),
+            env: Some(fake_env(&self.app_data)),
+            default_time_zone: "Asia/Tokyo".to_string(),
+        }))
+    }
+}
+
+fn track_ids(app: &Application, query: &Value) -> Value {
+    let listed = app.list_tracks(query);
+    assert_eq!(listed["ok"], true, "{listed}");
+    json!(listed["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|track| track["id"].clone())
+        .collect::<Vec<_>>())
+}
+
+#[test]
+fn serato_history_is_listed_and_remembered() {
+    let env = Env::new();
+    let dir = env.root.join("serato");
+    let serato = common::build_serato(&dir);
+    let before = fs::read(&serato).unwrap();
+    let app = env.with_serato(&env.db, &serato);
+    // rekordbox もあれば、最初は rekordbox
+    let status = app.get_status();
+    assert_eq!(status["history"], "rekordbox");
+    assert!(status["serato"].is_object(), "{status}");
+    let rekordbox = app.list_sessions();
+
+    assert_eq!(app.open_history(&json!("serato"))["ok"], true);
+    let sessions = app.list_sessions();
+    let rows = sessions["sessions"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["key"], "h:serato:3");
+    assert_eq!(rows[0]["label"], "2026/11/28");
+    assert_eq!(rows[0]["date"], "2026-11-28（土）");
+    // 日をまたぐ。選曲中に 3 秒だけ読み込んだ曲は数えない
+    assert_eq!(rows[0]["timeRange"], "23:30–23:58");
+    assert_eq!(rows[0]["count"], 8);
+    let query = json!({"kind": "session", "key": "h:serato:3"});
+    let listed = app.list_tracks(&query);
+    assert_eq!(listed["tracks"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        listed["playedTime"],
+        json!({"seconds": 0, "source": "serato_load"})
+    );
+    assert_eq!(listed["tracks"][0]["clock"], "23:30:00");
+    let month = app.list_tracks(&json!({"kind": "month", "month": "2026-10"}));
+    assert_eq!(month["tracks"].as_array().unwrap().len(), 4);
+    let status = app.get_status();
+    assert_eq!(status["history"], "serato");
+    assert!(status["serato"]["lastReadAt"].is_number(), "{status}");
+
+    // 次の起動でも Serato。戻せば rekordbox
+    let again = env.with_serato(&env.db, &serato);
+    assert_eq!(again.get_status()["history"], "serato");
+    assert_eq!(again.list_sessions(), sessions);
+    assert_eq!(again.open_history(&json!("rekordbox"))["ok"], true);
+    assert_eq!(again.list_sessions(), rekordbox);
+    assert_eq!(
+        env.with_serato(&env.db, &serato).get_status()["history"],
+        "rekordbox"
+    );
+    for bad in [json!("Serato"), json!(1), json!({})] {
+        assert_eq!(again.open_history(&bad)["reason"], "bad_request", "{bad}");
+    }
+    // Serato のフォルダには何も書かない
+    assert_eq!(file_names(&dir), ["master.sqlite"]);
+    assert_eq!(fs::read(&serato).unwrap(), before);
+}
+
+#[test]
+fn serato_is_read_while_it_is_running() {
+    let env = Env::new();
+    let dir = env.root.join("serato");
+    let (serato, writer) = common::build_serato_writer(&dir);
+    let app = env.with_serato(&env.db, &serato);
+    app.open_history(&json!("serato"));
+    let query = json!({"kind": "session", "key": "h:serato:3"});
+    assert_eq!(track_ids(&app, &query).as_array().unwrap().len(), 8);
+    // 読み込んだばかりの曲（まだ入れ替えていない）も、読み直せば出る
+    common::insert_serato_entry(&writer, 3, 7, 1_795_880_000, -1);
+    let tracks = track_ids(&app, &query);
+    assert_eq!(tracks.as_array().unwrap().len(), 9);
+    assert_eq!(
+        file_names(&dir),
+        ["master.sqlite", "master.sqlite-shm", "master.sqlite-wal"]
+    );
+    // 終了すると -wal が消え、本体だけで同じ内容を読める
+    drop(writer);
+    assert_eq!(track_ids(&app, &query), tracks);
+    assert_eq!(file_names(&dir), ["master.sqlite"]);
+}
+
+#[test]
+fn first_history_depends_on_what_is_installed() {
+    let env = Env::new();
+    let serato = common::build_serato(&env.root.join("serato"));
+    let missing = env.root.join("none").join("x.db");
+    // Serato だけ
+    let app = env.with_serato(&missing, &serato);
+    assert_eq!(app.get_status()["history"], "serato");
+    assert_eq!(app.list_sessions()["ok"], true);
+    // 自分で rekordbox を選べば、その案内を出す
+    app.open_history(&json!("rekordbox"));
+    assert_eq!(app.list_sessions()["reason"], "db_missing");
+    assert_eq!(
+        env.with_serato(&missing, &serato).get_status()["history"],
+        "rekordbox"
+    );
+    // Serato を選んだ後で Serato が無くなれば、rekordbox に戻る
+    app.open_history(&json!("serato"));
+    fs::remove_file(&serato).unwrap();
+    assert_eq!(app.list_sessions()["reason"], "serato_missing");
+    assert_eq!(app.get_status()["serato"], Value::Null);
+    let app = env.with_serato(&env.db, &serato);
+    assert_eq!(app.get_status()["history"], "rekordbox");
+    assert_eq!(
+        app.open_history(&json!("serato"))["reason"],
+        "serato_missing"
+    );
+    // どちらも無い
+    let app = env.with_serato(&missing, &serato);
+    assert_eq!(app.list_sessions()["reason"], "db_missing");
+}
+
+#[test]
+fn broken_serato_db_does_not_mention_the_key() {
+    let env = Env::new();
+    let path = env.root.join("broken.sqlite");
+    fs::write(&path, vec![b'x'; 4096]).unwrap();
+    let app = env.with_serato(&env.db, &path);
+    app.open_history(&json!("serato"));
+    for _ in 0..4 {
+        assert_eq!(app.list_sessions()["reason"], "io_error");
+    }
+    fs::remove_file(&path).unwrap();
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("CREATE TABLE other (id INTEGER)")
+        .unwrap();
+    assert_eq!(app.list_sessions()["reason"], "schema_error");
+}
+
+#[test]
+fn serato_exports_tell_that_times_are_load_times() {
+    let env = Env::new();
+    let serato = common::build_serato(&env.root.join("serato"));
+    let app = env.with_serato(&env.db, &serato);
+    app.open_history(&json!("serato"));
+    let ids = track_ids(&app, &json!({"kind": "session", "key": "h:serato:3"}));
+    let noted = |result: &Value| result["warnings"].to_string().contains("読み込んだ時刻");
+    for (format, expected) in [
+        ("youtube", true),
+        ("mixcloud_cue", true),
+        ("csv", false),
+        ("json", false),
+        ("tracklist", false),
+    ] {
+        let result = app.copy_export(&json!(format), &ids, &Value::Null);
+        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(noted(&result), expected, "{format}");
+    }
+    app.copy_export(&json!("json"), &ids, &Value::Null);
+    let data: Value = serde_json::from_str(&env.host.last_copied()).unwrap();
+    assert_eq!(data["meta"]["played_time_source"], "serato_load");
+    assert_eq!(data["meta"]["played_time_sec"], 0);
+    // セトリ編集・画像化は、開いた後に rekordbox へ切り替えても、Serato の時刻のまま
+    assert_eq!(app.open_preview(&ids, &Value::Null)["ok"], true);
+    app.open_history(&json!("rekordbox"));
+    assert_eq!(app.get_preview(&json!({}))["ok"], true);
+    let result = app.copy_preview_export(&json!("youtube"));
+    assert!(noted(&result), "{result}");
+    // rekordbox の曲には付けない
+    let ids = ids_json(&ids_of(&first_session_tracks(&app)));
+    assert!(!noted(&app.copy_export(
+        &json!("youtube"),
+        &ids,
+        &Value::Null
+    )));
+}
+
+#[test]
+fn serato_bundle_round_trip_keeps_the_source() {
+    let env = Env::new();
+    let serato = common::build_serato(&env.root.join("serato"));
+    let app = env.with_serato(&env.db, &serato);
+    app.open_history(&json!("serato"));
+    let query = json!({"kind": "month", "month": "2026-10"});
+    let shown = app.list_tracks(&query);
+    let out = env.root.join("out");
+    fs::create_dir_all(&out).unwrap();
+    env.host.with(|state| state.folder_choice = Some(s(&out)));
+    let written = app.export_bundle(&query);
+    assert_eq!(written["ok"], true, "{written}");
+    // 曲のファイルの場所は書き出さない
+    let folder = PathBuf::from(str_of(&written, "path"));
+    let text = fs::read_to_string(folder.join("data.json")).unwrap();
+    assert!(!text.contains("Music/"), "{text}");
+    env.host
+        .with(|state| state.folder_choice = Some(s(&folder)));
+    let imported = app.import_bundle();
+    assert_eq!(imported["ok"], true, "{imported}");
+    assert_eq!(app.list_tracks(&query), shown);
+    let status = app.get_status();
+    assert_eq!(status["bundle"]["count"], 4);
+    // 閉じても、削除しても、Serato の履歴に戻る
+    assert_eq!(status["history"], "serato");
+    app.open_history(&Value::Null);
+    assert_eq!(app.get_status()["bundle"], Value::Null);
+    assert_eq!(app.list_tracks(&query), shown);
+    app.open_library(&imported["id"]);
+    assert_eq!(app.delete_library(&imported["id"])["switched"], true);
+    assert_eq!(app.list_tracks(&query), shown);
+}
+
+#[test]
+fn rewind_counts_serato_separately() {
+    let env = Env::new();
+    let serato = common::build_serato(&env.root.join("serato"));
+    let app = env.with_serato(&env.db, &serato);
+    app.open_history(&json!("serato"));
+    let result = app.get_ranking(&json!({"period": "2026"}));
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["source"], "Serato の履歴");
+    assert_eq!(result["fromBundle"], false);
+    assert_eq!(result["years"], json!([2026, 2025]));
+    assert_eq!(result["setCount"], 2);
+    assert_eq!(result["playCount"], 12);
+    // 2 回とも掛けた曲（DEMO_TRACKS の 1、3、5）は 1 つにまとまる
+    assert_eq!(result["entries"][0]["sets"], 2);
+    assert_eq!(result["trackCount"], 9);
+    // 自分の履歴なので、DJ 名を設定に残せる
+    let saved = app.update_ranking_layout(&json!({"djName": "DJ 見本"}));
+    assert_eq!(saved["ok"], true, "{saved}");
+    let day = json!("h:serato:3");
+    assert_eq!(app.open_ranking_day(&day), json!({"ok": true}));
+    app.open_history(&json!("rekordbox"));
+    assert_eq!(app.open_ranking_day(&day)["reason"], "source_changed");
 }

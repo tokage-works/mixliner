@@ -8,6 +8,8 @@ pub enum PlayedTimeSource {
     SettingsFile,
     Manual,
     Fallback,
+    /// Serato の履歴。時刻はデッキに読み込んだ時刻で、ずらさない（serato.rs）
+    SeratoLoad,
 }
 
 impl PlayedTimeSource {
@@ -16,6 +18,7 @@ impl PlayedTimeSource {
             Self::SettingsFile => "settings_file",
             Self::Manual => "manual",
             Self::Fallback => "fallback",
+            Self::SeratoLoad => "serato_load",
         }
     }
 }
@@ -208,6 +211,7 @@ mod tests {
         assert_eq!(PlayedTimeSource::SettingsFile.as_str(), "settings_file");
         assert_eq!(PlayedTimeSource::Manual.as_str(), "manual");
         assert_eq!(PlayedTimeSource::Fallback.as_str(), "fallback");
+        assert_eq!(PlayedTimeSource::SeratoLoad.as_str(), "serato_load");
     }
 
     #[test]
