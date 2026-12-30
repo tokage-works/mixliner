@@ -17,7 +17,7 @@
 - 前の名前のデータの読み取り：設定フォルダ（`migrate.rs`）、データ一式の `format`（`OLD_BUNDLE_FORMAT`）、テンプレートの `rsr:`（`export/html.rs` の `meta_regex`）
 - CHANGELOG の 0.4.0 以前、削除した Python 版のモジュール名（`src/rsr`）、開発フォルダの名前
 
-要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md` と `docs/serato-history.md`。
+要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`、`docs/serato-history.md`、`docs/virtualdj-history.md`、`docs/traktor-history.md`（VirtualDJ と Traktor は調べただけで、まだ読まない）。
 
 ## 使うスキル
 
