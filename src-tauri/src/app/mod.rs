@@ -17,6 +17,7 @@ mod links;
 mod preview;
 mod ranking;
 mod sample;
+mod share;
 mod template_manager;
 mod templates;
 
@@ -75,6 +76,7 @@ pub use library::LIBRARY_DIR;
 pub use links::LINKS;
 use preview::PreviewState;
 use ranking::RankingState;
+pub use share::ShareLink;
 use template_manager::TemplatesStamp;
 use templates::{sorted_names, template_fallback_warning, TemplateChecks};
 
@@ -148,6 +150,8 @@ pub const PREVIEW_COMMANDS: &[&str] = &[
     "save_preview_export",
     "save_preview_image",
     "copy_preview_image",
+    "open_share_composer",
+    "copy_share_text",
     "freeze_preview",
     "save_preview_html",
     "manage_template",
@@ -162,6 +166,8 @@ pub const RANKING_COMMANDS: &[&str] = &[
     "copy_ranking_text",
     "save_ranking_image",
     "copy_ranking_image",
+    "open_share_composer",
+    "copy_share_text",
     "freeze_ranking",
 ];
 
@@ -275,6 +281,8 @@ pub trait Host: Send + Sync {
     fn reveal_file(&self, path: &str) -> std::io::Result<()>;
     /// 既定のブラウザで開く。url は links.rs に固定したものだけ
     fn open_url(&self, url: &'static str) -> std::io::Result<()>;
+    /// 投稿文だけを付けた X または Bluesky の投稿画面を開く。
+    fn open_composer(&self, link: &ShareLink) -> std::io::Result<()>;
     /// 開いているすべてのウィンドウと、これから開くウィンドウのテーマを変える
     fn set_theme(&self, theme: ThemeChoice);
     /// 直した内容を消してよいか尋ねる。消してよければ true。すでに尋ねている間は false
@@ -795,6 +803,8 @@ impl Application {
             "open_library" => self.open_library(arg(0)),
             "delete_library" => self.delete_library(arg(0)),
             "open_link" => self.open_link(arg(0)),
+            "open_share_composer" => self.open_share_composer(arg(0)),
+            "copy_share_text" => self.copy_share_text(arg(0)),
             "quit" => self.quit(),
             "get_preview" => self.get_preview(arg(0)),
             "update_preview_layout" => self.update_preview_layout(arg(0)),

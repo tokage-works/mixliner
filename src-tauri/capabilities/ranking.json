@@ -12,6 +12,8 @@
     "allow-copy-ranking-text",
     "allow-save-ranking-image",
     "allow-copy-ranking-image",
+    "allow-open-share-composer",
+    "allow-copy-share-text",
     "allow-freeze-ranking"
   ]
 }

@@ -31,6 +31,8 @@ fn main() {
             "open_library",
             "delete_library",
             "open_link",
+            "open_share_composer",
+            "copy_share_text",
             "quit",
             "get_preview",
             "update_preview_layout",

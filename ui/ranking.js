@@ -31,8 +31,8 @@ const state = {
   // 最後に頼んだ期間。読み終える前や失敗の後の F5 でも、選んだ期間を読むため。
   // "auto" は選ぶ前（年末年始ならその年、ほかは直近 1 年。app/ranking.rs の read_wanted_period）
   wanted: "auto",
-  // null の間はメインに合わせる。選んだソフトはウィンドウを閉じるまで有効。
-  sources: null,
+  // 初回は保存した対象（既定はすべて）。以降は対象の配列か、メインに合わせる null。
+  sources: "saved",
   histories: [],
   // 描画用の集計と、表示する範囲（0 は全景、1〜3 は各画像）
   art: null,
@@ -51,7 +51,7 @@ const state = {
 
 const TABS = ["image", "summary", "list"];
 const CONTROLS = ["period", "choose-sources", "count", "heatmap", "djs", "edit-dj", "zoom", "zoom-image"];
-const IMAGE_ACTIONS = ["save-image", "copy-image", "save-set"];
+const IMAGE_ACTIONS = ["save-image", "copy-image", "share-image", "save-set"];
 
 // ---- 読み込み ----
 
@@ -72,8 +72,8 @@ let loadNotice = null;
 const getRanking = newestOnly(async (options) => {
   const data = await call("get_ranking", options);
   if (data.ok) {
-    data.selectedSources = options.sources ?? null;
     lastResult = data;
+    warnIfUnsaved(data);
   }
   return data;
 });
@@ -87,31 +87,32 @@ let arranging = 0;
 let failures = 0;
 
 // period を省くと、最後に頼んだ期間を読み直す（F5）
-function load(period, sources = state.sources, refresh = false) {
+function load(period, sources = state.sources, flags = {}) {
   if (period !== undefined) state.wanted = period;
   state.sources = sources;
-  loaded = loadPeriod(state.wanted, sources, refresh, arranged);
+  loaded = loadPeriod(state.wanted, sources, flags, arranged);
   return loaded;
 }
 
-async function loadPeriod(period, sources, refresh, before) {
+async function loadPeriod(period, sources, flags, before) {
   await before;
   const token = ++state.request;
   const timer = setTimeout(() => {
     if (token === state.request) $("info").textContent = "集計中…";
   }, 200);
-  const options = sources ? { period, sources } : { period };
-  if (refresh) options.refresh = true;
+  const options = { period, ...flags };
+  if (sources) options.sources = sources;
   const data = await getRanking(options);
   clearTimeout(timer);
   if (token !== state.request) return;
   if (data.histories) state.histories = data.histories;
-  $("choose-sources").hidden = state.histories.length < 2 && !sources;
+  // 保存した対象が見つからないときは、候補が 1 つでも選び直せるようにする。
+  $("choose-sources").hidden = data.current === null || (state.histories.length < 2 && data.reason !== "history_missing");
   if (!data.ok) {
     failures++;
     if (lastResult && lastResult !== state.data) showRanking(lastResult);
-    // メインで取り込んだデータを開いていれば、次の F5 で合わせる。
-    state.sources = data.current === null ? null : state.data?.selectedSources ?? null;
+    // 取り込んだデータでは、ソフトの選択を保存したままそのデータだけを読む。
+    state.sources = data.current === null ? "saved" : (state.data || data).selectedSources ?? null;
     $("period").value = state.period;
     if (state.data) renderInfo();
     else $("info").textContent = "";
@@ -132,6 +133,7 @@ function showRanking(data) {
     state.djChoice = null;
   }
   state.period = data.period;
+  state.sources = data.current === null ? "saved" : data.selectedSources ?? null;
   state.data = data;
   renderControls(data);
   renderEntries(data.entries || []);
@@ -179,8 +181,9 @@ async function chooseSources() {
   list.onchange = sync;
   sync();
   const choice = await askDialog($("sources-dialog"), all);
-  if (choice === "apply") await load(undefined, checked());
-  if (choice === "main") await load(undefined, null);
+  if (choice === "apply" || choice === "main") {
+    await load(undefined, choice === "apply" ? checked() : null, { rememberSources: true });
+  }
 }
 
 function fillSelect(select, items, current) {
@@ -847,7 +850,7 @@ function editImageDj() {
   });
 }
 
-function exportImage(action, capture, message) {
+function withImage(action, task) {
   return run(async () => {
     if (!state.art || state.tab !== "image") return;
     let choice;
@@ -855,6 +858,12 @@ function exportImage(action, capture, message) {
       choice = await askImageDj(action);
       if (!choice) return;
     }
+    await task(choice);
+  });
+}
+
+function exportImage(action, capture, message) {
+  return withImage(action, async (choice) => {
     const result = await withClip(capture);
     if (choice?.saved === false) {
       if (result.ok) result.warnings = [...(result.warnings || []), UNSAVED_MESSAGE];
@@ -872,12 +881,36 @@ function saveImage(set = false) {
   );
 }
 
+function copyPart(options, part) {
+  return call("copy_ranking_image", { ...options, part });
+}
+
 function copyImage() {
-  return exportImage(
-    "コピー",
-    (options) => call("copy_ranking_image", { ...options, part: state.part }),
-    () => "画像をコピーしました。",
-  );
+  return exportImage("コピー", (options) => copyPart(options, state.part), () => "画像をコピーしました。");
+}
+
+// 見本とコピーする範囲は、元の画面の選択、表示倍率、スクロール位置に関係なく決める。
+function shareImages() {
+  const images = Array.from($("frame").children);
+  return [1, 2, 3, 0].map((part) => {
+    const selected = part ? [images[part - 1]] : images;
+    const thumbnail = document.createElement("canvas");
+    thumbnail.width = selected.length * 96;
+    thumbnail.height = 144;
+    const ctx = thumbnail.getContext("2d");
+    selected.forEach((image, i) => ctx.drawImage(image, i * 96, 0, 96, 144));
+    const description = part ? RewindArt.parts[part - 1] : "3 枚を横につないだ 1 枚";
+    return { part, thumbnail, description };
+  });
+}
+
+function showShare() {
+  return withImage("次へ", async (choice) => {
+    await ImageShare.show(ImageShare.rewind(state.art), state.request, shareImages(), (part) =>
+      withClip((options) => copyPart(options, part)),
+    );
+    if (choice) warnIfUnsaved(choice);
+  });
 }
 
 function copyText() {
@@ -946,12 +979,13 @@ function start() {
   $("dj-skip").addEventListener("click", () => $("dj-dialog").close("skip"));
   $("save-image").addEventListener("click", () => saveImage());
   $("save-set").addEventListener("click", () => saveImage(true));
-  $("copy-image").addEventListener("click", copyImage);
+  $("copy-image").addEventListener("click", () => copyImage());
+  $("share-image").addEventListener("click", showShare);
   // F5 は選んだ期間のまま読み直す（ブラウザの再読み込みはさせない。撮影などの最中は何もしない）
   document.addEventListener("keydown", (event) => {
     if (event.key !== "F5") return;
     event.preventDefault();
-    if (!state.busy && !event.repeat && !$("sources-dialog").open) load(undefined, state.sources, true);
+    if (!state.busy && !event.repeat && !$("sources-dialog").open) load(undefined, state.sources, { refresh: true });
   });
   bindToast();
   load();

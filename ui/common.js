@@ -12,6 +12,8 @@ const COMMON_REASONS = {
   serato_missing: "Serato の履歴が見つかりません。",
   db_unreadable: "データベースを読めませんでした。DJ ソフトの更新中か、ファイルのアクセス権を確認してください。",
   clipboard: "クリップボードに書き込めませんでした。",
+  share_failed: "投稿画面を開けませんでした。既定のブラウザを確認してください。",
+  share_too_long: "投稿文が長すぎます。本文を短くしてください。",
   write_failed: "ファイルを書き込めませんでした。",
   internal: "処理に失敗しました。詳しくはログを確認してください。",
 };

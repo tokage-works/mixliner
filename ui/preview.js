@@ -901,7 +901,7 @@ async function withClip(action) {
   }
 }
 
-const EXPORT_BUTTONS = ["save-image", "copy-image", "export-button"];
+const EXPORT_BUTTONS = ["save-image", "copy-image", "share-image", "export-button"];
 
 async function run(task) {
   if (state.busy) return;
@@ -954,11 +954,53 @@ function saveImage() {
   });
 }
 
+// 見本も元の枠と同じ sandbox の中に置く。全体が縦に長いときは先頭だけを見せる。
+function shareThumbnail() {
+  const frame = $("frame");
+  const sample = frame.cloneNode(false);
+  sample.removeAttribute("id");
+  sample.scrolling = "no";
+  const scale = 120 / Math.max(1, frame.offsetWidth);
+  sample.style.transform = `scale(${scale})`;
+  sample.style.top = `${Math.max(0, (64 - frame.offsetHeight * scale) / 2)}px`;
+  // 列幅は読み込み後に当てるので、srcdoc だけには含まれない。
+  if (layout.applied) {
+    sample.onload = () => {
+      const doc = sample.contentDocument;
+      const source = frameDoc();
+      if (!source || !doc?.body) return;
+      for (const selector of ["body", "table", "thead th[data-col]"]) {
+        const originals = source.querySelectorAll(selector);
+        doc.querySelectorAll(selector).forEach((item, i) => {
+          if (originals[i]) item.style.cssText = originals[i].style.cssText;
+        });
+      }
+    };
+  }
+  return sample;
+}
+
+function copyPreviewImage() {
+  return withClip((options) => call("copy_preview_image", options));
+}
+
 function copyImage() {
   return run(async () => {
     if (!(await showImageTab())) return;
-    const result = await withClip((options) => call("copy_preview_image", options));
-    report(result, () => "画像をコピーしました。");
+    report(await copyPreviewImage(), () => "画像をコピーしました。");
+  });
+}
+
+function showShare() {
+  return run(async () => {
+    if (!(await showImageTab())) return;
+    const draft = ImageShare.setlist($("title").value, trackCount);
+    await ImageShare.show(draft, state.editRev, [{ thumbnail: shareThumbnail() }], copyPreviewImage);
+    // 投稿先から戻ったときは、見本とコピーする画像が変わらないように閉じてから読み直す。
+    if (refreshAfterShare) {
+      refreshAfterShare = false;
+      await refreshTemplates();
+    }
   });
 }
 
@@ -1251,7 +1293,12 @@ async function manageTemplate() {
 }
 
 // ウィンドウへ戻ってきたとき、テンプレートが足されたり変わったりしていれば読み直す
+let refreshAfterShare = false;
 async function refreshTemplates() {
+  if (document.querySelector(".share-dialog[open]")) {
+    refreshAfterShare = true;
+    return;
+  }
   const result = await call("templates_changed");
   if (result.ok && result.changed) {
     closeGallery();
@@ -1346,7 +1393,8 @@ function start() {
     closeColumns();
   });
   $("save-image").addEventListener("click", saveImage);
-  $("copy-image").addEventListener("click", copyImage);
+  $("copy-image").addEventListener("click", () => copyImage());
+  $("share-image").addEventListener("click", showShare);
   $("reset-widths").addEventListener("click", resetWidths);
   $("manage-template").addEventListener("click", manageTemplate);
   window.addEventListener("focus", refreshTemplates);

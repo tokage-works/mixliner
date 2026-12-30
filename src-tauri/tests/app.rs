@@ -15,7 +15,7 @@ use common::{
 };
 use mixliner_lib::app::{
     parse_elapsed, parse_local_input, parse_month, parse_session_key, parse_shift, sanitize,
-    session_key, AppOptions, Application, Discard, Host, WindowKind, MAIN_COMMANDS,
+    session_key, AppOptions, Application, Discard, Host, ShareLink, WindowKind, MAIN_COMMANDS,
     PREVIEW_COMMANDS, RANKING_COMMANDS, TEMPLATES_COMMANDS,
 };
 use mixliner_lib::capture::{CaptureError, Clip, Scale};
@@ -78,6 +78,8 @@ struct HostState {
     open_choice: Option<String>,
     fail_capture: bool,
     copied_images: Vec<Vec<u8>>,
+    fail_copy_image: bool,
+    composers: Vec<String>,
     opened_folders: Vec<String>,
     fail_open_folder: bool,
     revealed_files: Vec<String>,
@@ -260,8 +262,13 @@ impl Host for FakeHost {
 
     fn copy_image(&self, png: &[u8]) -> std::io::Result<()> {
         self.run_hook();
-        self.with(|s| s.copied_images.push(png.to_vec()));
-        Ok(())
+        self.with(|s| {
+            if s.fail_copy_image {
+                return Err(std::io::Error::other("no clipboard"));
+            }
+            s.copied_images.push(png.to_vec());
+            Ok(())
+        })
     }
 
     fn open_folder(&self, path: &str) -> std::io::Result<()> {
@@ -293,6 +300,17 @@ impl Host for FakeHost {
                 return Err(std::io::Error::other("no browser"));
             }
             s.opened_urls.push(url);
+            Ok(())
+        })
+    }
+
+    fn open_composer(&self, link: &ShareLink) -> std::io::Result<()> {
+        self.run_hook();
+        self.with(|s| {
+            if s.fail_open_url {
+                return Err(std::io::Error::other("no browser"));
+            }
+            s.composers.push(link.as_str().to_string());
             Ok(())
         })
     }
@@ -523,8 +541,8 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 fn dispatch_matches_command_lists() {
     let env = Env::new();
     assert_eq!(MAIN_COMMANDS.len(), 20);
-    assert_eq!(PREVIEW_COMMANDS.len(), 13);
-    assert_eq!(RANKING_COMMANDS.len(), 7);
+    assert_eq!(PREVIEW_COMMANDS.len(), 15);
+    assert_eq!(RANKING_COMMANDS.len(), 9);
     assert_eq!(TEMPLATES_COMMANDS.len(), 12);
     for name in MAIN_COMMANDS {
         assert!(
@@ -551,8 +569,9 @@ fn dispatch_matches_command_lists() {
             env.app.dispatch(WindowKind::Main, name, &[]).is_none(),
             "{name}"
         );
-        assert!(
-            env.app.dispatch(WindowKind::Preview, name, &[]).is_none(),
+        assert_eq!(
+            env.app.dispatch(WindowKind::Preview, name, &[]).is_some(),
+            matches!(*name, "open_share_composer" | "copy_share_text"),
             "{name}"
         );
     }
@@ -2149,6 +2168,97 @@ fn clip_pixel_ratio_is_only_a_hint() {
         let last = p.env.host.with(|st| st.captures.last().copied()).unwrap();
         assert_eq!(last.1.pixel_ratio, expected, "{ratio}");
     }
+}
+
+#[test]
+fn social_composer_only_sends_the_edited_text_and_leaves_the_clipboard_alone() {
+    let p = PreviewEnv::new();
+    p.open();
+    p.set_open(true);
+    let app = p.app();
+    let text = "架空の夜 🎧 + 100% &url=https://example.invalid/\n#Mixliner #セットリスト";
+    let options = json!({"service":"x", "text":text});
+    p.env.host.with(|s| {
+        s.fail_copy_image = true;
+        s.fail_open_url = true;
+    });
+    assert_eq!(app.open_share_composer(&options)["reason"], "share_failed");
+    p.env.host.with(|s| s.fail_open_url = false);
+    assert_eq!(app.open_share_composer(&options), json!({"ok": true}));
+    let link = p.env.host.with(|s| {
+        assert!(s.captures.is_empty());
+        assert!(s.copied_images.is_empty());
+        assert!(s.copied.is_empty());
+        assert_eq!(s.composers.len(), 1);
+        s.composers[0].clone()
+    });
+    assert!(link.starts_with("https://x.com/intent/tweet?text="));
+    let url = tauri::Url::parse(&link).unwrap();
+    assert_eq!(
+        url.query_pairs().collect::<Vec<_>>(),
+        [("text".into(), text.into())]
+    );
+    assert!(url.fragment().is_none());
+
+    assert_eq!(app.copy_preview_image(&clip_args())["reason"], "clipboard");
+    p.env.host.with(|s| s.fail_copy_image = false);
+    assert_eq!(app.copy_preview_image(&clip_args())["ok"], true);
+    p.env.host.with(|s| {
+        assert_eq!(s.composers, [link]);
+        assert_eq!(s.copied_images, [PNG_BYTES.to_vec()]);
+    });
+}
+
+#[test]
+fn social_text_can_be_copied_without_opening_a_browser_or_capturing_an_image() {
+    let env = Env::new();
+    let text = "  架空の夜 🎧\n\n#Mixliner #セットリスト";
+    for window in [WindowKind::Preview, WindowKind::Ranking] {
+        let result = env.app.dispatch(window, "copy_share_text", &[json!(text)]);
+        assert_eq!(result, Some(json!({"ok": true})));
+    }
+    for window in [WindowKind::Main, WindowKind::Templates] {
+        for name in ["copy_share_text", "open_share_composer"] {
+            assert!(env.app.dispatch(window, name, &[]).is_none());
+        }
+    }
+    env.host.with(|s| {
+        assert_eq!(s.copied, [text, text]);
+        assert!(s.copied_images.is_empty());
+        assert!(s.capture_windows.is_empty());
+        assert!(s.composers.is_empty());
+    });
+}
+
+#[test]
+fn invalid_social_drafts_do_not_change_the_clipboard_or_open_a_link() {
+    let env = Env::new();
+    for share in [
+        Value::Null,
+        json!({"service":"x"}),
+        json!({"service":"https://example.invalid/", "text":"test"}),
+        json!({"service":"bluesky", "text":123}),
+        json!({"service":"x", "text":"a\0b"}),
+    ] {
+        assert_eq!(env.app.open_share_composer(&share)["reason"], "bad_request");
+    }
+    let long = json!({"service":"x", "text":"長".repeat(4000)});
+    assert_eq!(
+        env.app.open_share_composer(&long)["reason"],
+        "share_too_long"
+    );
+    for value in [Value::Null, json!("  "), json!(123), json!("a\0b")] {
+        assert_eq!(env.app.copy_share_text(&value)["reason"], "bad_request");
+    }
+    assert_eq!(
+        env.app.copy_share_text(&json!("長".repeat(11000)))["reason"],
+        "share_too_long"
+    );
+    env.host.with(|s| {
+        assert!(s.copied.is_empty());
+        assert!(s.copied_images.is_empty());
+        assert!(s.composers.is_empty());
+    });
 }
 
 #[test]
@@ -4731,18 +4841,21 @@ fn ranking_window_accepts_only_ranking_commands() {
     let env = Env::new();
     for name in RANKING_COMMANDS {
         assert!(!MAIN_COMMANDS.contains(name), "{name}");
-        assert!(!PREVIEW_COMMANDS.contains(name), "{name}");
+        // 投稿文を扱う 2 つだけはセトリと共通。画像の撮影は別々の窓に限定する。
+        let shared = matches!(*name, "open_share_composer" | "copy_share_text");
+        assert_eq!(PREVIEW_COMMANDS.contains(name), shared, "{name}");
         assert!(
             env.app
                 .dispatch(WindowKind::Main, name, &[json!({})])
                 .is_none(),
             "{name} がメインから呼べる"
         );
-        assert!(
+        assert_eq!(
             env.app
                 .dispatch(WindowKind::Preview, name, &[json!({})])
-                .is_none(),
-            "{name} がセトリ編集から呼べる"
+                .is_some(),
+            shared,
+            "{name} のセトリ編集からの呼び出し"
         );
     }
     for name in ["get_status", "list_tracks", "get_preview", "open_preview"] {
@@ -5185,6 +5298,45 @@ fn copy_ranking_text_copies_the_top_entries() {
 
 fn ranking_clip() -> Value {
     json!({"clip": {"x": 0, "y": 0, "width": 800, "height": 600}, "scale": 1})
+}
+
+#[test]
+fn rewind_draft_and_individual_copies_work_independently() {
+    let env = Env::new();
+    env.app.get_ranking(&json!({"period":"2026"}));
+    env.host.with(|s| {
+        s.ranking_open = true;
+        s.fail_capture = true;
+    });
+    let options = json!({"service":"bluesky","text":"#MixlinerRewind"});
+    let result = env
+        .app
+        .dispatch(WindowKind::Ranking, "open_share_composer", &[options]);
+    assert_eq!(result, Some(json!({"ok": true})));
+    env.host.with(|s| {
+        assert!(s.ranking_captures.is_empty());
+        assert!(s.copied.is_empty());
+        assert!(s.copied_images.is_empty());
+    });
+    assert_eq!(
+        env.app.copy_ranking_image(&panorama(json!(2)))["reason"],
+        "capture_failed"
+    );
+    env.host.with(|s| s.fail_capture = false);
+    for part in [1, 2, 3, 0] {
+        assert_eq!(
+            env.app.copy_ranking_image(&panorama(json!(part)))["ok"],
+            true
+        );
+    }
+    env.host.with(|s| {
+        assert_eq!(s.copied_images.len(), 4);
+        assert_eq!(
+            s.composers,
+            ["https://bsky.app/intent/compose?text=%23MixlinerRewind"]
+        );
+        assert!(s.opened_urls.is_empty());
+    });
 }
 
 #[test]
@@ -6048,6 +6200,8 @@ fn combined_rewind_counts_each_play_and_keeps_main_history_and_its_exports() {
     let all = app.get_ranking(&options);
     assert_eq!(all["ok"], true, "{all}");
     assert_eq!(all["current"], "rekordbox");
+    let initial = app.get_ranking(&json!({"period":"2026", "sources":"saved"}));
+    assert_eq!(initial, all);
     assert_eq!(all["years"], json!([2026, 2025]));
     assert_eq!(all["histories"].as_array().unwrap().len(), 4);
     let detail = all["breakdown"].as_array().unwrap();
@@ -6180,12 +6334,20 @@ fn combined_rewind_does_not_silently_drop_unreadable_or_duplicate_sources() {
             "bad_request"
         );
     }
+    assert_eq!(
+        app.get_ranking(&json!({"sources":"invalid"}))["reason"],
+        "bad_request"
+    );
     let absent = app.get_ranking(&json!({"sources":["virtualdj","serato"]}));
     assert_eq!(absent["failedSource"], "Serato");
     assert_eq!(absent["reason"], "history_missing");
     fs::write(folder.join("History/2026-11-01.m3u"), [0xff, 0xff]).unwrap();
     let failed = app.get_ranking(&options);
     assert_eq!(failed["failedSource"], "VirtualDJ");
+    assert_eq!(
+        app.get_ranking(&json!({"period":"2026","sources":"saved"})),
+        failed
+    );
     assert_eq!(failed["reason"], "history_unreadable");
     assert!(failed.get("playCount").is_none());
     assert_eq!(app.open_ranking_day(first)["ok"], true);
@@ -6203,6 +6365,64 @@ fn combined_rewind_does_not_silently_drop_unreadable_or_duplicate_sources() {
 }
 
 #[test]
+fn rewind_remembers_manual_selection_across_restarts_and_can_return_to_all_or_main() {
+    let env = Env::new();
+    let vdj = env.root.join("vdj");
+    common::build_virtualdj(&vdj);
+    let missing = env.root.join("absent");
+    let reopen = || env.with_files(&env.db, &missing, Some(vdj.clone()));
+    let initial = json!({"period":"2026", "sources":"saved"});
+    let app = reopen();
+    assert_eq!(
+        app.get_ranking(&initial)["selectedSources"],
+        json!(["rekordbox", "virtualdj"])
+    );
+    let vdj_only = json!({"period":"2026", "sources":["virtualdj"], "rememberSources":true});
+    assert_eq!(app.get_ranking(&vdj_only)["saved"], true);
+    assert_eq!(app.get_status()["history"], "rekordbox");
+    // 期間変更・F5 と失敗した変更では選択を書き換えない。
+    app.get_ranking(&json!({"period":"2025","sources":["rekordbox"],"refresh":true}));
+    assert_eq!(
+        app.get_ranking(&json!({"sources":["serato"], "rememberSources":true}))["ok"],
+        false
+    );
+    drop(app);
+
+    let unavailable = env
+        .with_files(&env.db, &missing, None)
+        .get_ranking(&initial);
+    assert_eq!(unavailable["reason"], "history_missing");
+    assert_eq!(unavailable["selectedSources"], json!(["virtualdj"]));
+    let app = reopen();
+    let restored = app.get_ranking(&initial);
+    assert_eq!(restored["selectedSources"], json!(["virtualdj"]));
+    assert_eq!(restored["playCount"], 10);
+    assert_eq!(
+        app.get_ranking(&json!({"period":"2026","rememberSources":true}))["saved"],
+        true
+    );
+    drop(app);
+    let app = reopen();
+    assert_eq!(
+        app.get_ranking(&initial)["breakdown"][0]["source"],
+        "rekordbox"
+    );
+    assert_eq!(app.open_history(&json!("virtualdj"))["ok"], true);
+    assert_eq!(
+        app.get_ranking(&initial)["breakdown"][0]["source"],
+        "virtualdj"
+    );
+    let all = json!({"period":"2026","sources":["virtualdj","rekordbox"],"rememberSources":true});
+    assert_eq!(app.get_ranking(&all)["saved"], true);
+    drop(app);
+    common::build_traktor(&env.root.join("ni"), "4.6.0", 10);
+    assert_eq!(
+        reopen().get_ranking(&initial)["selectedSources"],
+        json!(["rekordbox", "virtualdj", "traktor"])
+    );
+}
+
+#[test]
 fn combined_rewind_never_counts_an_import_alongside_its_original() {
     let env = Env::new();
     let folder = export_month(&env, "2026-11");
@@ -6210,7 +6430,26 @@ fn combined_rewind_never_counts_an_import_alongside_its_original() {
     let result = env.app.get_ranking(&json!({"period":"2026"}));
     assert_eq!(result["fromBundle"], true);
     assert_eq!(result["histories"], json!([]));
+    assert_eq!(
+        env.app
+            .get_ranking(&json!({"period":"2026", "sources":"saved"})),
+        result
+    );
     assert_eq!(result["breakdown"], json!([]));
+    assert_eq!(
+        env.app
+            .set_settings(&json!({"rewindSources":["virtualdj"]}))["ok"],
+        true
+    );
+    assert_eq!(
+        env.app
+            .get_ranking(&json!({"period":"2026","sources":"saved","rememberSources":true})),
+        result
+    );
+    assert_eq!(
+        env.app.get_settings()["settings"]["rewindSources"],
+        json!(["virtualdj"])
+    );
     assert_eq!(
         env.app.get_ranking(&json!({"sources":["rekordbox"]}))["reason"],
         "source_changed"

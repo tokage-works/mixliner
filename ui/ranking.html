@@ -22,6 +22,7 @@
           <button type="button" id="copy-text" hidden>テキストをコピー</button>
           <button type="button" id="copy-image" disabled>横長でコピー</button>
           <button type="button" id="save-image" disabled>横長で保存…</button>
+          <button type="button" id="share-image" aria-haspopup="dialog" title="投稿文を編集し、画像を 1 枚ずつコピーできます。ここでは投稿されません。" disabled>SNS 投稿の準備…</button>
           <button type="button" id="save-set" class="primary" title="選んだ場所に新しいフォルダを作り、3 枚の PNG を保存します" disabled>3 枚まとめて保存…</button>
         </div>
       </div>
@@ -172,7 +173,7 @@
           <label class="choice"><input type="checkbox" id="sources-all" />すべて選択</label>
           <div id="sources-list"></div>
         </fieldset>
-        <p class="note">複数選ぶと、曲名とアーティストが同じ曲をソフト間でまとめます。メインの一覧はそのままです。</p>
+        <p class="note">曲名とアーティストが同じ曲をソフト間でまとめます。次回も選んだ履歴を使います。</p>
         <div class="dialog-actions">
           <button type="button" id="sources-main">メインに合わせる</button>
           <button type="button" id="sources-cancel">キャンセル</button>
@@ -203,6 +204,7 @@
 
     <div id="toast" class="toast" role="status" hidden></div>
     <script src="common.js"></script>
+    <script src="share.js"></script>
     <script src="calendar.js"></script>
     <script src="rewind-art.js"></script>
     <script src="ranking.js"></script>

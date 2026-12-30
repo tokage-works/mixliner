@@ -199,6 +199,31 @@ fn preview_js_parses() {
 }
 
 #[test]
+fn posting_drafts_and_tags() {
+    node_check("share.js");
+    let called = called_names(&read_ui("share.js"));
+    assert!(called.contains("open_share_composer"));
+    assert!(called.contains("copy_share_text"));
+    for allowed in [PREVIEW_COMMANDS, RANKING_COMMANDS] {
+        assert!(outside_allowed(&called, allowed).is_empty());
+    }
+    for (page, script) in [
+        ("preview.html", "preview.js"),
+        ("ranking.html", "ranking.js"),
+    ] {
+        let scripts = script_srcs(&read_ui(page));
+        let share = scripts.iter().position(|name| name == "share.js").unwrap();
+        let own = scripts.iter().position(|name| name == script).unwrap();
+        assert!(
+            share < own,
+            "{page} で share.js を {script} より前に読みます"
+        );
+    }
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/share.test.mjs");
+    run_node("--test", script);
+}
+
+#[test]
 fn ranking_js_parses() {
     node_check("calendar.js");
     node_check("rewind-art.js");

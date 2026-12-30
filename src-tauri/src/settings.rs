@@ -140,6 +140,37 @@ impl HistorySource {
     }
 }
 
+/// Rewind の集計対象。初期値の「すべて」は、後から見つかったソフトも含む。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RewindSources {
+    All,
+    Main,
+    Only(Vec<HistorySource>),
+}
+
+impl RewindSources {
+    pub fn parse_list(value: &Value) -> Option<Vec<HistorySource>> {
+        let values = value.as_array().filter(|a| !a.is_empty() && a.len() <= 4)?;
+        let mut sources = Vec::new();
+        for value in values {
+            let source = HistorySource::parse(value.as_str()?)?;
+            if sources.contains(&source) {
+                return None;
+            }
+            sources.push(source);
+        }
+        Some(sources)
+    }
+
+    fn parse(value: &Value) -> Option<Self> {
+        match value.as_str() {
+            Some("all") => Some(Self::All),
+            Some("main") => Some(Self::Main),
+            _ => Self::parse_list(value).map(Self::Only),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PreviewLayout {
     /// 隠す列の id。None ならテンプレートの既定（mixliner:hidden）を使う
@@ -197,6 +228,7 @@ pub struct Settings {
     pub rewind_heatmap: HeatmapUnit,
     /// Rewind の 1 枚目に DJ した回数を入れる
     pub rewind_djs: bool,
+    pub rewind_sources: RewindSources,
     /// 年末年始に Rewind を開いた、最後の年（その年の「Rewind 2026」の色を戻すため。app/ranking.rs の open_ranking）
     pub rewind_seen_year: Option<i32>,
     /// 画面のテーマ
@@ -246,6 +278,18 @@ impl Settings {
             "rewindSeenYear".to_string(),
             self.rewind_seen_year.map_or(Value::Null, Value::from),
         );
+        match &self.rewind_sources {
+            RewindSources::All => {}
+            RewindSources::Main => {
+                map.insert("rewindSources".to_string(), text("main"));
+            }
+            RewindSources::Only(sources) => {
+                map.insert(
+                    "rewindSources".to_string(),
+                    Value::Array(sources.iter().map(|source| text(source.as_str())).collect()),
+                );
+            }
+        }
         map.insert("theme".to_string(), text(self.theme.as_str()));
         if let Some(value) = self.traktor_delay {
             map.insert("traktorDelay".to_string(), Value::from(value));
@@ -307,6 +351,7 @@ pub fn default_settings() -> Settings {
         ranking_count: RANKING_COUNTS[0],
         rewind_heatmap: HeatmapUnit::default(),
         rewind_djs: false,
+        rewind_sources: RewindSources::All,
         rewind_seen_year: None,
         theme: ThemeChoice::default(),
         history_source: None,
@@ -475,6 +520,9 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
     }
     if let Some(shown) = raw.get("rewindDjs").and_then(Value::as_bool) {
         result.rewind_djs = shown;
+    }
+    if let Some(sources) = raw.get("rewindSources").and_then(RewindSources::parse) {
+        result.rewind_sources = sources;
     }
     if let Some(year) = raw
         .get("rewindSeenYear")
@@ -974,6 +1022,28 @@ mod tests {
             normalize(&json!({"keyNotation": "alphanumeric"}), &base).key_notation,
             "alphanumeric"
         );
+    }
+
+    #[test]
+    fn rewind_sources_preserve_the_choice_and_reject_invalid_lists() {
+        let mut base = default_settings();
+        assert_eq!(base.rewind_sources, RewindSources::All);
+        for value in [json!("main"), json!(["serato", "traktor"]), json!("all")] {
+            let got = normalize(&json!({"rewindSources": value}), &base);
+            assert_eq!(got.rewind_sources, RewindSources::parse(&value).unwrap());
+            assert_eq!(normalize(&got.to_json(), &default_settings()), got);
+            base = got;
+        }
+        base.rewind_sources = RewindSources::Main;
+        for value in [
+            json!([]),
+            json!(["serato", "serato"]),
+            json!(["x"]),
+            json!("saved"),
+            Value::Null,
+        ] {
+            assert_eq!(normalize(&json!({"rewindSources":value}), &base), base);
+        }
     }
 
     #[test]

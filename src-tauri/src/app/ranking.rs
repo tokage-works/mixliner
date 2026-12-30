@@ -30,7 +30,9 @@ use crate::ranking::{
 use crate::rewind::{
     calendar_range, duration_text, rewind_with_delays, HeatmapUnit, NameCount, Play, Rewind,
 };
-use crate::settings::{clean_dj_name, HistorySource, RANKING_COUNTS, REWIND_BACKGROUNDS};
+use crate::settings::{
+    clean_dj_name, HistorySource, RewindSources, RANKING_COUNTS, REWIND_BACKGROUNDS,
+};
 use crate::sync::lock;
 use crate::timing::to_local;
 
@@ -129,43 +131,33 @@ impl Application {
         json!({"year": year, "seen": year.is_some() && settings.rewind_seen_year == year})
     }
 
-    /// 指定がなければメインの履歴を使う。指定時は、見つかったソフトの中だけで選ぶ。
+    /// 初回は保存した選択（既定はすべて）。再集計で 1 つが消えても残りだけで集計しない。
     fn ranking_sources(
         &self,
         options: &Value,
         view: &Origin,
         available: &[HistorySource],
-    ) -> Result<Vec<Origin>, Value> {
-        let Some(values) = options.get("sources") else {
-            return Ok(Vec::new());
-        };
-        if matches!(view, Origin::Bundle(_)) {
-            return Err(fail("source_changed"));
-        }
-        let values = values
-            .as_array()
-            .filter(|a| !a.is_empty() && a.len() <= 4)
-            .ok_or_else(|| fail("bad_request"))?;
-        let mut sources = Vec::new();
-        for value in values {
-            let source = value
-                .as_str()
-                .and_then(HistorySource::parse)
-                .ok_or_else(|| fail("bad_request"))?;
-            if !available.contains(&source) {
-                return Err(read_error("history_missing", Some(source)));
+    ) -> Result<RewindSources, Value> {
+        match options.get("sources") {
+            None => Ok(RewindSources::Main),
+            Some(value) if value == "saved" => {
+                if matches!(view, Origin::Bundle(_)) {
+                    return Ok(RewindSources::Main);
+                }
+                Ok(self.settings().rewind_sources)
             }
-            if sources.contains(&source) {
-                return Err(fail("bad_request"));
+            Some(_) if matches!(view, Origin::Bundle(_)) => Err(fail("source_changed")),
+            Some(value) => {
+                let sources =
+                    RewindSources::parse_list(value).ok_or_else(|| fail("bad_request"))?;
+                if sources.len() == available.len() && sources.iter().all(|s| available.contains(s))
+                {
+                    Ok(RewindSources::All)
+                } else {
+                    Ok(RewindSources::Only(sources))
+                }
             }
-            sources.push(source);
         }
-        // 選んだ順で同時刻の並びや表記が変わらないようにする。
-        Ok(available
-            .iter()
-            .filter(|source| sources.contains(source))
-            .map(|&source| self.resolve_origin(origin_of(source)))
-            .collect())
     }
 
     /// 期間の曲と全期間の記録を読む。選んだソフトを読めなければ、部分的な合計は返さない。
@@ -273,7 +265,7 @@ impl Application {
         } else {
             Vec::new()
         };
-        let mut response = self.get_ranking_impl(options, &view, &available);
+        let mut response = self.ranking_request(options, &view, &available);
         response["histories"] = json!(available
             .iter()
             .map(|&source| { json!({"source":source.as_str(), "label":software(source)}) })
@@ -282,18 +274,58 @@ impl Application {
         sanitize(response)
     }
 
-    fn get_ranking_impl(
+    fn ranking_request(
         &self,
         options: &Value,
         view: &Origin,
         available: &[HistorySource],
     ) -> Value {
+        let remember = options.get("rememberSources") == Some(&Value::Bool(true));
+        let choice = match self.ranking_sources(options, view, available) {
+            Ok(choice) => choice,
+            Err(reason) => return reason,
+        };
+        let sources = match &choice {
+            RewindSources::Main => &[][..],
+            RewindSources::All => available,
+            RewindSources::Only(sources) => sources.as_slice(),
+        };
+        let mut response = self.get_ranking_impl(options, view, available, sources);
+        if !sources.is_empty() {
+            response["selectedSources"] =
+                json!(sources.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+        }
+        // ダイアログで確定し、集計もできたときだけ保存する。取り込んだデータでは変更しない。
+        if remember && view.source().is_some() && response["ok"] == true {
+            let saved = self.update_settings(|state| {
+                state.settings.rewind_sources = choice;
+                Some(())
+            });
+            response["saved"] = json!(matches!(saved, Some(((), true))));
+        }
+        response
+    }
+
+    fn get_ranking_impl(
+        &self,
+        options: &Value,
+        view: &Origin,
+        available: &[HistorySource],
+        sources: &[HistorySource],
+    ) -> Value {
         let settings = self.settings();
         let zone = settings.display_time_zone.as_str();
-        let selected = match self.ranking_sources(options, view, available) {
-            Ok(list) => list,
-            Err(error) => return error,
-        };
+        for &source in sources {
+            if !available.contains(&source) {
+                return read_error("history_missing", Some(source));
+            }
+        }
+        // 選んだ順で同時刻の並びや表記が変わらないようにする。
+        let selected: Vec<_> = available
+            .iter()
+            .filter(|source| sources.contains(source))
+            .map(|&source| self.resolve_origin(origin_of(source)))
+            .collect();
         let origins = if selected.is_empty() {
             std::slice::from_ref(view)
         } else {

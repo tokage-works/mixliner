@@ -77,6 +77,7 @@ pub fn traktor_root() -> Option<PathBuf> {
 /// 開発時のコピー先のフォルダ。指定すると、クリップボードの代わりに
 /// `clipboard.txt`／`clipboard.png` へ書く（使い勝手のテストで、人のクリップボードを上書きしないため）。
 /// エクスプローラーでファイルを見せる代わりに、そのパスを `revealed.txt` へ書く（人の画面に出さないため）。
+/// SNS の投稿画面を開く代わりに、確認用の URL を `share-url.txt` へ書く。
 pub fn dev_clipboard_dir() -> Option<PathBuf> {
     dev_env("MIXLINER_DEV_CLIPBOARD")
         .filter(|value| !value.is_empty())

@@ -29,7 +29,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-use crate::app::{AppOptions, Application, Discard, Host, WindowKind};
+use crate::app::{AppOptions, Application, Discard, Host, ShareLink, WindowKind};
 use crate::capture::{self, CaptureError, Clip, Scale};
 use crate::runtime::{self, WINDOW_TITLE};
 use crate::settings::ThemeChoice;
@@ -570,6 +570,13 @@ impl Host for TauriHost {
         shell_open(url)
     }
 
+    fn open_composer(&self, link: &ShareLink) -> std::io::Result<()> {
+        match runtime::dev_clipboard_dir() {
+            Some(dir) => json_file::write_file_atomic(dir.join("share-url.txt"), link.as_str()),
+            None => shell_open(link.as_str()),
+        }
+    }
+
     fn set_theme(&self, theme: ThemeChoice) {
         *self.theme.lock().unwrap_or_else(PoisonError::into_inner) = theme;
         let Some(handle) = self.handle.get() else {
@@ -847,6 +854,8 @@ commands!(
     open_library,
     delete_library,
     open_link,
+    open_share_composer,
+    copy_share_text,
     quit,
     get_preview,
     update_preview_layout,

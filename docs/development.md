@@ -116,7 +116,7 @@ debug 版だけが読む。`npm run build` で作った exe では無視する�
 | `MIXLINER_DEV_TRAKTOR` | `Traktor 4.x.y` の各フォルダを置く親（`Native Instruments` 相当） |
 | `MIXLINER_DEV_SERATO_DB` | 読む Serato の DB のパス。無くて `MIXLINER_DEV_DB_PATH` があるときは、この PC の Serato の履歴を出さない |
 | `MIXLINER_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
-| `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く。エクスプローラーでファイルを示す代わりに、そのパスを `revealed.txt` へ書く（使い勝手のテストで使う） |
+| `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く。エクスプローラーでファイルを示す代わりに、そのパスを `revealed.txt` へ書く。SNS の投稿画面を開く代わりに、本文入りの URL を `share-url.txt` へ書く。架空のデータで確認する |
 
 ## 履歴のキャッシュを確かめる
 

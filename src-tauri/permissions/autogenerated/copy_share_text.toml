@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-share-text"
+description = "Enables the copy_share_text command without any pre-configured scope."
+commands.allow = ["copy_share_text"]
+
+[[permission]]
+identifier = "deny-copy-share-text"
+description = "Denies the copy_share_text command without any pre-configured scope."
+commands.deny = ["copy_share_text"]

@@ -11,6 +11,8 @@
     "allow-update-preview-layout",
     "allow-save-preview-image",
     "allow-copy-preview-image",
+    "allow-open-share-composer",
+    "allow-copy-share-text",
     "allow-freeze-preview",
     "allow-save-preview-html",
     "allow-edit-preview",
