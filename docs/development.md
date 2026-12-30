@@ -112,9 +112,17 @@ debug 版だけが読む。`npm run build` で作った exe では無視する�
 |---|---|
 | `MIXLINER_DEV_DB_PATH` | 読む DB のパス（架空の DB など） |
 | `MIXLINER_DEV_PLAIN_DB` | `1` なら、暗号化していない DB として開く |
+| `MIXLINER_DEV_VIRTUALDJ` | VirtualDJ のホーム。指定時は同じ場所の `database.xml` だけを使い、曲のドライブは探さない |
+| `MIXLINER_DEV_TRAKTOR` | `Traktor 4.x.y` の各フォルダを置く親（`Native Instruments` 相当） |
 | `MIXLINER_DEV_SERATO_DB` | 読む Serato の DB のパス。無くて `MIXLINER_DEV_DB_PATH` があるときは、この PC の Serato の履歴を出さない |
 | `MIXLINER_DEV_USER_DATA` | 設定などの保存先。WebView2 の保存先は、この値に `-wv2` を付けたフォルダになる |
 | `MIXLINER_DEV_CLIPBOARD` | コピーの書き先のフォルダ。指定すると、クリップボードの代わりに `clipboard.txt`（文字）と `clipboard.png`（画像）へ書く。エクスプローラーでファイルを示す代わりに、そのパスを `revealed.txt` へ書く（使い勝手のテストで使う） |
+
+## 履歴のキャッシュを確かめる
+
+- 通常は `%LOCALAPPDATA%\mixliner\cache\history.sqlite3` に作る。`MIXLINER_DEV_USER_DATA` で別の保存先を指定すると、その下の `cache\history.sqlite3` を使う。テストやデモでは DJ ソフトのフォルダと分ける。
+- `cache_db.rs` が専用の SQLite を開き、`sql/cache/` の SQL だけで更新する。既存の `rusqlite` を使い、DJ ソフトの読み取り専用接続を渡さない。`application_id` と `user_version` が合わない DB は使わない。読み取り処理や保存項目を変えたときは `REVISION` を上げる。
+- 同じ架空の履歴を再起動後も使って確認する。F5 で元のファイルを読み直す。終了後にキャッシュを削除し、次の読み取りで再作成できることも確認する。実データのコピーで試す場合、キャッシュにも曲名と記録時刻が入るのでリポジトリ外に置く。
 
 ## デモの DB で起動する
 
@@ -127,14 +135,15 @@ npm run dev:demo -- --reset  # 設定も消してから起動する
 
 ルートの `dev-demo.bat` をダブルクリックしても同じ（引数はそのまま渡す。ドライブ文字は大文字にそろえてから動かす）。
 
-- `%LOCALAPPDATA%\mixliner\demo\db` に平文のデモの DB（`master.db` と `share`、Serato の `serato\master.sqlite`）を毎回作り直し、`MIXLINER_DEV_DB_PATH`、`MIXLINER_DEV_PLAIN_DB=1`、`MIXLINER_DEV_SERATO_DB`、`MIXLINER_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
-- 実際の rekordbox と Serato のフォルダ、設定（`%APPDATA%\mixliner`）、鍵には触れない。
+- `%LOCALAPPDATA%\mixliner\demo\db` に平文のデモの DB（`master.db` と `share`、Serato の `serato\master.sqlite`）を毎回作り直し、`MIXLINER_DEV_DB_PATH`、`MIXLINER_DEV_PLAIN_DB=1`、`MIXLINER_DEV_SERATO_DB`、`MIXLINER_DEV_VIRTUALDJ`、`MIXLINER_DEV_TRAKTOR`、`MIXLINER_DEV_USER_DATA`（`demo\userdata`）を付けて debug 版を起動する（`scripts/dev-demo.mjs`）。
+- 開発用 DB の指定中は、追加の履歴には明示した読み取り先だけを使う。VirtualDJ と Traktor の実ファイルで確かめる場合も、それぞれ必要なファイルだけを作業用フォルダにコピーして指定する。
 - 中身は、テストと同じ架空の DB（2026/10/31、2026/11/01 の回。長い曲名、アートワークの無い曲、暗号化された曲名などの端の場合）に、アートワークつきのデモの回を足したもの。作るのは `src-tauri/examples/demo_db.rs`（中身は `src-tauri/tests/common/mod.rs` の `build_demo`）。
   - 2026/11/26 の 10 曲と、前の月の 2026/10/12 の 6 曲（月の切り替えの確かめ用）。
   - よく掛けた曲の順位の確かめ用の 8 回（2025 年と 2026 年に 4 回ずつ。どれも 20 分に満たないので、Rewind の DJ した回数には入らない）。
+  - `virtualdj` には架空の 10 回の再生と曲情報（`build_virtualdj`）、`ni` には Traktor 4.6.0 の架空の 3 回の再生（`build_traktor`）を作る。どちらも補正後の 1 曲目は日本時間で前月に入る。
   - Serato の履歴は 3 回（2025/12/20、2026/10/03、2026/11/28）。中身は `build_serato`。
   - 曲の長さは 4〜8 分のまま、実際にかけた長さ（次の曲までの間隔）は 1〜2 分半にしている。
-- rekordbox の「再生時間設定」は読めないので、補正は 0 秒になる。変えるときは設定の画面で指定する。
+- rekordbox の「再生時間設定」を読めなければ、補正は 0 秒になる。変えるときは設定の画面で指定する。
 
 ## 架空の DB
 

@@ -23,6 +23,66 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::runtime::{self, WINDOW_TITLE};
 use crate::settings::ThemeChoice;
 
+/// DJ ソフトが更新・差し替えを続けられるよう、共有はすべて許す。
+pub(crate) fn open_history_file(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0)
+        .open(path)
+}
+
+/// 履歴を読んだだけで、割り当て済みのネットワークドライブに接続しない。
+pub(crate) fn local_drive(letter: char) -> bool {
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    use windows::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
+    let root = HSTRING::from(format!(r"{letter}:\"));
+    matches!(
+        unsafe { GetDriveTypeW(&root) },
+        DRIVE_FIXED | DRIVE_REMOVABLE
+    )
+}
+
+pub(crate) fn documents() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{
+        FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DONT_VERIFY,
+    };
+    // Windows が返した文字列を所有する値に写し、元を解放する。フォルダの作成は頼まない。
+    unsafe {
+        let path = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DONT_VERIFY, None).ok()?;
+        let result = path.to_string().ok().map(std::path::PathBuf::from);
+        windows::Win32::System::Com::CoTaskMemFree(Some(path.0.cast()));
+        result
+    }
+}
+
+pub(crate) fn virtualdj_home() -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Registry::RRF_RT_REG_SZ;
+    let mut buf = vec![0u16; 32768];
+    let mut size = (buf.len() * 2) as u32;
+    // size はバイト数。REG_SZ の終端までを使う。
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(r"Software\VirtualDJ"),
+            &HSTRING::from("HomeFolder"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if result != ERROR_SUCCESS {
+        return None;
+    }
+    let end = buf.iter().position(|&v| v == 0)?;
+    let path = std::path::PathBuf::from(String::from_utf16(&buf[..end]).ok()?);
+    (path.is_absolute() && path.is_dir()).then_some(path)
+}
+
 /// 閉じたウィンドウのプロセスが後始末で残る時間の上限
 pub const PREVIOUS_EXIT_TIMEOUT: Duration = Duration::from_secs(12);
 /// WebView2 の一時データを消すのを待つ時間の上限

@@ -186,3 +186,59 @@ test("DJ 名が空なら画像の保存・コピーでだけ尋ね、キャン�
     ["copy_ranking_image", 2],
   ]);
 });
+
+test("Rewind の集計対象は期間変更と再読込で保ち、読み取れなければ前の結果を表示する", async () => {
+  const requests = [];
+  const messages = [];
+  const nodes = new Map();
+  const ui = {
+    COMMON_REASONS: {},
+    newestOnly: (fn) => fn,
+    onReady: () => {},
+    setTimeout, clearTimeout,
+    $: (id) => {
+      if (!nodes.has(id)) nodes.set(id, {});
+      return nodes.get(id);
+    },
+    reasonText: (reason) => reason,
+    showToast: (...args) => messages.push(args),
+    call: async (method, options) => {
+      assert.equal(method, "get_ranking");
+      requests.push(JSON.parse(JSON.stringify(options)));
+      if (options.sources?.includes("serato")) {
+        return { ok: false, reason: "io_error", failedSource: "Serato" };
+      }
+      return {
+        ok: true, period: options.period, source: (options.sources || ["main"]).join(","),
+        art: {}, histories: [{ source: "rekordbox" }, { source: "traktor" }],
+        entries: [], breakdown: [],
+      };
+    },
+  };
+  const current = runInNewContext(read("ranking.js") + "\nstate", ui);
+  for (const fn of ["renderControls", "renderEntries", "renderSummary", "renderArt", "renderFields", "resizePreview", "prepareArt"]) {
+    ui[fn] = () => {};
+  }
+  const selected = ["rekordbox", "traktor"];
+  await ui.load();
+  await ui.load(undefined, selected);
+  await ui.load("2025");
+  await ui.load(undefined, current.sources, true);
+  const visible = current.data;
+  await ui.load("2026", ["serato", "traktor"]);
+  assert.equal(current.data, visible);
+  assert.deepEqual(current.sources, selected);
+  assert.equal(ui.$("period").value, "2025");
+  assert.match(messages[0][0], /Serato/);
+  await ui.load("2026", null);
+  assert.deepEqual(requests, [
+    { period: "auto" },
+    { period: "auto", sources: selected },
+    { period: "2025", sources: selected },
+    { period: "2025", sources: selected, refresh: true },
+    { period: "2026", sources: ["serato", "traktor"] },
+    { period: "2026" },
+  ]);
+  assert.equal(current.sources, null);
+  assert.equal(current.data.source, "main");
+});

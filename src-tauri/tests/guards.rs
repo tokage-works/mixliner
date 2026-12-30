@@ -213,13 +213,20 @@ fn test_modules_are_at_the_end_of_files() {
 
 // ---------------------------------------------------------------- 2. DB を開く場所
 
-/// `Connection::open*` を含むファイル（db.rs 以外）
+/// DJ ソフトの読み取り専用 DB と、Mixliner 専用の固定名のキャッシュだけを許す。
 fn open_violations(sources: &[Src]) -> Vec<String> {
     let open = Regex::new(r"Connection::open\w*").unwrap();
     sources
         .iter()
         .filter(|s| s.name != "rb/db.rs")
-        .flat_map(|s| find_all(&s.name, &s.text, &open))
+        .flat_map(|s| {
+            if s.name == "cache_db.rs" {
+                let other =
+                    non_test(&s.text).replacen("Connection::open_with_flags(&path, flags)", "", 1);
+                return find_all(&s.name, &other, &open);
+            }
+            find_all(&s.name, &s.text, &open)
+        })
         .collect()
 }
 
@@ -255,12 +262,63 @@ fn db_flag_violations(text: &str) -> Vec<String> {
 #[test]
 fn database_is_opened_only_in_db_rs_read_only() {
     let sources = rust_sources();
-    assert_none("DB を開くのは rb/db.rs だけです", open_violations(&sources));
+    assert_none(
+        "履歴 DB を開くのは rb/db.rs だけです",
+        open_violations(&sources),
+    );
     let db = sources.iter().find(|s| s.name == "rb/db.rs").unwrap();
     assert_none(
         "rb/db.rs が読み取り専用になっていません",
         db_flag_violations(non_test(&db.text)),
     );
+}
+
+#[test]
+fn only_the_private_cache_can_use_a_writable_connection() {
+    let sources = rust_sources();
+    for source in &sources {
+        let code = non_test(&source.text);
+        if source.name != "cache_db.rs" {
+            for marker in ["SQLITE_OPEN_READ_WRITE", "SQLITE_OPEN_CREATE", "sql/cache/"] {
+                assert!(!code.contains(marker), "{}: {marker}", source.name);
+            }
+            continue;
+        }
+        for marker in [
+            "history_cache_dir(user_data)",
+            "paths_overlap(",
+            "folder.join(FILENAME)",
+            "const FILENAME: &str = \"history.sqlite3\";",
+            "Connection::open_with_flags(&path, flags)",
+            "SQLITE_OPEN_NOFOLLOW",
+            "application_id",
+            "user_version",
+        ] {
+            assert!(code.contains(marker), "{marker}");
+        }
+        for marker in [
+            "SQLITE_OPEN_URI",
+            "master.db",
+            "master.sqlite",
+            "open_database(",
+            "DbSource",
+        ] {
+            assert!(!code.contains(marker), "{marker}");
+        }
+    }
+    for file in ["init.sql", "store.sql", "forget.sql"] {
+        let sql = std::fs::read_to_string(manifest().join("sql/cache").join(file)).unwrap();
+        assert!(sql.contains("cache_entry"));
+        for word in [
+            "ATTACH",
+            "DETACH",
+            "MASTER.DB",
+            "MASTER.SQLITE",
+            "LOAD_EXTENSION",
+        ] {
+            assert!(!sql.to_ascii_uppercase().contains(word), "{file}: {word}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 3. 標準出力
@@ -955,6 +1013,7 @@ const WRITE_FILES: &[&str] = &[
     "app/mod.rs",
     "app/ranking.rs",
     "app/template_manager.rs",
+    "cache_db.rs",
     "host.rs",
     "json_file.rs",
     "logs.rs",
@@ -1154,6 +1213,11 @@ fn open_checks_detect_violations() {
         let bad = [src("rb/db.rs", ""), src("other.rs", call)];
         assert_eq!(open_violations(&bad).len(), 1, "{call}");
     }
+    let wrong_cache = [src(
+        "cache_db.rs",
+        "Connection::open_with_flags(from_user, flags)",
+    )];
+    assert_eq!(open_violations(&wrong_cache).len(), 1);
     let good_db = "Connection::open_with_flags(u, f) mode=ro immutable=1 SQLITE_OPEN_READ_ONLY";
     assert!(db_flag_violations(good_db).is_empty());
     for extra in [

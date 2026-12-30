@@ -5,7 +5,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 const source = readFileSync(new URL("../../ui/timeline.js", import.meta.url), "utf8");
-const { trackBreak, timelineLayout, timelineHit } = runInNewContext(source + "\n({ trackBreak, timelineLayout, timelineHit })");
+const { trackBreak, timelineLayout, timelineHit, selectedPlaySeconds } = runInNewContext(source + "\n({ trackBreak, timelineLayout, timelineHit, selectedPlaySeconds })");
 
 function tracks(times) {
   return times.map(([start, lengthSec], i) => {
@@ -94,4 +94,25 @@ test("曲長がない曲だけを推定する。空の一覧と幅が 0 のと�
   assert.equal(timelineLayout(data, 0).bars.length, 0);
   assert.equal(timelineLayout(tracks([[0, null]]), 480).bars[0].w, 480);
   assert.deepEqual(Array.from(timelineLayout(data, 600).bars, (b) => b.w), [120, 240, 240]);
+});
+
+test("推定プレイ時間は帯を選んだ分だけ足す。重なり、曲間の空白、選択外を含めない", () => {
+  const rows = tracks([[0, 200], [120, 180], [3600, 300], [3780, 200.5]]);
+  rows.forEach((t, i) => { t.id = String(i); });
+  for (const width of [0, 180, 720]) {
+    const { bars } = timelineLayout(rows, width, 45);
+    const total = (...ids) => selectedPlaySeconds(rows, bars, new Set(ids));
+    assert.equal(total("0"), 120);
+    assert.equal(total("1"), 180);
+    assert.equal(total("0", "2", "3"), 500.5);
+    assert.equal(total("0", "1", "2", "3"), 680.5);
+    assert.equal(total(), 0);
+  }
+});
+
+test("長さが不明なら帯と同じ間隔の見積もりを使う", () => {
+  const rows = tracks([[0, null], [125, null], [305, null]]);
+  rows.forEach((t, i) => { t.id = String(i); });
+  const { bars } = timelineLayout(rows, 640);
+  assert.equal(selectedPlaySeconds(rows, bars, new Set(["0", "2"])), 305);
 });

@@ -494,13 +494,13 @@ impl Host for TauriHost {
         self.ranking_loaded.load(Ordering::SeqCst) && self.window(WindowKind::Ranking).is_some()
     }
 
-    fn show_session(&self, key: &str) -> bool {
+    fn show_session(&self, key: &str, source: Option<&str>) -> bool {
         let Some(main) = self.window(WindowKind::Main) else {
             return false;
         };
         let _ = main.unminimize();
         let _ = main.set_focus();
-        main.eval(open_session_script(key)).is_ok()
+        main.eval(open_session_script(key, source)).is_ok()
     }
 
     fn open_templates(&self, from: WindowKind) -> bool {
@@ -659,10 +659,10 @@ fn theme_script(dark: bool) -> String {
 }
 
 /// メインの画面に、履歴を開くよう知らせる（ui/app.js が受ける）
-fn open_session_script(key: &str) -> String {
+fn open_session_script(key: &str, source: Option<&str>) -> String {
     format!(
         "window.dispatchEvent(new CustomEvent(\"opensession\", {{ detail: {} }}));",
-        serde_json::Value::from(key)
+        serde_json::json!({"key": key, "source": source})
     )
 }
 
@@ -930,9 +930,25 @@ fn build_app(
         dev_db_path: runtime::dev_db_path(),
         dev_plain: runtime::dev_plain_db(),
         serato_db_path: runtime::serato_db_path(),
+        virtualdj_home: runtime::virtualdj_home(),
+        traktor_root: runtime::traktor_root(),
         host: host.clone(),
         key_store: None,
-        env: None,
+        // デモでは実際の rekordbox の設定も読まない。
+        env: runtime::dev_db_path()
+            .filter(|_| runtime::dev_plain_db())
+            .map(|path| {
+                let root = std::path::Path::new(&path)
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .to_string_lossy()
+                    .into_owned();
+                crate::rb::paths::PlatformEnv {
+                    platform: "win32".into(),
+                    home: root.clone(),
+                    app_data: root,
+                }
+            }),
         default_time_zone: crate::timing::system_time_zone(),
     }));
     application.start();

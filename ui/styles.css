@@ -623,7 +623,7 @@ button.rewind-link:hover {
   flex: none;
 }
 
-/* Serato の履歴で、時刻の意味を断る 1 行 */
+/* 履歴を読める時点と開始時刻の補正についての案内 */
 .time-note {
   margin: 0;
   padding: 0 18px 4px;

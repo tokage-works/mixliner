@@ -1,6 +1,6 @@
 # Traktor の再生履歴について分かっていること
 
-Traktor Pro 4.6.0（Windows、DDJ-800 を ASIO で接続、Mixing Mode は Internal）で曲を掛けながら、履歴のフォルダを 0.5 秒ごとに読んで確かめた（2026-12-30）。Mixliner はまだ読まない。
+Traktor Pro 4.6.0（Windows、DDJ-800 を ASIO で接続、Mixing Mode は Internal）で曲を掛けながら、履歴のフォルダを 0.5 秒ごとに読んで確かめた（2026-12-30）。Mixliner はこの形式の履歴を読み込む。
 
 **要点：履歴の `STARTTIME` から `Transport.PlayedStateDelay`（10 秒）を引くと、フェーダーを上げて音が出始めた時刻になる。** 再生ボタンを押した時刻ではない。
 
@@ -80,6 +80,14 @@ Traktor Pro 4.6.0（Windows、DDJ-800 を ASIO で接続、Mixing Mode は Inter
 
 - **0 の行を除いてはいけない。** 22 秒で止めた曲は、メインから音が出ていたのに 0 だった。
 - 残りの 2 行は、エフェクトでメイン出力が無音になっていたときの曲。この曲の再生中は、そのデッキのヘッドホンの CUE がオンだった。CUE と関係がある可能性があるが、確かめていない。
+
+## Mixliner での扱い
+
+- 対象は Windows の Traktor Pro 4。ドキュメントの `Native Instruments` 以下で `Traktor 4.x.y` の版番号を数値で比較し、履歴のある最新版または選んだ版を読む。設定も同じ版から読む。旧版の履歴は合算しない。
+- 1 ファイルを 1 回とする。`PROTOCOL` の再生ごとに曲情報を同一ファイル内で照合する。重複、`PLAYEDPUBLIC=0`、20 秒未満を残す。曲長は `PLAYTIME_FLOAT` を使う。`collection.nml` や音楽ファイルは開かない。
+- 記録は PC の時刻帯で UTC に変換する。夏時間の重複は早い方、欠落は切り替わる前の時差を採用する。演奏当時の時刻帯は復元できない。Mixliner の表示の時刻帯を変更しても記録時刻は変えない。
+- `Traktor Settings.tsi` の `Entry` から `Name="Transport.PlayedStateDelay"` に対応する `Value` だけを読む。既存の出力形式に合わせて最も近い整数秒に丸める。読めないときは 10 秒を仮定する。手動の指定があれば優先する。
+- NML の解析結果と設定の秒数は別々に Mixliner のキャッシュで再利用する。版のフォルダが違うときや、NML の時刻を解釈する PC の時刻帯が変わったときは読み直す。設定のほかの値は保存しない（[決定事項 28](requirements.md)）。
 
 ## 検証が必要なこと
 

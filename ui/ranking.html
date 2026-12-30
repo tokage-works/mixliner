@@ -30,6 +30,7 @@
           期間
           <select id="period"></select>
         </label>
+        <button type="button" id="choose-sources" aria-haspopup="dialog" hidden>集計対象…</button>
         <label id="count-field" class="pv-field" hidden title="テキストに出す数（一覧にはすべての順位を出す）">
           件数
           <select id="count"></select>
@@ -93,6 +94,7 @@
         <p id="rw-none" class="note" hidden>この期間に掛けた曲はありません。</p>
         <dl id="rw-totals" class="rw-totals"></dl>
         <p id="rw-previous" class="note" hidden></p>
+        <p id="rw-breakdown" class="note" hidden></p>
       </header>
 
       <section id="rw-calendar" class="rw-calendar" aria-label="カレンダー">
@@ -162,6 +164,22 @@
         <tbody id="rank-body"></tbody>
       </table>
     </section>
+
+    <dialog id="sources-dialog" class="dialog" aria-labelledby="sources-title">
+      <form method="dialog">
+        <h2 id="sources-title">集計する履歴</h2>
+        <fieldset>
+          <label class="choice"><input type="checkbox" id="sources-all" />すべて選択</label>
+          <div id="sources-list"></div>
+        </fieldset>
+        <p class="note">複数選ぶと、曲名とアーティストが同じ曲をソフト間でまとめます。メインの一覧はそのままです。</p>
+        <div class="dialog-actions">
+          <button type="button" id="sources-main">メインに合わせる</button>
+          <button type="button" id="sources-cancel">キャンセル</button>
+          <button type="submit" id="sources-apply" value="apply" class="primary">集計する</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="dj-dialog" class="dialog" aria-labelledby="dj-title" aria-describedby="dj-note">
       <form method="dialog">

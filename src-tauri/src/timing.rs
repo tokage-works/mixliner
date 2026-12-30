@@ -94,6 +94,30 @@ pub fn is_valid_zone(name: &str) -> bool {
     is_known_zone(name)
 }
 
+/// 時刻帯の書かれていない日時を UTC に変換する。画面の日時と Traktor で共通。
+pub(crate) fn local_to_utc(naive: chrono::NaiveDateTime, zone_name: &str) -> Option<DateTime<Utc>> {
+    use chrono::{LocalResult, TimeZone};
+    let zone = resolve_zone(zone_name);
+    match zone.from_local_datetime(&naive) {
+        LocalResult::Single(local) => Some(local.with_timezone(&Utc)),
+        // 時計が戻る時間帯は、早い方（fold=0）
+        LocalResult::Ambiguous(earliest, _) => Some(earliest.with_timezone(&Utc)),
+        // 時計が進んで存在しない時刻は、進む前のずれで読む（zoneinfo と同じ）
+        LocalResult::None => {
+            let before = naive.checked_sub_signed(TimeDelta::try_hours(3)?)?;
+            let offset = i64::from(
+                zone.from_local_datetime(&before)
+                    .earliest()?
+                    .offset()
+                    .fix()
+                    .local_minus_utc(),
+            );
+            let utc = naive.checked_sub_signed(TimeDelta::try_seconds(offset)?)?;
+            Some(DateTime::from_naive_utc_and_offset(utc, Utc))
+        }
+    }
+}
+
 pub fn to_local(value: DateTime<Utc>, zone_name: &str) -> DateTime<Tz> {
     value.with_timezone(&resolve_zone(zone_name))
 }

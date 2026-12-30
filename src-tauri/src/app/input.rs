@@ -1,10 +1,7 @@
 //! 画面（と保存ダイアログ）から来る値の解析：セッションの識別子、日時、数値、ファイル名の拡張子。
 
-use chrono::offset::LocalResult;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Offset, TimeDelta, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeDelta, Utc};
 use serde_json::Value;
-
-use crate::timing::resolve_zone;
 
 const ORPHAN_KEY: &str = "orphan";
 
@@ -162,25 +159,7 @@ pub fn parse_local_input(text: &Value, zone_name: &str) -> Option<DateTime<Utc>>
         let utc = naive.checked_sub_signed(TimeDelta::try_seconds(seconds)?)?;
         return Some(DateTime::from_naive_utc_and_offset(utc, Utc));
     }
-    let zone = resolve_zone(zone_name);
-    match zone.from_local_datetime(&naive) {
-        LocalResult::Single(local) => Some(local.with_timezone(&Utc)),
-        // 時計が戻る時間帯は、早い方（fold=0）
-        LocalResult::Ambiguous(earliest, _) => Some(earliest.with_timezone(&Utc)),
-        // 時計が進んで存在しない時刻は、進む前のずれで読む（zoneinfo と同じ）
-        LocalResult::None => {
-            let before = naive.checked_sub_signed(TimeDelta::try_hours(3)?)?;
-            let offset = i64::from(
-                zone.from_local_datetime(&before)
-                    .earliest()?
-                    .offset()
-                    .fix()
-                    .local_minus_utc(),
-            );
-            let utc = naive.checked_sub_signed(TimeDelta::try_seconds(offset)?)?;
-            Some(DateTime::from_naive_utc_and_offset(utc, Utc))
-        }
-    }
+    crate::timing::local_to_utc(naive, zone_name)
 }
 
 /// 画面の年月（YYYY-MM）を、表示の時刻帯でその月の初めと翌月の初めの UTC にする。

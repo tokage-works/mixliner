@@ -6,6 +6,9 @@
 // 両方の画面で同じ文を出す reason。同じ reason でも画面ごとに文が違うものは各画面の REASONS に置く
 const COMMON_REASONS = {
   bad_request: "要求が正しくありません。",
+  no_history: "履歴が見つかりません。設定で rekordbox の場所を指定するか、「ファイル」からデータを取り込めます。",
+  history_unreadable: "履歴ファイルを読めませんでした。少し待ってから F5 を押してください。",
+  history_missing: "履歴ファイルが見つかりません。保存先を確認して F5 を押してください。",
   serato_missing: "Serato の履歴が見つかりません。",
   db_unreadable: "データベースを読めませんでした。DJ ソフトの更新中か、ファイルのアクセス権を確認してください。",
   clipboard: "クリップボードに書き込めませんでした。",

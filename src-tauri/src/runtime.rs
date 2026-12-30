@@ -49,6 +49,31 @@ pub fn serato_db_path() -> Option<PathBuf> {
     }
 }
 
+/// 開発用の履歴では PC 上の本物のデータベースを探さない。
+pub fn virtualdj_home() -> Option<(PathBuf, bool)> {
+    if let Some(path) = dev_env("MIXLINER_DEV_VIRTUALDJ").filter(|s| !s.is_empty()) {
+        return Some((PathBuf::from(path), false));
+    }
+    dev_db_path().is_none().then(|| {
+        (
+            crate::shell::virtualdj_home()
+                .unwrap_or_else(|| local_app_data_dir().join("VirtualDJ")),
+            true,
+        )
+    })
+}
+
+/// ドキュメントは OneDrive 等に移動できるので、ユーザーフォルダから組み立てない。
+pub fn traktor_root() -> Option<PathBuf> {
+    if let Some(root) = dev_env("MIXLINER_DEV_TRAKTOR").filter(|s| !s.is_empty()) {
+        return Some(root.into());
+    }
+    if dev_db_path().is_some() {
+        return None;
+    }
+    crate::shell::documents().map(|p| p.join("Native Instruments"))
+}
+
 /// 開発時のコピー先のフォルダ。指定すると、クリップボードの代わりに
 /// `clipboard.txt`／`clipboard.png` へ書く（使い勝手のテストで、人のクリップボードを上書きしないため）。
 /// エクスプローラーでファイルを見せる代わりに、そのパスを `revealed.txt` へ書く（人の画面に出さないため）。
@@ -87,6 +112,15 @@ pub fn user_data_dir() -> PathBuf {
     match dev_env("MIXLINER_DEV_USER_DATA").filter(|value| !value.is_empty()) {
         Some(over) => PathBuf::from(over),
         None => app_data_dir().join(APP_FOLDER),
+    }
+}
+
+/// 通常はローミングしない場所。デモやテストの保存先は本物と分ける。
+pub(crate) fn history_cache_dir(user_data: &Path) -> PathBuf {
+    if user_data == app_data_dir().join(APP_FOLDER) {
+        local_app_data_dir().join(APP_FOLDER).join("cache")
+    } else {
+        user_data.join("cache")
     }
 }
 
@@ -135,7 +169,7 @@ fn component_keys(path: &Path) -> Vec<String> {
 }
 
 /// 2 つのパスが同じか、どちらかがもう一方の中にあるか。
-fn paths_overlap(a: &Path, b: &Path) -> bool {
+pub(crate) fn paths_overlap(a: &Path, b: &Path) -> bool {
     let (a, b) = (component_keys(a), component_keys(b));
     a.starts_with(&b) || b.starts_with(&a)
 }

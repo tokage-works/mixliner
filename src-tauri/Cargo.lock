@@ -2025,6 +2025,7 @@ dependencies = [
  "getrandom 0.3.4",
  "iana-time-zone",
  "png",
+ "quick-xml",
  "regex",
  "rusqlite",
  "serde",

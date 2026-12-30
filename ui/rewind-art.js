@@ -1100,7 +1100,7 @@ const RewindArt = (() => {
         weight: 600,
       });
     }
-    text(c, ["音をつないだ日々", "何度も戻った音", "耳に残る曲"][i], 70, 1518, 41, cream, {
+    text(c, ["DJ Calendar", "Tempo & Key", "Tracks Played"][i], 70, 1518, 41, cream, {
       font: mincho,
       weight: 600,
       space: 4,

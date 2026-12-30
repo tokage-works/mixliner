@@ -86,6 +86,8 @@ mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mix
   - `meta`：`tool`、`tool_version`、`exported_at_utc`、`time_zone`、`played_time_sec`、`played_time_source`、`start_formula`、`dj_name`（設定の DJ 名。空なら `null`）、`scope`（`{"kind":"month","month":"2026-12"}` か `{"kind":"session","history_id":…,"name":…}`）。
   - `sessions`：曲が入っている履歴プレイリスト。`history_id`（無い行のまとまりは `null`）、`name`、`track_count`（履歴全体の曲数。月で書き出したときは月の外の曲も数える）、`first_created_at_utc`、`last_created_at_utc`。
   - `tracks`（再生順）：`song_history_id`、`rowid`、`history_id`、`track_no`、`content_id`、`created_at_utc`、`start_utc`（`created_at − playedTime`）、`title`、`artist`、`album`、`genre`、`label`、`key`（DB の値のまま）、`bpm`、`length_seconds`、`spotify_track_id`、`encrypted_fields`、`rating`（0〜5）、`comment`、`release_year`、`play_count`、`date_added`（rekordbox の追加日。djmdContent.StockDate。YYYY-MM-DD。なければ null）、`remixer`、`composer`、`original_artist`、`my_tags`、`artwork`。
+  - VirtualDJ と Traktor の ID にはそれぞれ `virtualdj:`、`traktor:` を付ける。`content_id` は曲の場所を小文字にして SHA-256 でハッシュ化した先頭 128 ビットから作り、場所は保存しない。同一曲の再登場は別の `song_history_id` を持つ。アートワークはない。
+  - VirtualDJ の `created_at_utc` は `lastplaytime`、Traktor は `STARTDATE` と `STARTTIME` を PC の時刻帯で解釈した UTC。`length_seconds` は曲長。Traktor の `DURATION` は使わない。どちらも下記の補正秒数と出どころをメタ情報に残し、取り込み時に復元する。
   - Serato の履歴では、`meta.played_time_source` が `serato_load`。ID は `serato:` で始まる。`content_id` は曲の場所から作ったハッシュで、場所そのものは入れない。`date_added` は Serato の `time_added` の日付（表示の時刻帯）。`track_no`、`original_artist`、`my_tags`、`artwork` は無い。
   - `tracks[].artwork`：フォルダからの相対パス（`artwork/<名前>`）。画像が無い、読めない曲は `null`。
 - アートワークは、HTML セトリと同じ確認（share の中、jpg と png、2 MiB 以下）を通ったものだけを写す。名前は中身のハッシュなので、同じ画像は 1 つのファイルになり、別の書き出しと混ぜても名前がぶつからない。読めなかった曲があれば、画面に曲数を出す。
@@ -108,7 +110,7 @@ mixliner-data_2026-12/            月は mixliner-data_<YYYY-MM>、履歴は mix
 
 ## よく掛けた曲のテキスト
 
-Rewind のウィンドウの「よく掛けた曲」のタブにある「テキストをコピー」で作る（`src-tauri/src/ranking.rs` の `ranking_text`）。改行は LF。
+Rewind のウィンドウの「よく掛けた曲」のタブにある「テキストをコピー」で作る（`src-tauri/src/ranking.rs` の `ranking_text`）。改行は LF。複数のソフトを選んだときは、ソフト間で同じ曲をまとめた順位とセット数を使う。ソフト名や曲のファイルの場所は入れない。
 
 ```text
 直近 1 年によく掛けた曲 Top 3
@@ -128,7 +130,8 @@ Rewind のウィンドウの「よく掛けた曲」のタブにある「テキ�
 - **CSV / JSON**：実装済み（`src-tauri/src/export/tabular.rs`）。0:00 より前に始まった曲も除かず、`offset_sec` を負の値で出す。
   - CSV の列：`index`、`start_local`、`start_utc`、`created_at_utc`、`played_time_sec`、`offset_sec`、`title`、`artist`、`album`、`genre`、`bpm`、`key`、`song_history_id`、`content_id`、`history_id`、`spotify_track_id`。UTF-8（BOM つき）、改行は CRLF。
   - JSON：`meta`（`tool`、`tool_version`、`exported_at_utc`、`time_zone`、`played_time_sec`、`played_time_source`、`base_song_history_id`、`start_formula`、`dj_name`）と `tracks`。`tracks` の各要素は CSV と同じ項目に、`end_utc`（`start_utc` の次）、`encrypted_fields`、`track_no`、`length_seconds` を足したもの。UTF-8、最後は改行で終わる。
-    - `meta.played_time_source`：`settings_file`（rekordbox の設定）、`manual`（手動）、`fallback`（読めないため 0 秒）、`serato_load`（Serato の履歴。時刻は曲をデッキに読み込んだ時刻で、`played_time_sec` は 0）。
+    - VirtualDJ では `meta.played_time_source` は `virtualdj_settings`（設定）、`virtualdj_manual`（手動）、`virtualdj_default`（初期値 45 秒を仮定）。Traktor では `traktor_settings`、`traktor_manual`、`traktor_default`（同 10 秒）。データ一式でも同じ `played_time_source` を使う。CSV の `played_time_sec` と同梱 HTML の `<meta name="mixliner:played-time">` は補正の秒数だけを記録する。
+    - 既存の `meta.played_time_source`：`settings_file`（rekordbox の設定）、`manual`（手動）、`fallback`（読めないため 0 秒）、`serato_load`（Serato の履歴。時刻は曲をデッキに読み込んだ時刻で、`played_time_sec` は 0）。
     - `meta.dj_name`：書き出すたびに画面の入力欄で入れる DJ 名（初期値は前に入れた値、まだなら設定の DJ 名）。前後の空白を除いて 200 文字まで。空なら `null`。
     - `tracks[].end_utc`：履歴上の次の曲（一覧で選んでいない曲も含む）の `start_utc`。一覧の最後の曲は `null`。
     - 2026-11-26 に `meta.dj_name` と `tracks[].end_utc` を足した。既存のキー、値、順番、書式は変えていない。

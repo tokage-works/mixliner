@@ -69,7 +69,7 @@ pub fn render(
         return Err(ExportError(format!("未対応の形式です: {format_id}")));
     }
     validate(request)?;
-    match format_id {
+    let mut result = match format_id {
         "youtube" => render_youtube(request),
         "mixcloud_cue" => render_mixcloud_cue(request),
         "csv" => render_csv(request),
@@ -77,7 +77,9 @@ pub fn render(
         "html" => render_html(request, template_text),
         "tracklist" => render_tracklist(request),
         _ => Err(ExportError(format!("未対応の形式です: {format_id}"))),
-    }
+    }?;
+    result.warnings.extend(request.played_time.warning());
+    Ok(result)
 }
 
 #[cfg(test)]

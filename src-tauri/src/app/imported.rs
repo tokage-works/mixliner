@@ -151,6 +151,12 @@ pub(super) fn parse_bundle(text: &str) -> Result<ParsedBundle, &'static str> {
     let source = match meta.get("played_time_source").and_then(Value::as_str) {
         Some("settings_file") => PlayedTimeSource::SettingsFile,
         Some("manual") => PlayedTimeSource::Manual,
+        Some("traktor_settings") => PlayedTimeSource::Traktor,
+        Some("traktor_default") => PlayedTimeSource::TraktorDefault,
+        Some("traktor_manual") => PlayedTimeSource::TraktorManual,
+        Some("virtualdj_settings") => PlayedTimeSource::VirtualDj,
+        Some("virtualdj_default") => PlayedTimeSource::VirtualDjDefault,
+        Some("virtualdj_manual") => PlayedTimeSource::VirtualDjManual,
         Some("serato_load") => PlayedTimeSource::SeratoLoad,
         _ => PlayedTimeSource::Fallback,
     };
@@ -300,7 +306,7 @@ fn track_of(row: &Map<String, Value>) -> Option<PlayedTrack> {
 
 /// 曲（再生順）から履歴のまとまりを作る。並びは history.rs の list_sessions と同じ（最後の再生が新しい順、
 /// 同時刻は出てきた順）。曲数は読み込んだ曲だけを数える
-fn sessions_of(tracks: &[PlayedTrack], names: &HashMap<String, String>) -> Vec<Session> {
+pub(super) fn sessions_of(tracks: &[PlayedTrack], names: &HashMap<String, String>) -> Vec<Session> {
     let mut sessions: Vec<Session> = Vec::new();
     let mut index: HashMap<Option<String>, usize> = HashMap::new();
     for track in tracks {

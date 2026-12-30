@@ -7,6 +7,7 @@
 //! ロック：状態の Mutex を持ったまま、`Host` の関数と DB の読み取りは呼ばない。
 
 mod bundle;
+mod combined;
 mod edits;
 mod imported;
 mod input;
@@ -55,7 +56,9 @@ use crate::settings::{
 };
 use crate::source::{DbSource, SourceError};
 use crate::sync::lock;
+use crate::traktor::Traktor;
 use crate::update::{CHECK_INTERVAL, FIRST_CHECK_DELAY};
+use crate::virtualdj::VirtualDj;
 
 pub use bundle::{
     bundle_track_json, BUNDLE_ARTWORK_DIR, BUNDLE_DATA_FILE, BUNDLE_FORMAT, BUNDLE_VERSION,
@@ -250,7 +253,7 @@ pub trait Host: Send + Sync {
     /// Rewind のウィンドウが開いているか
     fn ranking_is_open(&self) -> bool;
     /// メインを前に出し、その履歴を開かせる。key は session_key の形
-    fn show_session(&self, key: &str) -> bool;
+    fn show_session(&self, key: &str, source: Option<&str>) -> bool;
     /// テンプレートの管理のウィンドウを開く。開いていれば、読み直さずに前に出す（書きかけの文を消さないため）。
     /// from は開いた元のウィンドウ（閉じたらそこへ戻す）
     fn open_templates(&self, from: WindowKind) -> bool;
@@ -293,6 +296,9 @@ pub struct AppOptions {
     pub dev_plain: bool,
     /// Serato の履歴の DB の場所。試験では架空の DB か None を渡す
     pub serato_db_path: Option<PathBuf>,
+    /// ホームと、曲のドライブ直下の DB も探すか（テストでは false）
+    pub virtualdj_home: Option<(PathBuf, bool)>,
+    pub traktor_root: Option<PathBuf>,
     pub host: Arc<dyn Host>,
     /// None なら SecureStore(user_data/key.dpapi)
     pub key_store: Option<Arc<dyn KeyStore>>,
@@ -317,19 +323,46 @@ enum Origin {
     Db,
     /// Serato の DB（毎回読む）
     Serato,
+    VirtualDj,
+    /// view() で確定した版番号。切り替え時は空で、まだ版を決めていない。
+    Traktor(String),
     /// 読み込んだデータ一式（メモリにだけ持つ）
     Bundle(Arc<ImportedBundle>),
+}
+
+impl Origin {
+    fn source(&self) -> Option<HistorySource> {
+        Some(match self {
+            Origin::Db => HistorySource::Rekordbox,
+            Origin::Serato => HistorySource::Serato,
+            Origin::VirtualDj => HistorySource::VirtualDj,
+            Origin::Traktor(_) => HistorySource::Traktor,
+            Origin::Bundle(_) => return None,
+        })
+    }
+
+    fn same_as(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Origin::Traktor(a), Origin::Traktor(b)) => a == b,
+            (Origin::VirtualDj, Origin::VirtualDj)
+            | (Origin::Db, Origin::Db)
+            | (Origin::Serato, Origin::Serato) => true,
+            (Origin::Bundle(shown), Origin::Bundle(current)) => Arc::ptr_eq(shown, current),
+            _ => false,
+        }
+    }
 }
 
 /// 1 つの Mutex でまとめて守る状態
 struct State {
     settings: Settings,
-    /// 履歴と曲の一覧をどこから読むか。データの切り替え（library.rs）だけが変える
+    /// 履歴と曲の一覧をどこから読むか。履歴の切り替えとデータ一式の開閉で変える。
     view: Origin,
     /// 最後に一覧へ出した曲。出力はこの中から選ぶ
     tracks: HashMap<String, PlayedTrack>,
     /// tracks の出どころ（再生時間設定とアートワークの読み先を決める）。view を変えても、一覧を読み直すまでは変えない
     tracks_origin: Origin,
+    tracks_played: Option<PlayedTime>,
     preview: Option<PreviewState>,
     preview_serial: u64,
     /// Rewind のウィンドウの内容（get_ranking が作る）
@@ -354,6 +387,7 @@ struct Selected {
     dj_name: Option<String>,
     /// tracks の出どころ
     origin: Origin,
+    played: Option<PlayedTime>,
 }
 
 pub struct Application {
@@ -368,6 +402,8 @@ pub struct Application {
     source: Mutex<Arc<DbSource>>,
     /// Serato の DB。ファイルが無いこともある
     serato: Option<DbSource>,
+    virtualdj: Option<VirtualDj>,
+    traktor: Option<Traktor>,
     template_checks: Mutex<TemplateChecks>,
     /// false の間は、設定の画面の保存以外では settings.json を書かない（読めなかったとき）
     settings_writable: AtomicBool,
@@ -381,6 +417,13 @@ pub struct Application {
     library_write: Mutex<()>,
     /// 取り込みの進み具合（写したアートワークの数、全体の数）。取り込んでいる間だけ Some（library.rs）
     import_progress: Mutex<Option<(usize, usize)>>,
+}
+
+/// Rewind が 1 つの履歴から読んだ期間の曲と全期間の記録
+struct HistoryPlays {
+    tracks: Vec<PlayedTrack>,
+    plays: Vec<Play>,
+    skipped: usize,
 }
 
 /// 曲を読む範囲
@@ -491,28 +534,46 @@ fn create_source(
 fn db_exists(source: &DbSource) -> bool {
     source
         .db_path()
-        .is_some_and(|path| !path.is_empty() && Path::new(path).exists())
+        .is_some_and(|path| !path.is_empty() && Path::new(path).is_file())
 }
 
-/// どちらの履歴を出すか。前に選んだほう。まだ選んでいなければ rekordbox で、
-/// rekordbox が無い PC では Serato（rekordbox のエラーを見せないため）。
-fn home(settings: &Settings, rekordbox: &DbSource, serato: Option<&DbSource>) -> HistorySource {
-    if !serato.is_some_and(db_exists) {
-        return HistorySource::Rekordbox;
+/// 使える履歴のうち前回の選択を優先。何もないときは設定・取り込みの案内を出す。
+fn available(
+    rekordbox: &DbSource,
+    serato: Option<&DbSource>,
+    vdj: Option<&VirtualDj>,
+    traktor: Option<&Traktor>,
+) -> Vec<HistorySource> {
+    let mut choices = Vec::new();
+    if db_exists(rekordbox) {
+        choices.push(HistorySource::Rekordbox);
     }
-    settings.history_source.unwrap_or_else(|| {
-        if db_exists(rekordbox) {
-            HistorySource::Rekordbox
-        } else {
-            HistorySource::Serato
-        }
-    })
+    if serato.is_some_and(db_exists) {
+        choices.push(HistorySource::Serato);
+    }
+    if vdj.is_some_and(VirtualDj::available) {
+        choices.push(HistorySource::VirtualDj);
+    }
+    if traktor.is_some_and(|t| !t.versions().is_empty()) {
+        choices.push(HistorySource::Traktor);
+    }
+    choices
+}
+
+fn home(settings: &Settings, choices: &[HistorySource]) -> HistorySource {
+    settings
+        .history_source
+        .filter(|s| choices.contains(s))
+        .or_else(|| choices.first().copied())
+        .unwrap_or(HistorySource::Rekordbox)
 }
 
 fn origin_of(source: HistorySource) -> Origin {
     match source {
         HistorySource::Rekordbox => Origin::Db,
         HistorySource::Serato => Origin::Serato,
+        HistorySource::VirtualDj => Origin::VirtualDj,
+        HistorySource::Traktor => Origin::Traktor(String::new()),
     }
 }
 
@@ -554,6 +615,19 @@ impl Application {
             &env,
             &key_store,
         );
+        // DJ ソフトの読み取り先と重なる保存先ではキャッシュを無効にする。
+        let cache = crate::cache_db::CacheDb::for_app(
+            &options.user_data,
+            &[
+                source.db_path().and_then(|p| Path::new(p).parent()),
+                options.serato_db_path.as_deref().and_then(Path::parent),
+                options
+                    .virtualdj_home
+                    .as_ref()
+                    .map(|(path, _)| path.as_path()),
+                options.traktor_root.as_deref(),
+            ],
+        );
         // 暗号化されていないので、鍵なしで開く
         let serato = options.serato_db_path.map(|path| {
             DbSource::with_env(
@@ -564,7 +638,21 @@ impl Application {
                 env.clone(),
             )
         });
-        let origin = origin_of(home(&settings, &source, serato.as_ref()));
+        let virtualdj = options
+            .virtualdj_home
+            .map(|home| VirtualDj::new(home, cache.clone()));
+        let traktor = options
+            .traktor_root
+            .map(|root| Traktor::new(root, options.default_time_zone, cache));
+        let origin = origin_of(home(
+            &settings,
+            &available(
+                &source,
+                serato.as_ref(),
+                virtualdj.as_ref(),
+                traktor.as_ref(),
+            ),
+        ));
         Application {
             user_data: options.user_data,
             settings_path,
@@ -578,6 +666,7 @@ impl Application {
                 view: origin.clone(),
                 tracks: HashMap::new(),
                 tracks_origin: origin,
+                tracks_played: None,
                 preview: None,
                 preview_serial: 0,
                 ranking: None,
@@ -589,6 +678,8 @@ impl Application {
             }),
             source: Mutex::new(source),
             serato,
+            virtualdj,
+            traktor,
             template_checks: Mutex::new(HashMap::new()),
             settings_writable,
             settings_issue: loaded.issue,
@@ -769,18 +860,41 @@ impl Application {
         }
     }
 
-    // ---- 一覧の出どころ（rekordbox か Serato の DB か、読み込んだデータか） ----
+    // ---- 一覧の出どころ ----
 
     fn view(&self) -> Origin {
-        lock(&self.state).view.clone()
+        let origin = lock(&self.state).view.clone();
+        self.resolve_origin(origin)
+    }
+
+    fn resolve_origin(&self, origin: Origin) -> Origin {
+        // 1 回の読み取りに使う版をここで決める。設定と履歴で別のフォルダを参照しない。
+        if matches!(origin, Origin::Traktor(_)) {
+            let preferred = self.settings().traktor_version;
+            let current = self
+                .traktor
+                .as_ref()
+                .and_then(|t| t.selected(preferred.as_deref()));
+            return Origin::Traktor(current.unwrap_or_default());
+        }
+        origin
     }
 
     /// 取り込んだデータを閉じたときに戻る履歴。ファイルを見るので、ロックの外で呼ぶ
     fn home(&self) -> HistorySource {
-        home(&self.settings(), &self.source(), self.serato.as_ref())
+        home(&self.settings(), &self.choices())
     }
 
-    /// rekordbox か Serato の履歴に切り替え、次の起動のために覚える。null なら、取り込んだデータを閉じて
+    fn choices(&self) -> Vec<HistorySource> {
+        available(
+            &self.source(),
+            self.serato.as_ref(),
+            self.virtualdj.as_ref(),
+            self.traktor.as_ref(),
+        )
+    }
+
+    /// 指定した履歴に切り替え、次の起動のために覚える。null なら、取り込んだデータを閉じて
     /// 元の履歴に戻る。一覧に出している曲は、読み直すまで変えない
     pub fn open_history(&self, source: &Value) -> Value {
         if source.is_null() {
@@ -793,6 +907,14 @@ impl Application {
         };
         if source == HistorySource::Serato && !self.serato.as_ref().is_some_and(db_exists) {
             return fail("serato_missing");
+        }
+        if source == HistorySource::Traktor && !self.choices().contains(&source) {
+            return fail("history_missing");
+        }
+        if source == HistorySource::VirtualDj
+            && !self.virtualdj.as_ref().is_some_and(VirtualDj::available)
+        {
+            return fail("history_missing");
         }
         self.update_settings(|state| {
             state.view = origin_of(source);
@@ -824,6 +946,16 @@ impl Application {
         match origin {
             Origin::Db => self.played_time(settings),
             Origin::Serato => serato::PLAYED_TIME,
+            Origin::VirtualDj => self
+                .virtualdj
+                .as_ref()
+                .expect("選択済み")
+                .played(settings.virtualdj_delay),
+            Origin::Traktor(v) => self
+                .traktor
+                .as_ref()
+                .expect("選択済み")
+                .played(v, settings.traktor_delay),
             Origin::Bundle(bundle) => bundle.played,
         }
     }
@@ -831,10 +963,56 @@ impl Application {
     fn artwork_for(&self, origin: &Origin) -> ArtworkLoader {
         match origin {
             Origin::Db => self.artwork_loader(),
-            // Serato のアートワークは音楽ファイルの中にあり、読まない
-            Origin::Serato => ArtworkLoader::new(None),
+            // 音楽ファイルに埋め込まれたアートワークは読まない
+            Origin::Serato | Origin::VirtualDj | Origin::Traktor(_) => ArtworkLoader::new(None),
             Origin::Bundle(bundle) => bundle.artwork_loader(),
         }
+    }
+
+    /// 手動の F5 は更新時刻とサイズが同じファイルも確認する。
+    fn refresh_file_delay(&self, origin: &Origin) {
+        match origin {
+            Origin::Traktor(v) => {
+                self.traktor.as_ref().expect("選択済み").seconds(v, true);
+            }
+            Origin::VirtualDj => {
+                self.virtualdj.as_ref().expect("選択済み").seconds(true);
+            }
+            _ => {}
+        }
+    }
+
+    fn file_rows(
+        &self,
+        origin: &Origin,
+        force: bool,
+    ) -> Result<Arc<crate::file_history::Rows>, &'static str> {
+        match origin {
+            Origin::VirtualDj => self
+                .virtualdj
+                .as_ref()
+                .ok_or("history_missing")?
+                .read(force),
+            Origin::Traktor(v) => self
+                .traktor
+                .as_ref()
+                .ok_or("history_missing")?
+                .read(v, force),
+            _ => Err("bad_request"),
+        }
+    }
+
+    fn file_sessions(origin: &Origin, tracks: &[PlayedTrack]) -> Vec<Session> {
+        let mut sessions = imported::sessions_of(tracks, &HashMap::new());
+        let name = match origin {
+            Origin::VirtualDj => "VirtualDJ",
+            Origin::Traktor(_) => "Traktor",
+            _ => unreachable!(),
+        };
+        for session in &mut sessions {
+            session.name = Some(name.to_owned());
+        }
+        sessions
     }
 
     fn read_tracks(
@@ -850,6 +1028,9 @@ impl Application {
             Origin::Serato => {
                 let zone = self.settings().display_time_zone;
                 self.read_serato(|db| wanted.read_serato(db, &zone))
+            }
+            Origin::VirtualDj | Origin::Traktor(_) => {
+                Ok(wanted.pick(&self.file_rows(origin, false)?.tracks))
             }
             Origin::Bundle(bundle) => Ok(wanted.pick(&bundle.tracks)),
         }
@@ -872,6 +1053,13 @@ impl Application {
                     Ok((wanted.read_serato(db, &zone)?, serato::list_sessions(db)?))
                 })
             }
+            Origin::VirtualDj | Origin::Traktor(_) => {
+                let rows = self.file_rows(origin, false)?;
+                Ok((
+                    wanted.pick(&rows.tracks),
+                    Self::file_sessions(origin, &rows.tracks),
+                ))
+            }
             Origin::Bundle(bundle) => Ok((wanted.pick(&bundle.tracks), bundle.sessions.clone())),
         }
     }
@@ -881,8 +1069,10 @@ impl Application {
         &self,
         origin: &Origin,
         wanted: &TrackQuery,
-    ) -> Result<(Vec<PlayedTrack>, Vec<Play>), &'static str> {
-        match origin {
+        force: bool,
+    ) -> Result<HistoryPlays, &'static str> {
+        let mut skipped = 0;
+        let (tracks, plays) = match origin {
             Origin::Db => self
                 .source()
                 .read(|db| Ok((wanted.read(db)?, list_plays(db)?)))
@@ -891,11 +1081,24 @@ impl Application {
                 let zone = self.settings().display_time_zone;
                 self.read_serato(|db| Ok((wanted.read_serato(db, &zone)?, serato::list_plays(db)?)))
             }
+            Origin::VirtualDj | Origin::Traktor(_) => {
+                let rows = self.file_rows(origin, force)?;
+                skipped = rows.skipped;
+                Ok((
+                    wanted.pick(&rows.tracks),
+                    rows.tracks.iter().map(Play::from).collect(),
+                ))
+            }
             Origin::Bundle(bundle) => Ok((
                 wanted.pick(&bundle.tracks),
                 bundle.tracks.iter().map(Play::from).collect(),
             )),
-        }
+        }?;
+        Ok(HistoryPlays {
+            tracks,
+            plays,
+            skipped,
+        })
     }
 
     // ---- 画面から呼ばれる処理（メイン） ----
@@ -903,8 +1106,16 @@ impl Application {
     pub fn get_status(&self) -> Value {
         let settings = self.settings();
         let view = self.view();
-        let played = self.played_for(&view, &settings);
-        let update = lock(&self.state).update.clone();
+        // 表示中のファイル履歴は一覧と同じ補正値を出す。状態のポーリングで大きな設定 XML を読み直さない。
+        let (update, listed) = {
+            let state = lock(&self.state);
+            let listed = state
+                .tracks_played
+                .filter(|_| state.tracks_origin.same_as(&view));
+            (state.update.clone(), listed)
+        };
+        let played = listed.unwrap_or_else(|| self.played_for(&view, &settings));
+        let choices = self.choices();
         sanitize(json!({
             "version": TOOL_VERSION,
             "build": build_info_json(BUILD_INFO),
@@ -930,16 +1141,12 @@ impl Application {
             }),
             // 読み込んだデータを出しているときだけ。フォルダのパスは出さない（名前だけ）
             "bundle": match &view {
-                Origin::Db | Origin::Serato => Value::Null,
+                Origin::Db | Origin::Serato | Origin::VirtualDj | Origin::Traktor(_) => Value::Null,
                 Origin::Bundle(bundle) => imported::status_json(bundle),
             },
             // 出している履歴。読み込んだデータを出しているときは、閉じたら戻る履歴
-            "history": match &view {
-                Origin::Db => HistorySource::Rekordbox,
-                Origin::Serato => HistorySource::Serato,
-                Origin::Bundle(_) => self.home(),
-            }
-            .as_str(),
+            "histories": choices.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            "history": view.source().unwrap_or_else(|| home(&settings, &choices)).as_str(),
             // Serato の DB がこの PC にあるときだけ（画面は選ぶ欄に出す）
             "serato": self.serato.as_ref().filter(|source| db_exists(source)).map(|source| {
                 json!({"lastReadAt": source.status()["lastReadAt"]})
@@ -970,7 +1177,7 @@ impl Application {
     }
 
     pub fn list_sessions(&self) -> Value {
-        sanitize(self.list_sessions_impl())
+        sanitize(self.list_sessions_impl(false))
     }
 
     /// 画面からの list_sessions。`{retryKey: true}`（F5 などの手での読み直し）なら、
@@ -978,11 +1185,14 @@ impl Application {
     pub fn list_sessions_from_screen(&self, options: &Value) -> Value {
         if options.get("retryKey").and_then(Value::as_bool) == Some(true) {
             self.source().retry_key_now();
+            return sanitize(self.list_sessions_impl(true));
         }
         self.list_sessions()
     }
 
-    fn list_sessions_impl(&self) -> Value {
+    fn list_sessions_impl(&self, force: bool) -> Value {
+        let mut skipped = 0;
+        let mut file_tracks = None;
         let view = self.view();
         let sessions = match &view {
             Origin::Db => match self.source().read(list_sessions) {
@@ -993,6 +1203,19 @@ impl Application {
                 Ok(sessions) => sessions,
                 Err(reason) => return fail(reason),
             },
+            Origin::VirtualDj | Origin::Traktor(_) => {
+                if force {
+                    self.refresh_file_delay(&view);
+                }
+                let rows = match self.file_rows(&view, force) {
+                    Ok(rows) => rows,
+                    Err(reason) => return fail(reason),
+                };
+                skipped = rows.skipped;
+                let sessions = Self::file_sessions(&view, &rows.tracks);
+                file_tracks = Some(rows);
+                sessions
+            }
             Origin::Bundle(bundle) => bundle.sessions.clone(),
         };
         let settings = self.settings();
@@ -1001,7 +1224,28 @@ impl Application {
             .iter()
             .map(|session| session_json(session, played, &settings.display_time_zone))
             .collect();
-        json!({"ok": true, "sessions": rows})
+        let mut result = json!({"ok": true, "sessions": rows});
+        // 月をまたぐ演奏では、セットの開始月と曲ごとの開始月が異なる。
+        let tracks = match &view {
+            Origin::Bundle(bundle) => Some(bundle.tracks.as_slice()),
+            _ => file_tracks.as_ref().map(|rows| rows.tracks.as_slice()),
+        };
+        if let Some(tracks) = tracks {
+            let mut months = std::collections::BTreeMap::new();
+            let zone = crate::timing::resolve_zone(&settings.display_time_zone);
+            for track in tracks {
+                let date = crate::timing::start_time(track.created_at_utc, played.seconds)
+                    .with_timezone(&zone);
+                *months
+                    .entry(date.format("%Y-%m").to_string())
+                    .or_insert(0usize) += 1;
+            }
+            result["monthCounts"] = json!(months);
+        }
+        if skipped > 0 {
+            result["skipped"] = json!(skipped);
+        }
+        result
     }
 
     pub fn list_tracks(&self, query: &Value) -> Value {
@@ -1030,6 +1274,8 @@ impl Application {
                 .iter()
                 .map(|track| (track.song_history_id.clone(), track.clone()))
                 .collect();
+            state.tracks_played =
+                matches!(view, Origin::VirtualDj | Origin::Traktor(_)).then_some(played);
             state.tracks_origin = view;
         }
         let mut rows = Vec::with_capacity(tracks.len());
@@ -1155,6 +1401,18 @@ impl Application {
     fn settings_map(&self) -> Map<String, Value> {
         let settings = self.settings();
         let mut map = Map::new();
+        let view = self.view();
+        if let (Origin::Traktor(v), Some(traktor)) = (&view, &self.traktor) {
+            map.insert("traktorSeconds".into(), json!(traktor.seconds(v, false)));
+            map.insert("traktorVersions".into(), json!(traktor.versions()));
+            map.insert("currentTraktor".into(), json!(v));
+        }
+        if matches!(view, Origin::VirtualDj) {
+            map.insert(
+                "virtualdjSeconds".into(),
+                json!(self.virtualdj.as_ref().and_then(|v| v.seconds(false))),
+            );
+        }
         map.insert("settings".to_string(), settings.to_json());
         map.insert(
             "filePlayedTime".to_string(),
@@ -1231,7 +1489,7 @@ impl Application {
             wanted.push(item.as_str().ok_or("no_selection")?);
         }
         // ロックの中では値を取り出すだけにする
-        let (mut tracks, mut listed, origin) = {
+        let (mut tracks, mut listed, origin, played) = {
             let state = lock(&self.state);
             if wanted.iter().any(|id| !state.tracks.contains_key(*id)) {
                 return Err("stale");
@@ -1246,7 +1504,12 @@ impl Application {
                 .values()
                 .map(|track| (track.created_at_utc, track.rowid))
                 .collect();
-            (tracks, listed, state.tracks_origin.clone())
+            (
+                tracks,
+                listed,
+                state.tracks_origin.clone(),
+                state.tracks_played,
+            )
         };
         tracks.sort_by_key(|track| (track.created_at_utc, track.rowid));
         // 一覧の並び（history.rs と同じ (created_at_utc, rowid)）で、各曲の次の曲を求める
@@ -1293,6 +1556,7 @@ impl Application {
             title,
             next_created_at,
             dj_name,
+            played,
             origin,
         })
     }
@@ -1327,7 +1591,9 @@ impl Application {
             );
             artwork = Some(self.artwork_for(&selected.origin));
         }
-        let played = self.played_for(&selected.origin, &settings);
+        let played = selected
+            .played
+            .unwrap_or_else(|| self.played_for(&selected.origin, &settings));
         let mut request = base_request(
             &settings,
             played,

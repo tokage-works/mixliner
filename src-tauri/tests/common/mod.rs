@@ -1185,3 +1185,49 @@ pub fn build_serato(dest: &Path) -> PathBuf {
     drop(db);
     path
 }
+
+/// 11月1日 00:00:15 に記録。45秒を引くと10月31日の演奏になる。
+pub fn build_virtualdj(home: &Path) {
+    fs::create_dir_all(home.join("History")).unwrap();
+    fs::write(
+        home.join("settings.xml"),
+        "<settings><other>private-marker</other><historyDelay>45</historyDelay></settings>",
+    )
+    .unwrap();
+    let mut lines = String::new();
+    let mut db = String::from("<VirtualDJ_Database>");
+    for n in 0..10 {
+        let id = n % 9;
+        let stamp = 1793458815 + n * 160;
+        lines.push_str(&format!("#EXTVDJ:<lastplaytime>{stamp}</lastplaytime><artist>Day & Night</artist><title>星空 {id} (Mix)</title><remix>Mix</remix><songlength>245.5</songlength>\r\nX:\\hidden-folder\\A&B'{id}.mp3\r\n"));
+        if n < 9 {
+            db.push_str(&format!(r#"<Song FilePath="x:\hidden-folder\A&amp;B&apos;{id}.mp3"><Tags Album="空 &amp; 海" Genre="House" Key="C" Label="Orbit"/><Scan Key="Am" Bpm="0.5"/></Song>"#));
+        }
+    }
+    db.push_str("</VirtualDJ_Database>");
+    fs::write(home.join("History/2026-11-01.m3u"), lines).unwrap();
+    fs::write(home.join("database.xml"), db).unwrap();
+}
+
+/// 2 曲・3 再生。公開フラグが 0 かつ短い再生と、同じ曲を再び掛けた行を含める。
+pub fn build_traktor(root: &Path, version: &str, seconds: i64) -> PathBuf {
+    let folder = root.join(format!("Traktor {version}"));
+    fs::create_dir_all(folder.join("History")).unwrap();
+    fs::write(folder.join("Traktor Settings.tsi"),format!(r#"<TraktorSettings><Entry Name="Other" Value="private-marker"/><Entry Name="Transport.PlayedStateDelay" Type="2" Value="{seconds}.000000"></Entry></TraktorSettings>"#)).unwrap();
+    let mut nml = String::from(r#"<NML VERSION="20"><COLLECTION>"#);
+    for i in 0..2 {
+        nml.push_str(&format!(r#"<ENTRY TITLE="Protocol {i}" ARTIST="A &amp; B"><LOCATION DIR="/:hidden-folder/:" VOLUME="X:" FILE="Demo &amp; {i}.mp3"/><ALBUM TITLE="Sky"/><INFO GENRE="House" COMMENT="demo" KEY="Am" PLAYTIME_FLOAT="345.25"/><TEMPO BPM="125.25"/></ENTRY>"#));
+    }
+    nml.push_str(r#"</COLLECTION><PLAYLISTS><NODE><PLAYLIST TYPE="PROTOCOL">"#);
+    let date = 2026 * 65536 + 11 * 256 + 1;
+    for (i, time) in [5, 20, 240].iter().enumerate() {
+        nml.push_str(&format!(r#"<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="X:/:hidden-folder/:Demo &amp; {}.mp3"/><EXTENDEDDATA EXTENDEDTYPE="HistoryData" DECK="1" STARTDATE="{date}" STARTTIME="{time}" PLAYEDPUBLIC="{}" DURATION="15.5"/></ENTRY>"#,i%2,i%2));
+    }
+    nml.push_str("</PLAYLIST></NODE></PLAYLISTS></NML>");
+    fs::write(
+        folder.join("History/history_2026y11m01d_00h10m00s.nml"),
+        nml,
+    )
+    .unwrap();
+    folder
+}

@@ -58,6 +58,16 @@ function timelineBars(tracks) {
   });
 }
 
+// 帯が表す再生時間を選んだ曲だけ足す。空白の表示幅や 0:00 の指定には依存しない。
+function selectedPlaySeconds(tracks, bars, selected) {
+  const spans = bars.length === tracks.length ? bars : timelineBars(tracks);
+  let total = 0;
+  for (let i = 0; i < spans.length; i++) {
+    if (selected.has(tracks[i].id)) total += spans[i].duration;
+  }
+  return total / US_PER_SEC;
+}
+
 // 帯の長さと一括選択の範囲を分けて計算する。再生時間設定以内の空きも曲の長さには含めない。
 function timelineLayout(tracks, width, playedSec = 0) {
   if (!tracks.length || width <= 0) return { bars: [], groups: [], ticks: [] };

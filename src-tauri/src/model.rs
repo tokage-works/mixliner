@@ -10,6 +10,12 @@ pub enum PlayedTimeSource {
     Fallback,
     /// Serato の履歴。時刻はデッキに読み込んだ時刻で、ずらさない（serato.rs）
     SeratoLoad,
+    VirtualDj,
+    VirtualDjDefault,
+    VirtualDjManual,
+    Traktor,
+    TraktorDefault,
+    TraktorManual,
 }
 
 impl PlayedTimeSource {
@@ -19,6 +25,12 @@ impl PlayedTimeSource {
             Self::Manual => "manual",
             Self::Fallback => "fallback",
             Self::SeratoLoad => "serato_load",
+            Self::VirtualDj => "virtualdj_settings",
+            Self::VirtualDjDefault => "virtualdj_default",
+            Self::VirtualDjManual => "virtualdj_manual",
+            Self::Traktor => "traktor_settings",
+            Self::TraktorDefault => "traktor_default",
+            Self::TraktorManual => "traktor_manual",
         }
     }
 }
@@ -130,6 +142,21 @@ pub struct Session {
 pub struct PlayedTime {
     pub seconds: i64,
     pub source: PlayedTimeSource,
+}
+
+impl PlayedTime {
+    pub fn warning(self) -> Option<String> {
+        matches!(
+            self.source,
+            PlayedTimeSource::VirtualDjDefault | PlayedTimeSource::TraktorDefault
+        )
+        .then(|| {
+            format!(
+                "設定を読めないため、初期値の {} 秒で開始時刻を求めました。",
+                self.seconds
+            )
+        })
+    }
 }
 
 /// 空文字は「ない」とみなす（Python の真偽値と同じ）

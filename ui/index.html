@@ -81,7 +81,7 @@
             書き出し
           </button>
         </div>
-        <p id="time-note" class="time-note" hidden>時刻はデッキに読み込んだ時刻です（実際より早いことがあります）</p>
+        <p id="time-note" class="time-note" hidden></p>
         <!-- 曲の表と同じ内容を図にしたもの。キーと読み上げは表で受ける -->
         <canvas id="timeline" class="timeline" aria-hidden="true" hidden></canvas>
         <div class="table-wrap" id="table-wrap">
@@ -116,6 +116,10 @@
       <form id="settings-form" method="dialog">
         <h2>設定</h2>
         <div id="settings-body" class="settings-body">
+          <div class="setting" id="traktor-version-row" hidden>
+            <label for="traktor-version">Traktor のバージョン</label>
+            <select id="traktor-version"></select>
+          </div>
           <fieldset>
             <legend>再生時間設定（履歴に記録されるまでの秒数）</legend>
             <div class="choices">
@@ -130,7 +134,7 @@
                 秒
               </label>
             </div>
-            <p class="note">曲の開始時刻を「履歴の記録時刻 − この秒数」で求めます。</p>
+            <p class="note">過去の履歴にも現在の秒数を使います。演奏時と設定が違う場合は、当時の秒数を指定してください。</p>
           </fieldset>
           <div class="setting">
             <label for="time-zone">表示の時刻帯</label>
@@ -166,7 +170,7 @@
             <p id="key-notation-note" class="note">一覧とセトリに使います（CSV と JSON は元の値）。</p>
           </div>
           <details id="db-settings">
-            <summary>データベースと鍵（自動で開けていれば変更は不要）</summary>
+            <summary>rekordbox のデータベースと鍵（通常は変更不要）</summary>
             <div id="manual-key" class="manual-key" hidden>
               <label for="key-input">鍵を手動で入力</label>
               <div class="manual-key-row">
@@ -241,7 +245,7 @@
             <path class="about-cue" d="M87 4h10l-5 6zM90.5 8h3v72h-3zM191 4h10l-5 6zM194.5 8h3v72h-3zM263 4h10l-5 6zM266.5 8h3v72h-3zM383 4h10l-5 6zM386.5 8h3v72h-3z" />
           </svg>
           <h2>Mixliner</h2>
-          <p class="about-lead">rekordbox や Serato DJ の再生履歴から、開始時刻つきのセトリを作る</p>
+          <p class="about-lead">DJ ソフトの再生履歴から、開始時刻つきのセトリを作る</p>
           <p id="about-build" class="about-build"></p>
         </div>
         <div class="about-links">

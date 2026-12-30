@@ -44,10 +44,16 @@ const KEY_SOURCE_LABELS = {
 
 const KEY_REASONS = new Set(["key_unresolved", "key_error"]);
 // 知らせの帯に「設定を開く」を出す理由（鍵の 2 つと、DB の場所）
-const SETTINGS_REASONS = new Set([...KEY_REASONS, "db_missing"]);
+const SETTINGS_REASONS = new Set([...KEY_REASONS, "db_missing", "no_history"]);
 
 const PLAYED_SOURCES = {
   settings_file: "rekordbox の設定",
+  traktor_settings: "Traktor の設定",
+  traktor_default: "設定を読めないため初期値を使用",
+  traktor_manual: "手動",
+  virtualdj_settings: "VirtualDJ の設定",
+  virtualdj_default: "設定を読めないため初期値を使用",
+  virtualdj_manual: "手動",
   manual: "手動",
   fallback: "設定を読めないため 0 秒",
 };
@@ -56,6 +62,8 @@ const PLAYED_SOURCES = {
 const HISTORIES = [
   { id: ":rekordbox", source: "rekordbox", label: "rekordbox の履歴" },
   { id: ":serato", source: "serato", label: "Serato の履歴" },
+  { id: ":virtualdj", source: "virtualdj", label: "VirtualDJ の履歴" },
+  { id: ":traktor", source: "traktor", label: "Traktor の履歴" },
 ];
 
 // 右クリックのメニュー。format は export の FORMATS の id。
@@ -102,8 +110,10 @@ const state = {
   tracks: [],
   // 一覧の読み込みに使った再生時間設定。取り込んだ履歴では書き出し元の値。
   playedSec: 0,
-  // 時刻がデッキに読み込んだ時刻か（Serato の履歴と、そこから書き出したデータ）
-  loadTimes: false,
+  // 補正値の出どころ。取り込んだデータでも読み取り元の注意を出す。
+  timeSource: "",
+  skipped: 0,
+  monthCounts: null,
   selected: new Set(),
   anchor: -1,
   cursor: -1,
@@ -216,8 +226,8 @@ function renderStatus() {
     const count = importing.total ? ` 画像 ${importing.done} / ${importing.total}` : "";
     parts.push(`<strong>データを取り込んでいます…${count}</strong>`);
   }
-  const serato = !bundle && status.history === "serato";
-  if (!bundle && !serato && status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
+  const rekordbox = !bundle && status.history === "rekordbox";
+  if (rekordbox && status.source.keyResolving) parts.push("<strong>データベースの鍵を確認しています…</strong>");
   // 読み込んだデータは、書き出したときの再生時間設定で開始時刻を出す（この PC の設定は使わない）
   // Serato の時刻は、ずらさない
   if (played.source !== "serato_load") {
@@ -225,7 +235,7 @@ function renderStatus() {
     parts.push(`再生時間設定 <strong>${played.seconds} 秒</strong>（${escapeHtml(playedSource)}）`);
   }
   parts.push(`表示 ${escapeHtml(status.timeZone)}`);
-  const readAt = (serato ? status.serato : status.source)?.lastReadAt;
+  const readAt = (rekordbox ? status.source : status[status.history])?.lastReadAt;
   if (!bundle && readAt) {
     parts.push(`読み込み ${escapeHtml(formatReadTime(readAt, status.timeZone))}`);
   }
@@ -314,7 +324,7 @@ function renderRewindLink() {
   const rewind = lastStatus?.rewind;
   link.hidden = !rewind || state.sessions.length === 0;
   if (link.hidden) return;
-  const year = state.sessions.some((s) => Number(monthOf(s).slice(0, 4)) === rewind.year) ? rewind.year : null;
+  const year = historyMonths().some((m) => Number(m.slice(0, 4)) === rewind.year) ? rewind.year : null;
   $("rewind-name").textContent = year ? `Rewind ${year}` : "Rewind";
   $("rewind-meta").textContent = year ? "まとめ画像とデータ" : "直近 1 年のまとめ画像とデータ";
   link.classList.toggle("is-new", year !== null && !rewind.seen);
@@ -334,6 +344,7 @@ function renderBundleBar(bundle, zone) {
   renderSourceSelect();
   if (!bundle) return;
   const history = HISTORIES.find(({ source }) => source === lastStatus.history);
+  $("close-bundle").hidden = !lastStatus.histories.length;
   $("close-bundle").textContent = `${history.label}に戻る`;
   const details = [`${bundle.count} 曲`];
   if (bundle.exportedAtMs) details.push(`${formatDateTime(bundle.exportedAtMs, zone)} に書き出し`);
@@ -344,12 +355,9 @@ function renderBundleBar(bundle, zone) {
 // 左の上の欄に今出している選択肢（名前と件数）。変わらなければ作り直さない
 let sourceOptions = "";
 
-// 選べる履歴。Serato は、この PC に履歴があるときだけ（選んだ後で無くなったときは残す）
+// 左上の欄と「表示」メニューで同じ検出結果を使う。
 function histories() {
-  const status = lastStatus;
-  return HISTORIES.filter(
-    ({ source }) => source === "rekordbox" || status?.serato || (!status?.bundle && status?.history === source),
-  );
+  return HISTORIES.filter(({ source }) => lastStatus?.histories?.includes(source));
 }
 
 // 今出している履歴か、取り込んだデータの ID
@@ -363,7 +371,9 @@ function renderSourceSelect() {
   const select = $("source-select");
   const current = currentSource();
   const unlisted = Boolean(lastStatus?.bundle) && !state.library.some((entry) => entry.id === current);
+  const missingHistory = !lastStatus?.bundle && !histories().some(({ id }) => id === current);
   const signature = JSON.stringify([
+    missingHistory ? current : null,
     histories().map((history) => history.id),
     state.library.map((entry) => [entry.id, entry.count, entry.djName]),
     unlisted ? current : "",
@@ -380,6 +390,11 @@ function renderSourceSelect() {
     return element;
   };
   select.textContent = "";
+  if (missingHistory) {
+    const missing = option(current, "履歴が見つかりません");
+    missing.disabled = true;
+    select.append(missing);
+  }
   select.append(...histories().map((history) => option(history.id, history.label)));
   const entries = state.library.map((entry) => {
     const details = [`${entry.count} 曲`];
@@ -474,17 +489,23 @@ async function loadSessions({ retryKey = false, auto = false } = {}) {
   if (auto) await pointerReleased();
   if (token !== sessionsRequest) return null;
   if (auto && !result.ok && state.sessions.length) return null;
-  if (auto && result.ok && sameJson(result.sessions, state.sessions)) {
+  if (result.ok && state.skipped !== (result.skipped || 0)) {
+    state.skipped = result.skipped || 0;
+    if (state.skipped) showToast(`履歴の一部を読み取れませんでした（${state.skipped} 件）。`, [], true);
+  }
+  if (auto && result.ok && sameJson(result.sessions, state.sessions) && sameJson(result.monthCounts ?? null, state.monthCounts)) {
     showNotice(null);
     return true;
   }
   if (!result.ok) {
-    showNotice(result.reason);
+    showNotice(result.reason === "db_missing" && !lastStatus?.histories?.length ? "no_history" : result.reason);
+    state.monthCounts = null;
     state.sessions = [];
     renderSessions();
     return false;
   }
   showNotice(null);
+  state.monthCounts = result.monthCounts ?? null;
   state.sessions = result.sessions;
   renderSessions();
   return true;
@@ -499,6 +520,7 @@ function monthOf(session) {
 
 // 履歴のある年月（新しい順。sessions が新しい順に並んでいるため）
 function historyMonths() {
+  if (state.monthCounts) return Object.keys(state.monthCounts).sort().reverse();
   return [...new Set(state.sessions.map(monthOf))].sort().reverse();
 }
 
@@ -663,18 +685,18 @@ function renderSessions() {
     return;
   }
   const sessions = state.sessions.filter((s) => monthOf(s) === state.month);
-  if (sessions.length === 0) {
+  if (sessions.length === 0 && !state.monthCounts?.[state.month]) {
     empty("この月の履歴はありません。");
     return;
   }
   // 先頭は月のすべての曲（日をまたいだセットなどをまとめて選ぶため）
-  const total = sessions.reduce((sum, s) => sum + s.count, 0);
+  const total = state.monthCounts?.[state.month] ?? sessions.reduce((sum, s) => sum + s.count, 0);
   const all = document.createElement("li");
   const allButton = sessionButton(
     MONTH_KEY_PREFIX + state.month,
     "この月のすべて",
     `${total} 曲`,
-    `${sessions.length} 回の履歴`,
+    sessions.length ? `${sessions.length} 回の履歴` : "前月からの続き",
   );
   allButton.classList.add("session-all");
   allButton.addEventListener("click", () => openMonth(state.month));
@@ -745,12 +767,20 @@ async function openSession(key) {
 
 // Rewind のカレンダーで日を押したとき（host.rs の open_session_script が知らせる）。その履歴を月ごと開く。
 // ダイアログを開いている間は、前に出るだけにする
-async function showSession(key) {
-  if (document.querySelector("dialog[open]")) return;
-  const find = () => state.sessions.find((session) => session.key === key);
+async function showSession({ key, source }) {
+  if (state.busy || document.querySelector("dialog[open]")) return;
+  if (source && source !== lastStatus?.history) {
+    const target = HISTORIES.find((item) => item.source === source);
+    if (target && !lastStatus?.bundle) await selectSource(target.id, key);
+    return;
+  }
   // Rewind を開いた後に掛けた分は、まだ一覧に無いことがある
-  if (!find() && (await loadSessions()) !== true) return;
-  const session = find();
+  if (!state.sessions.some((s) => s.key === key) && (await loadSessions()) !== true) return;
+  await showSessionInMonth(key);
+}
+
+async function showSessionInMonth(key) {
+  const session = state.sessions.find((s) => s.key === key);
   if (!session) {
     showToast("その日の履歴が見つかりません。Rewind を F5 で読み直してください。", [], true);
     return;
@@ -789,7 +819,9 @@ async function loadTracks(query, title, { auto = false } = {}) {
   if (auto) await pointerReleased();
   if (token !== tracksRequest) return;
   if (auto && shownQuery === JSON.stringify(query)) {
-    if (!result.ok || (result.playedTime.seconds === state.playedSec && sameJson(result.tracks, state.tracks))) return;
+    if (!result.ok) return;
+    if (result.playedTime.seconds === state.playedSec &&
+        result.playedTime.source === state.timeSource && sameJson(result.tracks, state.tracks)) return;
   }
   if (!result.ok) {
     showToast(reasonText(result.reason), [], true);
@@ -804,7 +836,7 @@ async function loadTracks(query, title, { auto = false } = {}) {
   state.title = (query.kind === "session" && sessionTitle(query.key)) || title;
   state.tracks = result.tracks;
   state.playedSec = result.playedTime.seconds;
-  state.loadTimes = result.playedTime.source === "serato_load";
+  state.timeSource = result.playedTime.source;
   const ids = new Set(state.tracks.map((t) => t.id));
   state.selected = new Set([...previous].filter((id) => ids.has(id)));
   if (!ids.has(state.baseId)) state.baseId = null;
@@ -837,7 +869,12 @@ function offsetFormatter(base) {
 
 function renderTracks() {
   $("tracks-title").textContent = state.title || "履歴を選んでください";
-  $("time-note").hidden = !(state.loadTimes && state.tracks.length);
+  const notes = [];
+  if (state.timeSource === "serato_load") notes.push("時刻はデッキに読み込んだ時刻です（実際より早いことがあります）");
+  if (!lastStatus?.bundle && state.timeSource.startsWith("traktor_")) notes.push("演奏中の履歴は Traktor を終了すると読み込めます。");
+  if (state.timeSource.endsWith("_default")) notes.push(`設定を読めないため、初期値の ${state.playedSec} 秒で開始時刻を求めました。`);
+  $("time-note").textContent = notes.join(" ");
+  $("time-note").hidden = !notes.length || !state.tracks.length;
   const body = $("track-body");
   body.textContent = "";
   const base = state.tracks.length ? baseIndex() : -1;
@@ -892,9 +929,16 @@ function renderSelectionInfo() {
   $("edit-button").disabled = !count;
   const total = state.tracks.length;
   let text = "";
-  if (count) text = `${count} / ${total} 曲を選択中`;
-  else if (total) text = `${total} 曲 ・ 曲を選ぶと書き出せます`;
+  if (count) {
+    const seconds = selectedPlaySeconds(state.tracks, timeline.bars, state.selected);
+    text = `${count} / ${total} 曲を選択中 ・ 推定プレイ時間 ${formatOffset(seconds, false)}`;
+  } else if (total) {
+    text = `${total} 曲 ・ 曲を選ぶと書き出せます`;
+  }
   $("selection-info").textContent = text;
+  $("selection-info").title = count
+    ? "選んだ曲の帯の合計です。曲の長さと次の曲までの間隔の短い方を使い、曲の長さが不明なときは間隔などから推定します。"
+    : "";
 }
 
 // ---- 曲の表の上の帯（描くのは timeline.js） ----
@@ -1317,15 +1361,34 @@ async function openSettings() {
     return;
   }
   const s = data.settings;
-  const manual = s.playedTimeOverride !== null;
+  const vdj = "virtualdjSeconds" in data;
+  const traktor = "traktorSeconds" in data;
+  const override = traktor ? "traktorDelay" : vdj ? "virtualdjDelay" : "playedTimeOverride";
+  const software = traktor ? `Traktor ${data.currentTraktor}` : vdj ? "VirtualDJ" : "rekordbox";
+  const current = traktor ? data.traktorSeconds : vdj ? data.virtualdjSeconds : data.filePlayedTime;
+  const fallback = traktor ? 10 : vdj ? 45 : 0;
+  const versions = data.traktorVersions ?? [];
+  const version = $("traktor-version");
+  $("traktor-version-row").hidden = versions.length < 2;
+  version.replaceChildren(new Option(`自動（${versions[0] ?? ""}）`, ""), ...versions.map((v) => new Option(v, v)));
+  version.value = versions.includes(s.traktorVersion) ? s.traktorVersion : "";
+  version.onchange = () => {
+    const target = version.value || versions[0];
+    $("played-file-label").textContent = target === data.currentTraktor
+      ? originalLabel
+      : `Traktor ${target} の設定を使う（保存後に読み込み）`;
+  };
+  $("played-manual").dataset.override = override;
+  const manual = s[override] != null;
   for (const radio of document.querySelectorAll('input[name="played-mode"]')) {
     radio.checked = radio.value === (manual ? "manual" : "file");
   }
-  $("played-file-label").textContent =
-    data.filePlayedTime === null
-      ? "rekordbox の設定を使う（読めません）"
-      : `rekordbox の設定を使う（現在 ${data.filePlayedTime} 秒）`;
-  $("played-manual").value = manual ? String(s.playedTimeOverride) : String(data.filePlayedTime ?? 15);
+  const originalLabel =
+    current === null
+      ? `${software} の設定を使う（読めないため ${fallback} 秒）`
+      : `${software} の設定を使う（現在 ${current} 秒）`;
+  $("played-file-label").textContent = originalLabel;
+  $("played-manual").value = String(s[override] ?? current ?? (fallback || 15));
   selectZone(s.displayTimeZone);
   $("dj-name").value = s.djName ?? "";
   for (const radio of document.querySelectorAll('input[name="key-notation"]')) {
@@ -1339,7 +1402,7 @@ async function openSettings() {
   // 続けて押されて、先の 1 回がもう開いていたら何もしない
   if ($("settings-dialog").open) return;
   // ふだんは畳んでおき、データベースを開けないときだけ、直す欄を見せる
-  const failed = SETTINGS_REASONS.has(lastStatus?.source.lastError);
+  const failed = lastStatus?.history === "rekordbox" && !lastStatus.bundle && SETTINGS_REASONS.has(lastStatus.source.lastError);
   $("db-settings").open = failed;
   $("settings-dialog").showModal();
   $("settings-body").scrollTop = 0;
@@ -1409,7 +1472,8 @@ async function saveSettings(event) {
   // Rust 側（settings.rs の is_https_url）は https でない行を捨てる。保存の後にそのことを知らせる
   const dropped = keySources.filter((line) => !isHttpsUrl(line)).length;
   const result = await call("set_settings", {
-    playedTimeOverride: manual ? seconds : null,
+    ...($("traktor-version-row").hidden ? {} : { traktorVersion: $("traktor-version").value || null }),
+    [$("played-manual").dataset.override]: manual ? seconds : null,
     displayTimeZone: $("time-zone").value,
     djName: $("dj-name").value.trim(),
     keyNotation: document.querySelector('input[name="key-notation"]:checked')?.value ?? "alphanumeric",
@@ -1463,7 +1527,7 @@ function clearTracks() {
 }
 
 // 出どころが変わった後に、履歴を読み直して最初の一覧を出す。month があればその月のすべて、無ければ最新の履歴
-async function showNewSource(month) {
+async function showNewSource(month, key) {
   clearTracks();
   const ok = await loadSessions();
   if (ok === null) return;
@@ -1471,14 +1535,14 @@ async function showNewSource(month) {
     setMonth(null);
     return;
   }
-  const months = historyMonths();
-  if (month && months.includes(month)) {
+  if (key) return showSessionInMonth(key);
+  if (month && historyMonths().includes(month)) {
     setMonth(month);
     await openMonth(month);
     return;
   }
-  setMonth(months[0] ?? null);
   const first = state.sessions[0];
+  setMonth(first ? monthOf(first) : null);
   if (first) await openSession(first.key);
 }
 
@@ -1508,7 +1572,7 @@ function changeSource() {
 }
 
 // 一覧に出すデータを切り替える。id は HISTORIES の id か、取り込んだデータの ID
-async function selectSource(id) {
+async function selectSource(id, key) {
   if (state.busy) {
     renderSourceSelect();
     return;
@@ -1523,7 +1587,7 @@ async function selectSource(id) {
       await loadLibrary();
       return;
     }
-    await showNewSource(result.month);
+    await showNewSource(result.month, key);
   } finally {
     state.busy = false;
   }
@@ -1861,6 +1925,7 @@ async function reload() {
   }
   const key =
     state.sessions.find((s) => s.key === state.sessionKey)?.key ?? state.sessions[0]?.key ?? null;
+  if (!key) clearTracks();
   if (key) {
     state.sessionKey = key;
     const session = state.sessions.find((s) => s.key === key);

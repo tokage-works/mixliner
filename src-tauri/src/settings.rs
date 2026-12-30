@@ -113,6 +113,8 @@ impl ThemeChoice {
 pub enum HistorySource {
     Rekordbox,
     Serato,
+    VirtualDj,
+    Traktor,
 }
 
 impl HistorySource {
@@ -121,13 +123,20 @@ impl HistorySource {
         match self {
             HistorySource::Rekordbox => "rekordbox",
             HistorySource::Serato => "serato",
+            HistorySource::VirtualDj => "virtualdj",
+            HistorySource::Traktor => "traktor",
         }
     }
 
     pub fn parse(text: &str) -> Option<Self> {
-        [Self::Rekordbox, Self::Serato]
-            .into_iter()
-            .find(|source| source.as_str() == text)
+        [
+            Self::Rekordbox,
+            Self::Serato,
+            Self::VirtualDj,
+            Self::Traktor,
+        ]
+        .into_iter()
+        .find(|source| source.as_str() == text)
     }
 }
 
@@ -163,6 +172,9 @@ pub struct Settings {
     pub display_time_zone: String,
     /// None なら rekordbox3.settings の playedTime を使う
     pub played_time_override: Option<i64>,
+    pub virtualdj_delay: Option<i64>,
+    pub traktor_delay: Option<i64>,
+    pub traktor_version: Option<String>,
     /// None なら options.json の db-path か既定の場所
     pub db_path_override: Option<String>,
     /// HTML セトリのテンプレートの名前（拡張子なし）
@@ -235,6 +247,15 @@ impl Settings {
             self.rewind_seen_year.map_or(Value::Null, Value::from),
         );
         map.insert("theme".to_string(), text(self.theme.as_str()));
+        if let Some(value) = self.traktor_delay {
+            map.insert("traktorDelay".to_string(), Value::from(value));
+        }
+        if let Some(value) = &self.traktor_version {
+            map.insert("traktorVersion".to_string(), text(value));
+        }
+        if let Some(value) = self.virtualdj_delay {
+            map.insert("virtualdjDelay".to_string(), Value::from(value));
+        }
         map.insert(
             "historySource".to_string(),
             self.history_source
@@ -272,6 +293,9 @@ pub fn default_settings() -> Settings {
     Settings {
         display_time_zone: DEFAULT_TIME_ZONE.to_string(),
         played_time_override: None,
+        virtualdj_delay: None,
+        traktor_delay: None,
+        traktor_version: None,
         db_path_override: None,
         html_template: "default".to_string(),
         key_sources: default_key_sources(),
@@ -359,6 +383,28 @@ pub fn normalize(patch: &Value, base: &Settings) -> Settings {
             if (0..=PLAYED_TIME_MAX).contains(&seconds) {
                 result.played_time_override = Some(seconds);
             }
+        }
+    }
+    for (key, out) in [
+        ("virtualdjDelay", &mut result.virtualdj_delay),
+        ("traktorDelay", &mut result.traktor_delay),
+    ] {
+        if let Some(value) = raw.get(key) {
+            if value.is_null() {
+                *out = None;
+            } else if let Some(v) = value.as_i64().filter(|v| (0..=PLAYED_TIME_MAX).contains(v)) {
+                *out = Some(v);
+            }
+        }
+    }
+    if let Some(value) = raw.get("traktorVersion") {
+        if value.is_null() {
+            result.traktor_version = None;
+        } else if let Some(v) = value
+            .as_str()
+            .filter(|v| crate::traktor::version(v).is_some())
+        {
+            result.traktor_version = Some(v.to_owned());
         }
     }
     if let Some(value) = raw.get("dbPathOverride") {

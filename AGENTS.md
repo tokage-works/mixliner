@@ -2,7 +2,7 @@
 
 ## 概要
 
-**Mixliner**（ミックス＋ライナーノーツ）。rekordbox（6.x / 7.x）の `master.db` と、Serato DJ の `master.sqlite` の再生履歴から、**正確な再生開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
+**Mixliner**（ミックス＋ライナーノーツ）。rekordbox（6.x / 7.x）、Serato DJ、VirtualDJ、Traktor Pro 4 の再生履歴から、**開始時刻つきの演奏履歴**を作り、後から範囲を指定して自由な形式で出力するツール。
 
 - 履歴の一覧から曲を選び、右クリックで形式を選んで書き出すことを、簡単に軽く行える。
 - 書き出す前に、セトリ編集・画像化の画面で文字と経過を直せる（DB には書き戻さない）。
@@ -17,7 +17,7 @@
 - 前の名前のデータの読み取り：設定フォルダ（`migrate.rs`）、データ一式の `format`（`OLD_BUNDLE_FORMAT`）、テンプレートの `rsr:`（`export/html.rs` の `meta_regex`）
 - CHANGELOG の 0.4.0 以前、削除した Python 版のモジュール名（`src/rsr`）、開発フォルダの名前
 
-要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`、`docs/serato-history.md`、`docs/virtualdj-history.md`、`docs/traktor-history.md`（VirtualDJ と Traktor は調べただけで、まだ読まない）。
+要件の詳細は `docs/requirements.md`、確認済みの事実は `docs/rekordbox-history.md`、`docs/serato-history.md`、`docs/virtualdj-history.md`、`docs/traktor-history.md`。
 
 ## 使うスキル
 
@@ -38,9 +38,11 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。
-- 記録の持ち方（2026-12-14 に改めた。`docs/requirements.md` の決定事項 3）：
+- 記録の持ち方（2026-12-30 更新。`docs/requirements.md` の決定事項 3、28）：
   - rekordbox の履歴は毎回 `master.db` から読み、写しを持たない（正は DB）。補正に使った `playedTime` は CSV、JSON、HTML の出力に入れる。
   - Serato の履歴も毎回 `master.sqlite` から読み、写しを持たない。
+  - VirtualDJ と Traktor は元のファイルを正とし、メモリと `%LOCALAPPDATA%\mixliner\cache\history.sqlite3` に解析結果をキャッシュする。アプリを閉じて消せる。開けなければ元ファイルから読む。曲名・記録時刻は平文。曲の場所はハッシュにし、設定からは補正の秒数だけ残す。補正・集計結果を固定しない。
+  - `cache_db.rs` だけが専用 DB を開く。DJ ソフト用の `rb/db.rs` と接続・SQL を共有しない。書き込みは固定パスの専用 DB に限り、ほかの DB には触れない。読み取りや保存の仕様を変えたら `REVISION` を更新する。
   - アプリが自分で作るデータは `userData` に持ってよい。今あるのは、取り込んだデータ一式（`userData/library/`）と、ウィンドウの位置（`userData/window.json`）。手での修正の保存は未実装。
   - 前の名前の設定フォルダ（`%APPDATA%\rekordbox-setlist-recorder`）は、`%APPDATA%\mixliner` が無い最初の起動で 1 回だけ写す（`migrate.rs`。設定、鍵、ウィンドウの位置、テンプレート、取り込んだデータ。ログは写さない）。`.mixliner-importing` に写し終えてから名前を変える。前のフォルダは変えず、消さない。
   - 取り込んだデータ一式は、取り込んだときのまま変えない（`data.json` はバイト単位で同じ）。修正を持つときは別のファイルにする。
@@ -54,23 +56,27 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - キー：Alt を押して離すか F10 でバーへ、Alt+文字でそのメニューを開く。← → でメニュー、↑ ↓ と Home、End で項目、Enter で実行、Esc と Tab で閉じる。使っている間のキーは一覧へ渡さない（`window` の capture で受ける）。ダイアログを開いている間と IME の変換中は受けない。Alt の押下そのものは止めない（Alt+F4 を通すため）。
   - 右クリックのメニュー（曲の書き出し、左の一覧のデータ一式）は残す。メニューの行の右端は「更新して再起動」のボタン、状態の表示（再生時間設定、時刻帯、読み込み、取り込みの進み具合）は下の 1 行。
   - 曲の見出しの右の「書き出し」ボタン（2026-12-25）は、右クリックのメニューの書き出しの部分を出す（`openExportMenu`）。左隣の「編集・画像化…」（2026-12-29）は `runExport` でセトリ編集・画像化を開く。
-- 曲の表の上の帯（タイムライン。`ui/timeline.js`）：開始時刻から曲長（`lengthSec`）か次の曲の開始までの短い方を横 1 行で描き、選んだ曲と 0:00 の位置を見せる（canvas 1 枚）。`app.js` でクリックした区間を `selectRange` で選ぶ。再生時間設定（`list_tracks` の `playedTime.seconds`）までの空きはつなぐ。修飾キーとドラッグは曲単位。表の線は別に、直前の曲の終了予定から 30 秒以上空いたときに引く（`trackBreak`）。並びは `renderTracks` と幅の変化のときだけ作り直し、選択の変化では描き直すだけにする。決まりは `docs/DESIGN.md` の「帯の決まり」。
+- 曲の表の上の帯（タイムライン。`ui/timeline.js`）：開始時刻から曲長（`lengthSec`）か次の曲の開始までの短い方を横 1 行で描き、選んだ曲と 0:00 の位置を見せる（canvas 1 枚）。`app.js` でクリックした区間を `selectRange` で選ぶ。再生時間設定（`list_tracks` の `playedTime.seconds`）までの空きはつなぐ。修飾キーとドラッグは曲単位。表の線は別に、直前の曲の終了予定から 30 秒以上空いたときに引く（`trackBreak`）。選択中だけ、`selectedPlaySeconds` が選んだ曲の帯を合計し、下の行に推定プレイ時間を表示する。並びは `renderTracks` と幅の変化のときだけ作り直し、選択の変化では描き直すだけにする。決まりは `docs/DESIGN.md` の「帯の決まり」。
   - 「ファイル」→「終了」は `quit`。メインのウィンドウを `close()` し、閉じるボタンと同じ道を通す。
 - ウィンドウの位置と大きさ（2026-12-15。`window_state.rs`）：4 つのウィンドウ（メイン、セトリ編集・画像化、Rewind、テンプレートの管理）のそれぞれを `userData/window.json` に物理ピクセルで持つ。隠したまま戻し、最大化は見せるときに行う。タイトルバーがどの作業領域にも見えない位置なら、いちばん重なる作業領域に収める（`fit`）。保存は、閉じるときと、ほかのウィンドウへ移ったとき。壊れたファイルは無かったことにする。
   - 覚えた位置が無い（初めて開く）ときは、作業領域に収まるまで縮めて真ん中に置く（`window_state::initial`、`host.rs` の `first_rect`）。子ウィンドウはメインのいるモニターで、メインの真ん中。既定の大きさは 1080p を 150% で使う画面（作業領域 約 1280×672）に入らないため（決定 2026-12-21。対象の画面は `docs/DESIGN.md` の「画面の大きさ」）。
 - 直した内容を消す前の確認（2026-12-15）：`has_unsaved_edits`（セトリ編集・画像化が開いていて、編集か、まだ反映していない入力がある）のときだけ、`Host::confirm_discard` で尋ねる。対象は、両方のウィンドウの `CloseRequested`、`open_preview`、`apply_update`。文は `app/mod.rs` の `Discard`。やめたら `cancelled` を返し、画面は何も出さない。
   - 反映していない入力は、画面が `set_preview_typing` で知らせる（`preview.js` の `syncTyping`）。
   - ダイアログは `shell::confirm`（`MessageBoxW`。既定は「キャンセル」）。答えるまで戻らないので UI スレッドから呼ばない。尋ねている間に重ねて起きた操作は、やめたものとして扱う。
-- 履歴の自動の読み直し（2026-12-27。`app.js` の `autoReload`）：メインのウィンドウに戻ったとき（`focus`）に `list_sessions` と `list_tracks` を読み、中身が前と違うときだけ描き直す。見ている月、開いている履歴、選択、スクロールは変えず、読めなくても今の一覧を残す。ファイルの更新時刻では判断しない（rekordbox が開いている間の `-wal` の時刻と大きさは当てにならないため）。戻るクリックの途中で一覧を作り直すとそのクリックが効かないので、マウスのボタンが離れるまで待つ（`pointerReleased`）。取り込んだデータを出している間は読まない。Rewind は F5 だけ。
+- 履歴の自動の読み直し（2026-12-27。`app.js` の `autoReload`）：メインのウィンドウに戻ったとき（`focus`）に `list_sessions` と `list_tracks` を読み、中身が前と違うときだけ描き直す。見ている月、開いている履歴、選択、スクロールは変えず、読めなくても今の一覧を残す。rekordbox と Serato はファイルの更新時刻では判断しない（rekordbox が開いている間の `-wal` の時刻と大きさは当てにならないため）。戻るクリックの途中で一覧を作り直すとそのクリックが効かないので、マウスのボタンが離れるまで待つ（`pointerReleased`）。取り込んだデータを出している間は読まない。Rewind は F5 だけ。
 - 制作者の表記（2026-12-15。tokage works の名義で公開する）：About（「Mixliner について」）に、制作の tokage works とほかのリンクを 1 行ずつ出す。画面は種類だけを `open_link` に渡し、URL は `app/links.rs` の `LINKS` に固定する（ツールのページは `Cargo.toml` の `repository`）。README の「作った人」と同じにする（`tests/guards.rs` が確かめる）。確認のための起動では押さない（人のブラウザが開く）。
 - メイン画面の左上は年月のバー（< 年月 >、年月を押すと月のカレンダー）。一覧はその月のセッションだけを出し、先頭の「この月のすべて」は `list_tracks({kind:"month"})`（開始時刻がその月の曲。セッションの日付と同じ基準）。`kind:"range"` は画面からは呼ばない。
 - データ一式の書き出し：左の一覧の項目（月のすべて、1 つの履歴）の右クリックから、全曲の全項目とアートワークを 1 つのフォルダに書き出す（`export_bundle`、`app/bundle.rs`。形は `docs/output-formats.md` の「データ一式」）。フォルダは `Host::ask_folder` で選んだ中に新しく作り、上書きしない。一覧に出している曲（`State.tracks`）は変えない。
-- Serato DJ の履歴（2026-12-30。段階 1。`docs/requirements.md` の決定事項 25）：左の上の選ぶ欄か、メニューの「表示」で切り替える（`open_history`。`rekordbox`、`serato`、取り込んだデータを閉じて元の履歴に戻る `null`）。選んだほうを設定の `historySource` に覚える。最初にどちらを出すかは `app/mod.rs` の `home`。
+- Serato DJ の履歴（2026-12-30。段階 1。`docs/requirements.md` の決定事項 25）：左の上の選ぶ欄か、メニューの「表示」で切り替える（`open_history`）。選択は設定の `historySource` に覚える。初期選択は `app/mod.rs` の `home`。
   - 読むのは `serato.rs`。`Origin::Serato` のとき、`Application.serato`（鍵なしの `DbSource`）から読み、rekordbox と同じ `PlayedTrack`、`Session`、`Play` にする。ID は `serato:` で始める。
   - 時刻はデッキに読み込んだ時刻。再生時間設定は 0 秒、出どころは `PlayedTimeSource::SeratoLoad`（`serato_load`）。画面（`#time-note`）と YouTube・CUE の警告（`load_time_warning`）は、これを見て注意を出す。取り込んだデータでも同じ。
   - 読み込みから 20 秒未満で入れ替えた行は除く（`played_clause`。一覧、曲数、Rewind で共通）。
   - 曲の `content_id` は `portable_id`（曲の場所）のハッシュ。`asset` の行は曲を消すと無くなるため。場所そのものは書き出さない。
   - 失敗の理由は rekordbox と分ける（`read_serato`。`serato_missing`。鍵の案内を出さないため）。
+- 履歴の選択（決定事項 26）：`get_status.histories` は履歴のある `rekordbox`、`serato`、`virtualdj`、`traktor` の順。前回がなければ先頭。`open_history(null)` は取り込みから戻る。Rewind は決定事項 27 で合算もできる。
+  - `virtualdj.rs` は日別 M3U を時刻順に並べ、30 分以上の空きで分ける。`#EXTVDJ:` は XML として読まない。曲のあるローカルドライブ直下の `VirtualDJ/database.xml` とホームの `database.xml` から補う。未知の曲が増えたときと F5 で再解析する。
+  - `traktor.rs` は Windows のドキュメント配下の `Native Instruments/Traktor 4.x.y` のうち、履歴のある最新版か選んだ版（`traktorVersion`）を使う。履歴と設定は同じ版。終了時の NML 1 個が 1 回。`PROTOCOL` の行を同一ファイルの `COLLECTION` と照合。`PLAYEDPUBLIC` や `DURATION` で除かない。
+  - `file_history.rs` は更新時刻とサイズでファイル単位に再利用する。メインと Rewind の F5 は設定・履歴・曲情報のキャッシュを使わずに読み直す。曲の場所はハッシュで照合し、出力・ログに含めない。`State.tracks_played` に一覧の補正値を保持し、選択曲の出力・プレビューに渡す。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
   - 写す間は `library/.importing-<名前>/` に書き、`data.json` まで書けてから名前を変える（`.` で始まるので一覧に出ない）。途中で終了して残ったものは、次の取り込みの前に消す。アートワークは 16 本のスレッドで並べて読む（Dropbox のオンラインのみのファイルは 1 枚ごとにダウンロードを待ち、1 枚ずつでは 136 枚で 1 分を超えた）。進み具合は `get_status` の `importing`（`{done, total}`）で、画面は取り込みの間だけ 0.5 秒ごとに読んで下の 1 行に出す。
   - 左の上の選ぶ欄（`list_library`、`open_library`、`open_history`）で、履歴と取り込んだデータを切り替える。開くと `State.view` を `Origin::Bundle` にして、`list_sessions`、`list_tracks`、`export_bundle` が DB の代わりにそれを読む（`app/imported.rs`）。`open_history(null)` で元の履歴に戻す。
@@ -104,13 +110,15 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - 曲ごとの時刻は、どのテンプレートも経過（`offset`）だけを最初から出し、開始時刻（`start`）は `mixliner:hidden` に入れる（決定 2026-12-27。開始は日付の横にあるため）。`tests/export_snapshots.rs` が確かめる。前の版で項目を選んだテンプレートは、`previewLayouts` に残っている選択が優先される。
   - テンプレートを選ぶ欄は、見出しで区切る（`<optgroup>`。サブメニューにはしない。決定 2026-12-20）。見出しはテンプレートの `<meta name="mixliner:group">`（`export::template_group`）で、`get_preview` の `templateGroups` に `[{label, names}]` で出す（`app/templates.rs` の `grouped_names`）。順は、ユーザーのフォルダのもの（「自分のテンプレート」。同梱と同じ見出しを書いていてもここ。決定 2026-12-27）、ユーザーが書いた独自の見出しを名前の順、`GROUP_ORDER`（基本、印刷物、エモ、Electro Swing、Kawaii Future、音楽ジャンルの 7 つ）。同梱のテンプレートを足すときは、必ず `mixliner:group` を書く。出力には関わらない（meta の行がそのまま出るだけ）。
 - Rewind（1 年のまとめ。2026-12-28。`docs/requirements.md` の決定事項 23）：左の一覧の下の「Rewind」の行か、メニューの「表示」→「Rewind（1 年のまとめ）…」で別ウィンドウ（`ui/ranking.html`、ラベル `ranking`）を開き、「まとめ画像」「データ」「よく掛けた曲」の順に 3 つのタブを出す。最初は画像全体をウィンドウに収める。画面の倍率（全体、1 枚の幅 720 px、原寸）にかかわらず、書き出しは原寸に固定する。コードの中の名前（`ranking`、設定のキー）は、覚えたウィンドウの位置と選んだ件数を引き継ぐため、前のまま。
+  - 複数ソフトでの集計（決定事項 27）：`get_ranking` の `sources` を省くとメインと同じ。明示したときは検出済みのソフトから重複なく選び、Traktor は設定で決まる 1 版だけ。取り込んだデータは単独。`ui/ranking.js` が対象を閉じるまで持ち、F5 でも使う。`breakdown` にソフトごとの件数と時刻補正を出す。
+  - `app/combined.rs` は履歴 ID をソフトごとに分け、期間中の曲だけを開始時刻にそろえ、曲名・アーティストが一致したものをソフト間で結ぶ。ミックス名を落とさず、1 ソフト内の別 ID を結ばない。全期間の `Play` は記録時刻を保ち、`rewind_with_delays` が個別の補正を使う。合算はメモリ上のみ。メインの曲や出力に使う ID は変えない。
   - 最初の期間（2026-12-29）：画面は `get_ranking` に `period: "auto"` を渡す。12 月はその年、1 月は前の年（`ranking::season_year`。表示の時刻帯）、ほかの月と、その年の履歴が無いときは直近 1 年。応答の `period` に決まった期間が入る。
   - 左の一覧の下の行（`app.js` の `renderRewindLink`）：`get_status` の `rewind`（`{year, seen}`。`year` はほかの月なら null）で、巻き戻しの印の横に「Rewind 2026」と出し、開くまで名前に色を付ける。その年に開いたことは `open_ranking` が `settings.json` の `rewindSeenYear` に書く。その年の履歴が一覧に無ければふだんの名前のまま、履歴が 1 つも無ければ行を出さない。お知らせ、バッジ、動きは足さない（決定）。
   - まとめの集計は `rewind.rs`（純粋関数）。DJ した回数は HistoryID でなく、30 分以上の空きで区切ったまとまりのうち 20 分以上のもの（`BREAK_SECONDS`、`MIN_DJ_SECONDS`）。`get_ranking` の `rewind` で返す。活動歴と前の期間のために、`history::list_plays` で全期間の時刻と ID だけを読む（年の一覧もここから作る）。
-  - カレンダーは `ui/calendar.js`（描くのと、キーで移る先を返すだけ）。日を押すと `open_ranking_day` → `Host::show_session` で、メインを前に出して `opensession` のイベントを送り、`app.js` の `showSession` がその履歴を開く。受けるのは、最後の集計のカレンダーにある履歴だけ。メインが別のデータに切り替わっていたら `source_changed`。
+  - カレンダーは `ui/calendar.js`（描くのと、キーで移る先を返すだけ）。日を押すと `open_ranking_day` → `Host::show_session` で、メインを前に出して `opensession` のイベントを送り、`app.js` の `showSession` がその履歴を開く。受けるのは、最後の集計のカレンダーにある履歴だけ。メインに追従中に別のデータに切り替えたら `source_changed`。対象を指定したときは、集計中のキーを元のソフトと履歴のキーに戻し、`opensession` の `{key, source}` で知らせる。取り込んだデータを開いた後、または対象の Traktor の版が違えば開かない。
   - このウィンドウだけは所有者（メイン）を付けない（`open_child`）。付けると常にメインより手前に出て、開いた履歴を隠すため。メインを閉じれば一緒に閉じる。
   - よく掛けた曲の集計は `ranking.rs`（純粋関数）。曲は `content_id` でまとめ、掛けたセットの数で数える（1 つの HistoryID の中の重複は 1 回。HistoryID の無い記録は開始日ごとに 1 セット）。同じセット数は同じ順位。期間は開始時刻（記録時刻 − 再生時間設定）と表示の時刻帯で区切る（月の一覧と同じ）。
-  - 画面からの処理は `app/ranking.rs`。今の `view`（DB か取り込んだデータ）から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
+  - 画面からの処理は `app/ranking.rs`。指定した履歴か、今の `view` から読み、最後の結果を `State.ranking` に持つ。テキストのコピー（`ranking_text`）と画像（撮影はセトリ編集・画像化と同じ `Host::capture`、`Host::freeze` にウィンドウの種類を渡す）。直した内容は持たないので、閉じる前に確かめない。
   - 登録日は `djmdContent.StockDate`（rekordbox の「追加日」。2026-12-20 に実 DB のコピーで確かめた。`docs/rekordbox-history.md`）。`PlayedTrack.date_added` に持ち、データ一式にも `date_added` で書く。期間の中で追加した曲に NEW の印は付けない（古い曲を後から買ったことが分かるため。決定 2026-12-21）。
   - ジャンルは出さない（rekordbox の欄は当てにならないため）。よく掛けた曲の画像（`templates/ranking/` の 4 種）は 2026-12-29 に外した。
   - まとめ画像は「夜明けまで」の 3 枚組（DJ 時間とヒートマップ、BPM × KEY、曲名で描く年）。1 枚が 1080 × 1620 px、3 枚を横につないで 3240 × 1620 px。集計は export/rewind_image/、描画は ui/rewind-art.js。docs/rewind-sets.html の見本にも同じスクリプトを埋め込む。図案の決まりは docs/DESIGN.md の「1 年のまとめのテンプレート」。
@@ -136,6 +144,8 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 | `src-tauri/src/rb/` | DB を開く（`db.rs` が唯一の場所）、スキーマ、値の整形、パス、鍵の取得 |
 | `src-tauri/src/source.rs` | DB の場所、鍵の解決、読むたびに開いて閉じる。読み取り中に `-wal` ができたら読み直す |
 | `src-tauri/src/history.rs` | セッション（HistoryID ごと）と曲の一覧 |
+| `src-tauri/src/cache_db.rs`、`src-tauri/sql/cache/*.sql` | Mixliner 専用の再作成可能な SQLite キャッシュ |
+| `src-tauri/src/file_history.rs`、`virtualdj.rs`、`traktor.rs` | ファイル履歴の共通処理と各ソフトの解析 |
 | `src-tauri/src/serato.rs` | Serato DJ の履歴（セッションと曲の一覧） |
 | `src-tauri/src/timing.rs` | 時刻の補正、時刻帯、相対時間の書式 |
 | `src-tauri/src/ranking.rs` | よく掛けた曲の集計、期間、年の一覧、テキスト（純粋関数） |
@@ -236,6 +246,7 @@ Now Playing と同じ。
 - 実 DB での確認はコピーを使う。
 - `Pioneer/rekordbox6/rekordbox3.settings` は読むだけ。読むのは `playedTime` だけ。
 - Serato の `master.sqlite` も同じ決まりで開く（`open_database` だけ。読み取り専用、`-wal` が無ければ `immutable=1`）。Serato のフォルダにもファイルを作らない。`%LOCALAPPDATA%\Serato` のほかのファイルは開かない（`Streaming\Keystore` と `Serato DJ\user_tokens.json` には認証の情報があると見られる）。
+- VirtualDJ と Traktor のフォルダにファイルを作らない。必要な履歴、VirtualDJ の曲情報、設定だけを `shell::open_history_file` で読み取り専用・読み書きと削除を共有して開く。`license.dat`、`tracklist.txt`、`collection.nml`、音楽ファイルを開かない。設定から取り出すのは `historyDelay` と `Transport.PlayedStateDelay` だけ。設定本文・パーサーのエラーを画面やログに出さない。実データはコピーで試し、テスト・デモは架空のデータを使う。
 - `master.db` の隣の `share` のアートワークは読むだけ。`artwork.rs` で share の中にあること（実パス）、拡張子（jpg、png）、2 MiB 以下を確かめる。
 - HTTP サーバーを持つ場合は、既定で `127.0.0.1` のみに bind する。
 
@@ -243,6 +254,7 @@ Now Playing と同じ。
 
 - `djmdSongHistory.created_at` は UTC（`2026-11-01 03:27:19.630 +00:00` 形式、ミリ秒まで）。表示時に変換する。既定の表示は PC の時刻帯（取れなければ Asia/Tokyo）。
 - rekordbox は「再生時間設定」（例：15 秒）だけ再生してから履歴に行を追加する。Serato は「Serato DJ の履歴」のとおり別。再生開始時刻は `created_at - playedTime` で求める。**この式は未検証**（`docs/rekordbox-history.md` の「検証が必要な仮説」）。
+- VirtualDJ は `lastplaytime`（UTC）、Traktor は `STARTDATE` と `STARTTIME`（PC の時刻帯。表示設定と別）を UTC にしてから補正する。手動（`virtualdjDelay`、`traktorDelay`）、設定ファイル、初期値（45 秒、10 秒）の順。初期値を仮定したら知らせる。Serato の 20 秒未満の除外を使わない。
 - 並べ替えは `created_at` で行う。rowid の順と `created_at` の順が逆転する行がある。
 - 補正に使った `playedTime` の値は、出力した履歴と一緒に保存する。設定は後から変わるため。
 
@@ -254,7 +266,7 @@ Now Playing と同じ。
 - ルートに置くファイルは、その場所でないと動かないものだけにする。設定ファイル（ツールの設定）は `config/` に置く。
 - `node_modules` や `.venv` を作ったら、中身を入れる前に、同期の対象から外す（Dropbox なら `com.dropbox.ignored` に `1` を設定する）。`src-tauri/target` はクラウド同期フォルダの中に作らない。
 - 画面から呼べる関数を足すときは、「画面との境界」の 4 か所をそろえる。
-- `src-tauri/src` に書き込み系の SQL、`println!`、鍵らしい値、鍵の取得元のホスト名を書かない（`tests/guards.rs` が検査する）。
+- キャッシュ用の書き込み SQL は `src-tauri/sql/cache/` にだけ置き、`cache_db.rs` だけで使う。`src-tauri/src` に書き込み系の SQL、`println!`、鍵らしい値、鍵の取得元のホスト名を書かない（`tests/guards.rs` が検査する）。
 - `tests/guards.rs` は、`unsafe`、環境変数の読み取り（`ENV_READERS`）、`option_env!`（`lib.rs` の `APP_PACK_VERSION` だけ）、ファイルに書く API（`WRITE_FILES`）を使うファイルを決めた一覧と比べる。増やすときは、rekordbox のフォルダに書かないことなどを確かめてから一覧に足す。
 - ファイルを一時ファイルに書いてから置き換えるのは `json_file::write_file_atomic` だけで行う（置き換えが一瞬掴まれたら試し直す）。
 - `app/` は settings.json を書くとき、状態のロックの中で写しを取り、離してから書く。書く順番は `settings_write` のロックで守る（取る順は `settings_write` → 状態）。

@@ -93,8 +93,27 @@ body.capturing .toast {
   margin-left: auto;
 }
 
+#sources-dialog,
 #dj-dialog {
   width: min(466px, calc(100vw - 32px));
+}
+
+#sources-list {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--stroke);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+#sources-dialog .dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+#sources-main {
+  margin-right: auto;
 }
 
 #dj-dialog h2 {
@@ -276,6 +295,11 @@ body.capturing #parts {
 }
 
 /* ---- データ ---- */
+#rw-breakdown {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
 .rw {
   display: grid;
   gap: 28px;

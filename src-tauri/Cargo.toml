@@ -32,7 +32,8 @@ tauri-plugin-dialog = "2"
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
 serde = { version = "1", features = ["derive"] }
 # settings.json のキーの順番を保つ
-serde_json = { version = "1", features = ["preserve_order"] }
+# 解析直後とキャッシュからの読み直しで曲長・BPM の末尾までそろえる
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 base64 = "0.22"
 # 時刻帯の変換（Windows には IANA の時刻帯データがない）
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
@@ -40,6 +41,8 @@ chrono-tz = "0.10"
 # 初回の表示の時刻帯を OS の設定にする（chrono の依存で既に Cargo.lock にある）
 iana-time-zone = "0.1"
 regex = "1"
+# 大きな履歴・設定 XML から必要な要素だけを逐次読み取る
+quick-xml = "0.42"
 # 単一起動の mutex 名（user_data のパスのハッシュ）
 sha2 = "0.10"
 # 鍵の取得元 URL の取得（https のみ。証明書は OS の検証を使う）
@@ -61,6 +64,7 @@ windows = { version = "0.62", features = [
   "Win32_System_DataExchange",
   "Win32_System_Ole",
   "Win32_System_Registry",
+  "Win32_System_WindowsProgramming",
   "Win32_System_Threading",
   "Win32_System_Com",
   "Win32_Graphics_Gdi",

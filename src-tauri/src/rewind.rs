@@ -166,18 +166,21 @@ pub struct Rewind {
 }
 
 /// 再生を、間の空いた所で区切る
-fn blocks(plays: &[Play], played_seconds: i64, zone: Tz) -> Vec<Block> {
-    let mut sorted: Vec<&Play> = plays.iter().collect();
-    sorted.sort_by_key(|play| play.created_at_utc);
+fn blocks<'a>(plays: impl Iterator<Item = (&'a Play, i64)>, zone: Tz) -> Vec<Block> {
+    // ソフトをまたぐと補正が違う。開始順で区切り、長さの終点には最後の記録時刻を使う。
+    let mut sorted: Vec<_> = plays
+        .map(|(play, seconds)| (start_time(play.created_at_utc, seconds), play))
+        .collect();
+    sorted.sort_by_key(|(start, _)| *start);
     sorted
-        .chunk_by(|a, b| (b.created_at_utc - a.created_at_utc).num_seconds() < BREAK_SECONDS)
+        .chunk_by(|a, b| (b.0 - a.0).num_seconds() < BREAK_SECONDS)
         .filter_map(|chunk| {
-            let (first, last) = (chunk.first()?, chunk.last()?);
-            let start = start_time(first.created_at_utc, played_seconds);
+            let (start, first) = *chunk.first()?;
+            let end = chunk.iter().map(|(_, play)| play.created_at_utc).max()?;
             let mut seen: HashSet<(&str, &str)> = HashSet::new();
             let songs = chunk
                 .iter()
-                .filter(|play| match play.content_id.as_deref() {
+                .filter(|(_, play)| match play.content_id.as_deref() {
                     Some(id) if !id.is_empty() => {
                         seen.insert((play.history_id.as_deref().unwrap_or(""), id))
                     }
@@ -187,7 +190,7 @@ fn blocks(plays: &[Play], played_seconds: i64, zone: Tz) -> Vec<Block> {
             Some(Block {
                 start,
                 day: start.with_timezone(&zone).date_naive(),
-                seconds: (last.created_at_utc - start).num_seconds(),
+                seconds: (end - start).num_seconds(),
                 songs,
                 history_id: first.history_id.clone().filter(|id| !id.is_empty()),
             })
@@ -336,8 +339,27 @@ pub fn rewind(
     played_seconds: i64,
     zone_name: &str,
 ) -> Rewind {
+    rewind_with_delays(
+        plays.iter().map(|play| (play, played_seconds)),
+        tracks,
+        period,
+        range,
+        played_seconds,
+        zone_name,
+    )
+}
+
+/// 履歴ごとに補正秒数が異なる場合。期間の曲を開始時刻にそろえてあるときは played_seconds を 0 にする。
+pub(crate) fn rewind_with_delays<'a>(
+    plays: impl Iterator<Item = (&'a Play, i64)>,
+    tracks: &[PlayedTrack],
+    period: &RankPeriod,
+    range: PeriodRange,
+    played_seconds: i64,
+    zone_name: &str,
+) -> Rewind {
     let zone = resolve_zone(zone_name);
-    let all = blocks(plays, played_seconds, zone);
+    let all = blocks(plays, zone);
     let within = |range: &PeriodRange| -> Vec<&Block> {
         all.iter()
             .filter(|block| range.from <= block.start && block.start < range.to)
@@ -443,6 +465,46 @@ mod tests {
         let now = at(2026, 12, 28, 12, 0);
         let range = period_range(&period, now, TOKYO).unwrap();
         rewind(plays, &[], &period, range, 0, TOKYO)
+    }
+
+    #[test]
+    fn combined_blocks_use_adjusted_starts_but_keep_the_latest_record() {
+        let period = RankPeriod::Year(2026);
+        let t = at(2026, 12, 31, 23, 59);
+        let range = period_range(&period, t, TOKYO).unwrap();
+        // 開始 23:59:30、記録は年明け。最後の曲は補正のため、開始と記録の順が逆転する。
+        let started = t + TimeDelta::seconds(30);
+        let first = play(Some("a"), "1", started + TimeDelta::seconds(45));
+        let later = play(Some("b"), "2", started + TimeDelta::seconds(1200));
+        let earlier = play(Some("c"), "3", started + TimeDelta::seconds(1195));
+        let run = |delay| {
+            rewind_with_delays(
+                [(&later, delay), (&earlier, 0), (&first, 45)].into_iter(),
+                &[],
+                &period,
+                range,
+                0,
+                TOKYO,
+            )
+        };
+        let combined = run(45);
+        assert_eq!((combined.djs, combined.seconds), (1, 1200));
+        assert_eq!(combined.days[0].history_id.as_deref(), Some("a"));
+        assert_eq!(combined.days[0].songs, 3);
+        // 補正後にちょうど 30 分の間が空けば別の回、1 秒でも短ければ同じ回。
+        let last = play(Some("d"), "4", started + TimeDelta::seconds(1810));
+        let separated = |delay| {
+            rewind_with_delays(
+                [(&first, 45), (&last, delay)].into_iter(),
+                &[],
+                &period,
+                range,
+                0,
+                TOKYO,
+            )
+        };
+        assert_eq!(separated(10).djs, 0);
+        assert_eq!(separated(11).seconds, 1810);
     }
 
     #[test]

@@ -31,6 +31,9 @@ const state = {
   // 最後に頼んだ期間。読み終える前や失敗の後の F5 でも、選んだ期間を読むため。
   // "auto" は選ぶ前（年末年始ならその年、ほかは直近 1 年。app/ranking.rs の read_wanted_period）
   wanted: "auto",
+  // null の間はメインに合わせる。選んだソフトはウィンドウを閉じるまで有効。
+  sources: null,
+  histories: [],
   // 描画用の集計と、表示する範囲（0 は全景、1〜3 は各画像）
   art: null,
   // このウィンドウで選んだ名前。null は未回答、空文字は「名前なし」を明示的に選んだ状態。
@@ -47,7 +50,7 @@ const state = {
 };
 
 const TABS = ["image", "summary", "list"];
-const CONTROLS = ["period", "count", "heatmap", "djs", "edit-dj", "zoom", "zoom-image"];
+const CONTROLS = ["period", "choose-sources", "count", "heatmap", "djs", "edit-dj", "zoom", "zoom-image"];
 const IMAGE_ACTIONS = ["save-image", "copy-image", "save-set"];
 
 // ---- 読み込み ----
@@ -63,7 +66,17 @@ function warnIfUnsaved(result) {
 }
 
 // 集計は 1 つずつ行う（途中で期間を変えたら、最後の期間だけを続けて集計する）
-const getRanking = newestOnly((period) => call("get_ranking", { period }));
+// 途中の成功の後に最後の要求が失敗した場合も、Rust が書き出しに使う最後の成功と表示をそろえる。
+let lastResult = null;
+let loadNotice = null;
+const getRanking = newestOnly(async (options) => {
+  const data = await call("get_ranking", options);
+  if (data.ok) {
+    data.selectedSources = options.sources ?? null;
+    lastResult = data;
+  }
+  return data;
+});
 
 // 最後に始めた集計と、設定（背景、件数など）の変更の完了。互いに前の分を待ち、書き出しは両方を待つ
 let loaded = Promise.resolve();
@@ -74,24 +87,46 @@ let arranging = 0;
 let failures = 0;
 
 // period を省くと、最後に頼んだ期間を読み直す（F5）
-function load(period) {
+function load(period, sources = state.sources, refresh = false) {
   if (period !== undefined) state.wanted = period;
-  loaded = loadPeriod(state.wanted, arranged);
+  state.sources = sources;
+  loaded = loadPeriod(state.wanted, sources, refresh, arranged);
   return loaded;
 }
 
-async function loadPeriod(period, before) {
+async function loadPeriod(period, sources, refresh, before) {
   await before;
   const token = ++state.request;
-  const data = await getRanking(period);
+  const timer = setTimeout(() => {
+    if (token === state.request) $("info").textContent = "集計中…";
+  }, 200);
+  const options = sources ? { period, sources } : { period };
+  if (refresh) options.refresh = true;
+  const data = await getRanking(options);
+  clearTimeout(timer);
   if (token !== state.request) return;
+  if (data.histories) state.histories = data.histories;
+  $("choose-sources").hidden = state.histories.length < 2 && !sources;
   if (!data.ok) {
     failures++;
-    // 一覧と画像は前の期間のままなので、選ぶ欄もそれに合わせる
+    if (lastResult && lastResult !== state.data) showRanking(lastResult);
+    // メインで取り込んだデータを開いていれば、次の F5 で合わせる。
+    state.sources = data.current === null ? null : state.data?.selectedSources ?? null;
     $("period").value = state.period;
-    showToast(reasonText(data.reason), [], true);
+    if (state.data) renderInfo();
+    else $("info").textContent = "";
+    const message = data.failedSource ? `${data.failedSource} の集計に失敗しました。` : "";
+    showToast(message + reasonText(data.reason), state.data ? ["前の集計を表示しています。"] : [], true);
+    loadNotice = $("toast").firstElementChild;
     return;
   }
+  showRanking(data);
+}
+
+function showRanking(data) {
+  // 読み直しで解消した警告だけを閉じる。別の操作で出た通知は消さない。
+  if (loadNotice && $("toast").firstElementChild === loadNotice) $("toast").hidden = true;
+  loadNotice = null;
   // 期間だけを変えたときは一時的な名前を引き継ぐ。別の履歴や設定済みの名前には使わない。
   if (data.art.dj || data.source !== state.data?.source || data.fromBundle !== state.data?.fromBundle) {
     state.djChoice = null;
@@ -106,7 +141,46 @@ async function loadPeriod(period, before) {
   renderArt();
   renderFields();
   resizePreview();
-  if (data.warnings && data.warnings.length) showToast("注意", data.warnings, true);
+  if (data.warnings && data.warnings.length) {
+    showToast("注意", data.warnings, true);
+    loadNotice = $("toast").firstElementChild;
+  }
+}
+
+// 集計対象は Rewind の中だけで選ぶ。取り込んだデータは元の履歴と重なるので候補に含めない。
+async function chooseSources() {
+  if (state.busy) return;
+  await loaded;
+  if (state.busy || $("sources-dialog").open) return;
+  const list = $("sources-list");
+  const all = $("sources-all");
+  const chosen = state.sources ?? state.data?.breakdown.map((item) => item.source) ?? [];
+  const boxes = state.histories.map(({ source, label }) => {
+    const box = element("input");
+    box.type = "checkbox";
+    box.value = source;
+    box.checked = chosen.includes(source);
+    const row = element("label", "choice");
+    row.append(box, label);
+    return { box, row };
+  });
+  list.replaceChildren(...boxes.map(({ row }) => row));
+  const checked = () => boxes.filter(({ box }) => box.checked).map(({ box }) => box.value);
+  const sync = () => {
+    const count = checked().length;
+    all.indeterminate = count > 0 && count < boxes.length;
+    all.checked = count > 0 && count === boxes.length;
+    $("sources-apply").disabled = count === 0;
+  };
+  all.onchange = () => {
+    for (const { box } of boxes) box.checked = all.checked;
+    sync();
+  };
+  list.onchange = sync;
+  sync();
+  const choice = await askDialog($("sources-dialog"), all);
+  if (choice === "apply") await load(undefined, checked());
+  if (choice === "main") await load(undefined, null);
 }
 
 function fillSelect(select, items, current) {
@@ -125,9 +199,15 @@ function fillSelect(select, items, current) {
 }
 
 function renderControls(data) {
+  // 対象を変えた先に同じ年の履歴が無くても、選んだ年と 0 件の結果をそのまま出す。
+  const years = [...data.years];
+  if (data.period !== "recent" && !years.includes(Number(data.period))) {
+    years.push(Number(data.period));
+    years.sort((a, b) => b - a);
+  }
   fillSelect(
     $("period"),
-    [["recent", "直近 1 年"], ...(data.years || []).map((year) => [String(year), `${year} 年`])],
+    [["recent", "直近 1 年"], ...years.map((year) => [String(year), `${year} 年`])],
     data.period,
   );
   // 選び直した直後なら、応答の値はその前のものなので、欄を戻さない
@@ -174,10 +254,10 @@ function renderFields() {
 function renderInfo() {
   const { data } = state;
   if (!data) return;
-  const parts = [data.source, data.periodLabel];
+  const parts = [data.breakdown.length > 1 ? `${data.breakdown.length} ソフトの合計` : data.source, data.periodLabel];
   if (state.tab === "list") parts.push(`${data.setCount} セット`, `${data.trackCount} 曲`);
   $("info").textContent = parts.join(" ・ ");
-  $("info").title = $("info").textContent;
+  $("info").title = [data.source, ...parts.slice(1)].join(" ・ ");
 }
 
 // ---- データ ----
@@ -214,7 +294,9 @@ function dateText(date) {
 function dayText(day) {
   const weekday = CALENDAR_WEEKDAYS[weekdayOf(parseDay(day.date))];
   const time = day.djs > 0 ? day.time : "20 分未満";
-  return [`${day.date}（${weekday}）`, time, `${numberText(day.songs)} 曲`].join(" ・ ");
+  const parts = [`${day.date}（${weekday}）`, time, `${numberText(day.songs)} 曲`];
+  if (day.opens) parts.push(`${day.opens} を開く`);
+  return parts.join(" ・ ");
 }
 
 function renderSummary(data) {
@@ -222,6 +304,14 @@ function renderSummary(data) {
   $("rw-heading").textContent = rewind.heading;
   $("rw-none").hidden = rewind.songs > 0 || rewind.calendar.days.length > 0;
   renderTotals(rewind);
+  const rows = data.breakdown.map(({ label, plays, seconds, timeSource, skipped }) => {
+    const correction = timeSource === "serato_load" ? "読込時刻" :
+      timeSource === "fallback" ? "補正なし" :
+      `${timeSource.endsWith("_default") ? "初期値 " : "補正 "}${seconds} 秒`;
+    return `${label} ${numberText(plays)} 件（${correction}）` + (skipped ? ` ※ ${skipped} 件を除外` : "");
+  });
+  $("rw-breakdown").hidden = rows.length < 2;
+  $("rw-breakdown").textContent = `再生記録　${rows.join("  /  ")}`;
   renderCalendar(rewind.calendar);
   const songs = (data.entries || []).map((e) => ({ rank: e.rank, name: e.title, sub: e.artist, count: numberText(e.sets) }));
   renderTop("top-songs", songs);
@@ -384,7 +474,9 @@ function onCalendarKey(event) {
 // メインの画面でその日の履歴を開く
 async function openDay(date) {
   const day = calendarDays().find((d) => d.date === date);
-  if (!day) return;
+  if (!day || state.busy) return;
+  await loaded;
+  if (!calendarDays().includes(day)) return;
   const result = await call("open_ranking_day", day.key);
   if (!result.ok) showToast(reasonText(result.reason), [], true);
 }
@@ -820,6 +912,9 @@ function start() {
     button.addEventListener("click", () => selectPart(Number(button.dataset.part)));
   }
   $("period").addEventListener("change", () => load($("period").value));
+  $("choose-sources").addEventListener("click", chooseSources);
+  $("sources-main").addEventListener("click", () => $("sources-dialog").close("main"));
+  $("sources-cancel").addEventListener("click", () => $("sources-dialog").close());
   $("count").addEventListener("change", () => updateLayout({ count: Number($("count").value) }));
   for (const button of $("scene").children) {
     button.addEventListener("click", () => {
@@ -856,7 +951,7 @@ function start() {
   document.addEventListener("keydown", (event) => {
     if (event.key !== "F5") return;
     event.preventDefault();
-    if (!state.busy && !event.repeat) load();
+    if (!state.busy && !event.repeat && !$("sources-dialog").open) load(undefined, state.sources, true);
   });
   bindToast();
   load();

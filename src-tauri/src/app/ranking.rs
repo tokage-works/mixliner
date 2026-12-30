@@ -15,24 +15,41 @@ use super::bundle::create_fresh_dir;
 use super::input::{parse_session_key, session_key};
 use super::json::sanitize;
 use super::preview::parse_capture;
-use super::{fail, imported, Application, Origin, Settings, TrackQuery, WindowKind};
+use super::{
+    combined, fail, imported, origin_of, Application, Origin, Settings, TrackQuery, WindowKind,
+};
 use crate::capture::{Clip, Scale};
 use crate::export::rewind_image::image_data;
 use crate::keys::format_key;
 use crate::logs;
-use crate::model::{display_title, PlayedTrack};
+use crate::model::{display_title, PlayedTime, PlayedTrack};
 use crate::ranking::{
     heading, period_label, period_range, rank, ranking_text, season_year, years, PeriodRange,
     RankPeriod, Ranking,
 };
-use crate::rewind::{calendar_range, duration_text, rewind, HeatmapUnit, NameCount, Play, Rewind};
-use crate::settings::{clean_dj_name, RANKING_COUNTS, REWIND_BACKGROUNDS};
+use crate::rewind::{
+    calendar_range, duration_text, rewind_with_delays, HeatmapUnit, NameCount, Play, Rewind,
+};
+use crate::settings::{clean_dj_name, HistorySource, RANKING_COUNTS, REWIND_BACKGROUNDS};
 use crate::sync::lock;
 use crate::timing::to_local;
 
-/// 画面に出す履歴の名前
-const DB_SOURCE: &str = "rekordbox の履歴";
-const SERATO_SOURCE: &str = "Serato の履歴";
+fn software(source: HistorySource) -> &'static str {
+    match source {
+        HistorySource::Rekordbox => "rekordbox",
+        HistorySource::Serato => "Serato",
+        HistorySource::VirtualDj => "VirtualDJ",
+        HistorySource::Traktor => "Traktor",
+    }
+}
+
+fn read_error(reason: &str, source: Option<HistorySource>) -> Value {
+    let mut error = fail(reason);
+    if let Some(source) = source {
+        error["failedSource"] = json!(software(source));
+    }
+    error
+}
 
 /// Rewind のウィンドウに出している内容。get_ranking で作り直す。
 #[derive(Clone)]
@@ -40,8 +57,10 @@ pub(super) struct RankingState {
     ranking: Arc<Ranking>,
     rewind: Arc<Rewind>,
     period: RankPeriod,
-    /// 数えた曲の出どころ（カレンダーから開く履歴が、メインに出ているかを確かめる）
+    /// 集計したときのメインの履歴
     origin: Origin,
+    /// Rewind で明示して選んだソフトと版。空ならメインと同じ履歴だけ
+    selected: Vec<Origin>,
 }
 
 /// 画面が選ぶ期間。"recent"、4 桁の年（文字列か数値）。読めなければ直近 1 年
@@ -73,8 +92,11 @@ struct PeriodPlays {
     range: PeriodRange,
     /// 期間に入る曲
     tracks: Vec<PlayedTrack>,
-    /// 全期間の再生の時刻
-    plays: Vec<Play>,
+    /// 全期間の再生の記録。補正はソフトごとに異なる
+    plays: Vec<(i64, Vec<Play>)>,
+    years: Vec<i32>,
+    breakdown: Vec<Value>,
+    warnings: Vec<String>,
 }
 
 impl Application {
@@ -107,94 +129,243 @@ impl Application {
         json!({"year": year, "seen": year.is_some() && settings.rewind_seen_year == year})
     }
 
-    /// 期間の曲と、全期間の再生の時刻を読む。
-    fn read_period(
-        &self,
-        view: &Origin,
-        period: RankPeriod,
-        now: DateTime<Utc>,
-        played_seconds: i64,
-        zone: &str,
-    ) -> Result<PeriodPlays, &'static str> {
-        let range = period_range(&period, now, zone).ok_or("bad_request")?;
-        // 開始時刻（記録時刻 − 再生時間設定）が期間に入る曲。月の一覧（track_query の month）と同じずらし方
-        let shift = TimeDelta::seconds(played_seconds);
-        let from = range.from.checked_add_signed(shift).ok_or("bad_request")?;
-        let to = range.to.checked_add_signed(shift).ok_or("bad_request")?;
-        let (tracks, plays) = self.read_tracks_and_plays(view, &TrackQuery::Plays(from, to))?;
-        Ok(PeriodPlays {
-            period,
-            range,
-            tracks,
-            plays,
-        })
-    }
-
-    /// 画面が頼んだ期間を読む。`"auto"`（ウィンドウを開いたとき）は、年末年始ならその年、
-    /// ほかの月とその年の履歴が無いときは直近 1 年。
-    fn read_wanted_period(
+    /// 指定がなければメインの履歴を使う。指定時は、見つかったソフトの中だけで選ぶ。
+    fn ranking_sources(
         &self,
         options: &Value,
         view: &Origin,
-        played_seconds: i64,
+        available: &[HistorySource],
+    ) -> Result<Vec<Origin>, Value> {
+        let Some(values) = options.get("sources") else {
+            return Ok(Vec::new());
+        };
+        if matches!(view, Origin::Bundle(_)) {
+            return Err(fail("source_changed"));
+        }
+        let values = values
+            .as_array()
+            .filter(|a| !a.is_empty() && a.len() <= 4)
+            .ok_or_else(|| fail("bad_request"))?;
+        let mut sources = Vec::new();
+        for value in values {
+            let source = value
+                .as_str()
+                .and_then(HistorySource::parse)
+                .ok_or_else(|| fail("bad_request"))?;
+            if !available.contains(&source) {
+                return Err(read_error("history_missing", Some(source)));
+            }
+            if sources.contains(&source) {
+                return Err(fail("bad_request"));
+            }
+            sources.push(source);
+        }
+        // 選んだ順で同時刻の並びや表記が変わらないようにする。
+        Ok(available
+            .iter()
+            .filter(|source| sources.contains(source))
+            .map(|&source| self.resolve_origin(origin_of(source)))
+            .collect())
+    }
+
+    /// 期間の曲と全期間の記録を読む。選んだソフトを読めなければ、部分的な合計は返さない。
+    fn read_period(
+        &self,
+        inputs: &[(&Origin, PlayedTime)],
+        period: RankPeriod,
+        now: DateTime<Utc>,
         zone: &str,
-    ) -> Result<PeriodPlays, &'static str> {
+        force: bool,
+    ) -> Result<PeriodPlays, Value> {
+        let range = period_range(&period, now, zone).ok_or_else(|| fail("bad_request"))?;
+        let mut result = PeriodPlays {
+            period,
+            range,
+            tracks: Vec::new(),
+            plays: Vec::new(),
+            years: Vec::new(),
+            breakdown: Vec::new(),
+            warnings: Vec::new(),
+        };
+        for &(origin, played) in inputs {
+            // 月の一覧と同じく、補正後の開始時刻で期間を決める。
+            let shift = TimeDelta::seconds(played.seconds);
+            let from = range
+                .from
+                .checked_add_signed(shift)
+                .ok_or_else(|| fail("bad_request"))?;
+            let to = range
+                .to
+                .checked_add_signed(shift)
+                .ok_or_else(|| fail("bad_request"))?;
+            let mut read = self
+                .read_tracks_and_plays(origin, &TrackQuery::Plays(from, to), force)
+                .map_err(|why| read_error(why, origin.source()))?;
+            if let Some(source) = origin.source() {
+                let label = software(source);
+                if let Some(warning) = played.warning() {
+                    result.warnings.push(format!("{label} の{warning}"));
+                }
+                if read.skipped > 0 {
+                    result.warnings.push(format!(
+                        "{label} の読み取れなかった履歴を {} 件除きました。",
+                        read.skipped
+                    ));
+                }
+                result.breakdown.push(json!({
+                    "source": source.as_str(), "label": label, "plays": read.tracks.len(),
+                    "seconds": played.seconds, "timeSource": played.source.as_str(),
+                    "skipped": read.skipped,
+                }));
+                if inputs.len() > 1 {
+                    combined::prepare(
+                        source,
+                        played.seconds,
+                        zone,
+                        &mut read.tracks,
+                        &mut read.plays,
+                    );
+                }
+            }
+            result
+                .years
+                .extend(years(&read.plays, played.seconds, zone));
+            result.plays.push((played.seconds, read.plays));
+            result.tracks.extend(read.tracks);
+        }
+        result.years.sort_unstable_by(|a, b| b.cmp(a));
+        result.years.dedup();
+        if inputs.len() > 1 {
+            result.tracks.sort_by_key(|track| track.created_at_utc);
+            combined::match_tracks(&mut result.tracks);
+        }
+        Ok(result)
+    }
+
+    /// 年末年始は振り返る年に、対象のいずれかの履歴があればその年から開く。
+    fn read_wanted_period(
+        &self,
+        options: &Value,
+        inputs: &[(&Origin, PlayedTime)],
+        zone: &str,
+    ) -> Result<PeriodPlays, Value> {
         let now = Utc::now();
-        let read = |period| self.read_period(view, period, now, played_seconds, zone);
+        let mut force = options.get("refresh").and_then(Value::as_bool) == Some(true);
+        let mut read =
+            |period| self.read_period(inputs, period, now, zone, std::mem::take(&mut force));
         if options.get("period").and_then(Value::as_str) != Some("auto") {
             return read(parse_period(options));
         }
         if let Some(year) = season_year(now, zone) {
             let found = read(RankPeriod::Year(year))?;
-            if years(&found.plays, played_seconds, zone).contains(&year) {
+            if found.years.contains(&year) {
                 return Ok(found);
             }
         }
         read(RankPeriod::Recent)
     }
 
-    /// 期間を集計して、画面に出す内容を返す。今の出どころ（DB か、読み込んだデータ）で数える。
+    /// 期間を集計して、画面に出す内容を返す。読み取りに失敗したときも対象を選び直せるようにする。
     pub fn get_ranking(&self, options: &Value) -> Value {
-        sanitize(self.get_ranking_impl(options))
+        let view = self.view();
+        let available = if view.source().is_some() {
+            self.choices()
+        } else {
+            Vec::new()
+        };
+        let mut response = self.get_ranking_impl(options, &view, &available);
+        response["histories"] = json!(available
+            .iter()
+            .map(|&source| { json!({"source":source.as_str(), "label":software(source)}) })
+            .collect::<Vec<_>>());
+        response["current"] = json!(view.source().map(HistorySource::as_str));
+        sanitize(response)
     }
 
-    fn get_ranking_impl(&self, options: &Value) -> Value {
+    fn get_ranking_impl(
+        &self,
+        options: &Value,
+        view: &Origin,
+        available: &[HistorySource],
+    ) -> Value {
         let settings = self.settings();
         let zone = settings.display_time_zone.as_str();
-        let view = self.view();
-        let played = self.played_for(&view, &settings);
+        let selected = match self.ranking_sources(options, view, available) {
+            Ok(list) => list,
+            Err(error) => return error,
+        };
+        let origins = if selected.is_empty() {
+            std::slice::from_ref(view)
+        } else {
+            selected.as_slice()
+        };
+        if options.get("refresh").and_then(Value::as_bool) == Some(true) {
+            for origin in origins {
+                self.refresh_file_delay(origin);
+            }
+        }
+        let inputs: Vec<_> = origins
+            .iter()
+            .map(|origin| (origin, self.played_for(origin, &settings)))
+            .collect();
         let PeriodPlays {
             period,
             range,
             tracks,
             plays,
-        } = match self.read_wanted_period(options, &view, played.seconds, zone) {
+            years,
+            breakdown,
+            warnings,
+        } = match self.read_wanted_period(options, &inputs, zone) {
             Ok(read) => read,
-            Err(reason) => return fail(reason),
+            Err(error) => return error,
         };
-        let ranking = rank(&tracks, range, played.seconds, zone);
-        let rewind = rewind(&plays, &tracks, &period, range, played.seconds, zone);
-        let year_list = years(&plays, played.seconds, zone);
-        let (source, dj_name) = match &view {
-            Origin::Db => (DB_SOURCE.to_string(), settings.dj_name.clone()),
-            Origin::Serato => (SERATO_SOURCE.to_string(), settings.dj_name.clone()),
+        // 複数なら prepare が期間の曲を補正済み。活動歴は記録時刻を保ったまま、個別の秒数を渡す。
+        let seconds = if inputs.len() == 1 {
+            inputs[0].1.seconds
+        } else {
+            0
+        };
+        let ranking = rank(&tracks, range, seconds, zone);
+        let rewind = rewind_with_delays(
+            plays
+                .iter()
+                .flat_map(|(delay, rows)| rows.iter().map(move |play| (play, *delay))),
+            &tracks,
+            &period,
+            range,
+            seconds,
+            zone,
+        );
+        let (source, dj_name) = match view {
             Origin::Bundle(bundle) => (
                 imported::status_json(bundle)["name"]
                     .as_str()
                     .unwrap_or_default()
                     .to_string(),
-                // 読み込んだデータは、書き出したときの DJ 名を使う
                 bundle
                     .dj_name
                     .clone()
                     .unwrap_or_else(|| settings.dj_name.clone()),
             ),
+            _ => {
+                let names = origins
+                    .iter()
+                    .filter_map(Origin::source)
+                    .map(software)
+                    .collect::<Vec<_>>();
+                (
+                    format!("{} の履歴", names.join("・")),
+                    settings.dj_name.clone(),
+                )
+            }
         };
         let ranking_state = RankingState {
             ranking: Arc::new(ranking),
             rewind: Arc::new(rewind),
             period,
-            origin: view,
+            origin: view.clone(),
+            selected,
         };
         let ranking = &ranking_state.ranking;
         let entries: Vec<Value> = ranking
@@ -221,7 +392,8 @@ impl Application {
             .collect();
         let response = json!({
             "ok": true,
-            "years": year_list,
+            "years": years,
+            "breakdown": breakdown,
             "period": period_id(&period),
             "heading": heading(&ranking.range, &period),
             "periodLabel": period_label(&ranking.range),
@@ -235,6 +407,7 @@ impl Application {
                 &ranking_state.rewind,
                 &period,
                 calendar_range(&ranking.range, Utc::now(), zone),
+                ranking_state.selected.len() > 1,
             ),
             "art": image_data(ranking, &ranking_state.rewind, &dj_name),
             "scene": settings.rewind_background,
@@ -242,7 +415,7 @@ impl Application {
             "counts": RANKING_COUNTS,
             "heatmap": settings.rewind_heatmap.as_str(),
             "djs": settings.rewind_djs,
-            "warnings": [],
+            "warnings": warnings,
         });
         lock(&self.state).ranking = Some(ranking_state);
         response
@@ -266,16 +439,42 @@ impl Application {
         {
             return fail("bad_request");
         }
-        // メインで別のデータに切り替えていたら、同じ履歴は無い
-        let same = match (&state.origin, &self.view()) {
-            (Origin::Db, Origin::Db) | (Origin::Serato, Origin::Serato) => true,
-            (Origin::Bundle(shown), Origin::Bundle(current)) => Arc::ptr_eq(shown, current),
-            _ => false,
+        let view = self.view();
+        let mut key = session_key(history_id.as_deref());
+        let source = if state.selected.is_empty() {
+            // メインに合わせた集計は、別の履歴を開いていたら読み直す。
+            if !state.origin.same_as(&view) {
+                return fail("source_changed");
+            }
+            None
+        } else {
+            if matches!(view, Origin::Bundle(_)) {
+                return fail("source_changed");
+            }
+            let origin = if state.selected.len() == 1 {
+                &state.selected[0]
+            } else {
+                let Some((source, original)) = history_id.as_deref().and_then(combined::target)
+                else {
+                    return fail("bad_request");
+                };
+                key = original;
+                let Some(origin) = state
+                    .selected
+                    .iter()
+                    .find(|item| item.source() == Some(source))
+                else {
+                    return fail("bad_request");
+                };
+                origin
+            };
+            // Traktor の版が変わった後に同名の別の履歴を開かない。
+            if !origin.same_as(&self.resolve_origin(origin.clone())) {
+                return fail("source_changed");
+            }
+            origin.source().map(HistorySource::as_str)
         };
-        if !same {
-            return fail("source_changed");
-        }
-        if !self.host.show_session(&session_key(history_id.as_deref())) {
+        if !self.host.show_session(&key, source) {
             return fail("open_failed");
         }
         json!({"ok": true})
@@ -571,7 +770,12 @@ fn rewind_heading(period: &RankPeriod) -> String {
 }
 
 /// 画面の「まとめ」に出す内容。長さは文字（time）でも渡し、書き方を画像とそろえる
-fn rewind_json(rewind: &Rewind, period: &RankPeriod, calendar: (NaiveDate, NaiveDate)) -> Value {
+fn rewind_json(
+    rewind: &Rewind,
+    period: &RankPeriod,
+    calendar: (NaiveDate, NaiveDate),
+    combined: bool,
+) -> Value {
     let date = |day: NaiveDate| day.format("%Y-%m-%d").to_string();
     let names = |list: &[NameCount]| -> Vec<Value> {
         list.iter()
@@ -582,7 +786,16 @@ fn rewind_json(rewind: &Rewind, period: &RankPeriod, calendar: (NaiveDate, Naive
         .days
         .iter()
         .map(|day| {
+            let opens = if combined {
+                day.history_id
+                    .as_deref()
+                    .and_then(combined::target)
+                    .map(|(source, _)| software(source))
+            } else {
+                None
+            };
             json!({
+                "opens": opens,
                 "date": date(day.date),
                 "level": day.level(),
                 "djs": day.djs,

@@ -8,9 +8,11 @@ pub const VERSION: &str = match option_env!("APP_PACK_VERSION") {
 
 pub mod app;
 pub mod artwork;
+mod cache_db;
 pub mod capture;
 pub mod clipboard;
 pub mod export;
+mod file_history;
 pub mod freeze;
 pub mod history;
 pub mod host;
@@ -33,5 +35,7 @@ pub mod source;
 mod sync;
 pub mod templates;
 pub mod timing;
+mod traktor;
 pub mod update;
+mod virtualdj;
 pub mod window_state;

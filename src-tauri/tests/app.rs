@@ -68,6 +68,7 @@ struct HostState {
     ranking_open: bool,
     shown_sessions: Vec<String>,
     show_session_fails: bool,
+    shown_history: Option<String>,
     ranking_serials: Vec<u64>,
     open_templates_fails: bool,
     templates_open: bool,
@@ -220,10 +221,11 @@ impl Host for FakeHost {
         self.with(|s| s.ranking_open)
     }
 
-    fn show_session(&self, key: &str) -> bool {
+    fn show_session(&self, key: &str, source: Option<&str>) -> bool {
         self.run_hook();
         self.with(|s| {
             s.shown_sessions.push(key.to_string());
+            s.shown_history = source.map(str::to_owned);
             !s.show_session_fails
         })
     }
@@ -390,6 +392,8 @@ fn plain_app(ud: &Path, db: &Path, app_data: &Path, host: &Arc<FakeHost>) -> Arc
         user_data: ud.to_path_buf(),
         dev_db_path: Some(s(db)),
         dev_plain: true,
+        traktor_root: None,
+        virtualdj_home: None,
         serato_db_path: None,
         host: host.clone(),
         key_store: Some(Arc::new(MemoryStore::default())),
@@ -679,6 +683,7 @@ fn status_reports_played_time_from_rekordbox_settings() {
             "settingsNotice",
             "update",
             "bundle",
+            "histories",
             "history",
             "serato",
             "importing"
@@ -1018,6 +1023,8 @@ fn db_path_override_recreates_the_source() {
         user_data: env.ud.clone(),
         dev_db_path: None,
         dev_plain: true,
+        traktor_root: None,
+        virtualdj_home: None,
         serato_db_path: None,
         host: env.host.clone(),
         key_store: Some(Arc::new(MemoryStore::default())),
@@ -1566,6 +1573,8 @@ fn application_status_never_contains_key() {
         user_data: ud,
         dev_db_path: Some(s(&db)),
         dev_plain: false,
+        traktor_root: None,
+        virtualdj_home: None,
         serato_db_path: None,
         host: host.clone(),
         key_store: Some(store.clone()),
@@ -1607,6 +1616,8 @@ fn stored_key_is_used_after_restart() {
         user_data: ud,
         dev_db_path: Some(s(&db)),
         dev_plain: false,
+        traktor_root: None,
+        virtualdj_home: None,
         serato_db_path: None,
         host: FakeHost::new(),
         key_store: Some(store),
@@ -5482,10 +5493,20 @@ fn get_ranking_counts_the_imported_data() {
 impl Env {
     /// 架空の Serato の DB もある PC のアプリ
     fn with_serato(&self, rekordbox: &Path, serato: &Path) -> Arc<Application> {
+        self.with_files(rekordbox, serato, None)
+    }
+    fn with_files(
+        &self,
+        rekordbox: &Path,
+        serato: &Path,
+        vdj: Option<PathBuf>,
+    ) -> Arc<Application> {
         Arc::new(Application::new(AppOptions {
             user_data: self.ud.clone(),
             dev_db_path: Some(s(rekordbox)),
             dev_plain: true,
+            traktor_root: Some(self.root.join("ni")),
+            virtualdj_home: vdj.map(|v| (v, false)),
             serato_db_path: Some(serato.to_path_buf()),
             host: self.host.clone(),
             key_store: Some(Arc::new(MemoryStore::default())),
@@ -5593,12 +5614,12 @@ fn first_history_depends_on_what_is_installed() {
     let app = env.with_serato(&missing, &serato);
     assert_eq!(app.get_status()["history"], "serato");
     assert_eq!(app.list_sessions()["ok"], true);
-    // 自分で rekordbox を選べば、その案内を出す
+    // 前回の選択がなくなれば、存在する履歴を開く
     app.open_history(&json!("rekordbox"));
     assert_eq!(app.list_sessions()["reason"], "db_missing");
     assert_eq!(
         env.with_serato(&missing, &serato).get_status()["history"],
-        "rekordbox"
+        "serato"
     );
     // Serato を選んだ後で Serato が無くなれば、rekordbox に戻る
     app.open_history(&json!("serato"));
@@ -5729,4 +5750,560 @@ fn rewind_counts_serato_separately() {
     assert_eq!(app.open_ranking_day(&day), json!({"ok": true}));
     app.open_history(&json!("rekordbox"));
     assert_eq!(app.open_ranking_day(&day)["reason"], "source_changed");
+}
+
+fn assert_file_history_roundtrip(
+    env: &Env,
+    app: &Application,
+    query: &Value,
+    source: &str,
+    seconds: i64,
+) {
+    let shown = app.list_tracks(query);
+    let ids = track_ids(app, query);
+    assert_eq!(shown["playedTime"]["seconds"], seconds);
+    assert_eq!(shown["playedTime"]["source"], source);
+    assert_eq!(app.open_preview(&ids, &Value::Null)["ok"], true);
+    let preview = app.get_preview(&json!({"template":"default"}));
+    let html = str_of(&preview, "html");
+    assert!(html.contains(&format!(
+        r#"name="mixliner:played-time" content="{seconds}""#
+    )));
+    assert!(!html.contains("hidden-folder") && !html.contains("private-marker"));
+    for format in ["csv", "json", "youtube", "mixcloud_cue", "tracklist"] {
+        let exported = app.copy_export(&json!(format), &ids, &Value::Null);
+        assert_eq!(exported["ok"], true, "{exported}");
+        let text = env.host.last_copied();
+        assert!(!text.contains("hidden-folder") && !text.contains("private-marker"));
+        if format == "csv" {
+            let records = csv_records(&text);
+            assert_eq!(records.len(), shown["tracks"].as_array().unwrap().len());
+            assert!(records
+                .iter()
+                .all(|r| r["played_time_sec"] == seconds.to_string()));
+        }
+        if format == "json" {
+            let data: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(data["meta"]["played_time_sec"], seconds);
+            assert_eq!(data["meta"]["played_time_source"], source);
+        }
+    }
+    let out = env.root.join("out");
+    fs::create_dir_all(&out).unwrap();
+    env.host.with(|state| state.folder_choice = Some(s(&out)));
+    let written = app.export_bundle(query);
+    assert_eq!(written["ok"], true, "{written}");
+    let folder = PathBuf::from(str_of(&written, "path"));
+    let text = fs::read_to_string(folder.join("data.json")).unwrap();
+    assert!(!text.contains("hidden-folder") && !text.contains("private-marker"));
+    app.set_settings(&json!({"virtualdjDelay":77,"traktorDelay":66,"playedTimeOverride":123}));
+    env.host
+        .with(|state| state.folder_choice = Some(s(&folder)));
+    assert_eq!(app.import_bundle()["ok"], true);
+    assert_eq!(app.list_tracks(query), shown);
+    assert_eq!(app.open_history(&Value::Null)["ok"], true);
+}
+
+#[test]
+fn virtualdj_complete_history() {
+    let env = Env::new();
+    let dir = env.root.join("virtualdj");
+    common::build_virtualdj(&dir);
+    let app = env.with_files(&env.db, &env.root.join("missing"), Some(dir.clone()));
+    assert_eq!(
+        app.get_status()["histories"],
+        json!(["rekordbox", "virtualdj"])
+    );
+    assert_eq!(app.open_history(&json!("virtualdj"))["ok"], true);
+    assert_eq!(app.list_sessions()["sessions"][0]["count"], 10);
+    assert_eq!(
+        app.list_sessions()["monthCounts"],
+        json!({"2026-10":1,"2026-11":9})
+    );
+    let query = json!({"kind":"session","key":app.list_sessions()["sessions"][0]["key"]});
+    let shown = app.list_tracks(&query);
+    let row = &shown["tracks"][0];
+    assert_eq!(row["startMs"], 1793458770000i64);
+    assert_eq!(row["title"], "星空 0 (Mix)");
+    assert_eq!(row["artist"], "Day & Night");
+    assert_eq!(row["album"], "空 & 海");
+    assert_eq!(row["bpm"], 120.0);
+    assert_eq!(row["key"], "8A");
+    assert_eq!(row["lengthSec"], 245.5);
+    for (m, n) in [("2026-10", 1), ("2026-11", 9)] {
+        assert_eq!(
+            app.list_tracks(&json!({"kind":"month","month":m}))["tracks"]
+                .as_array()
+                .unwrap()
+                .len(),
+            n
+        );
+    }
+    let rewind = app.get_ranking(&json!({"period":"2026"}));
+    assert_eq!(rewind["source"], "VirtualDJ の履歴");
+    assert_eq!(rewind["playCount"], 10);
+    assert_eq!(rewind["trackCount"], 9);
+    assert_eq!(app.open_ranking_day(&query["key"])["ok"], true);
+    let ids = track_ids(&app, &query);
+    fs::write(
+        dir.join("settings.xml"),
+        "<s><historyDelay>2</historyDelay></s>",
+    )
+    .unwrap();
+    assert_eq!(app.get_settings()["virtualdjSeconds"], 2);
+    assert_eq!(app.get_status()["playedTime"]["seconds"], 45);
+    assert_eq!(
+        app.copy_export(&json!("json"), &ids, &Value::Null)["ok"],
+        true
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&env.host.last_copied()).unwrap()["meta"]["played_time_sec"],
+        45
+    );
+    assert_eq!(app.open_preview(&ids, &Value::Null)["ok"], true);
+    app.open_history(&json!("rekordbox"));
+    assert_eq!(
+        app.open_ranking_day(&query["key"])["reason"],
+        "source_changed"
+    );
+    assert_eq!(app.get_preview(&json!({}))["ok"], true);
+    assert_eq!(app.copy_preview_export(&json!("json"))["ok"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(&env.host.last_copied()).unwrap()["meta"]["played_time_sec"],
+        45
+    );
+    app.open_history(&json!("virtualdj"));
+    assert_file_history_roundtrip(&env, &app, &query, "virtualdj_settings", 2);
+    assert_eq!(
+        app.list_tracks(&query)["playedTime"],
+        json!({"seconds":77,"source":"virtualdj_manual"})
+    );
+    app.set_settings(&json!({"virtualdjDelay":null}));
+    fs::remove_file(dir.join("settings.xml")).unwrap();
+    assert_eq!(
+        app.list_tracks(&query)["playedTime"],
+        json!({"seconds":45,"source":"virtualdj_default"})
+    );
+    assert!(
+        app.copy_export(&json!("csv"), &ids, &Value::Null)["warnings"]
+            .to_string()
+            .contains("初期値")
+    );
+}
+
+#[test]
+fn virtualdj_crosses_midnight_and_handles_partial_records() {
+    let env = Env::new();
+    let dir = env.root.join("vdj");
+    let history = dir.join("History");
+    fs::create_dir_all(&history).unwrap();
+    fs::write(dir.join("database.xml"), "<broken>").unwrap();
+    let line = |stamp: i64| {
+        format!("#EXTVDJ:<lastplaytime>{stamp}</lastplaytime>\nZ:\\hidden-folder\\x.mp3\n")
+    };
+    let t = 1793458800;
+    fs::write(history.join("2026-10-31.m3u"), line(t - 10)).unwrap();
+    let day = history.join("2026-11-01.m3u");
+    fs::write(
+        &day,
+        format!(
+            "{}{}#EXTVDJ:<title>old</title>\nX:\\x\n#EXTVDJ:",
+            line(t + 1789),
+            line(t + 3589)
+        ),
+    )
+    .unwrap();
+    let app = env.with_files(
+        &env.root.join("missing"),
+        &env.root.join("missing"),
+        Some(dir.clone()),
+    );
+    assert_eq!(app.get_status()["history"], "virtualdj");
+    let result = app.list_sessions();
+    assert_eq!(result["skipped"], 1);
+    assert_eq!(result["sessions"][0]["count"], 1);
+    assert_eq!(result["sessions"][1]["count"], 2);
+    assert_eq!(result["sessions"].as_array().unwrap().len(), 2);
+    fs::remove_file(&day).unwrap();
+    assert_eq!(app.list_sessions()["sessions"].as_array().unwrap().len(), 1);
+    fs::write(
+        dir.join("settings.xml"),
+        "<settings><historyDelay>0</historyDelay></settings>",
+    )
+    .unwrap();
+    assert_eq!(app.get_status()["playedTime"]["seconds"], 0);
+}
+
+#[test]
+fn traktor_protocol_keeps_duplicates_and_local_time() {
+    let env = Env::new();
+    let folder = common::build_traktor(&env.root.join("ni"), "4.6.0", 10);
+    let missing = env.root.join("missing");
+    let app = env.with_files(&missing, &missing, None);
+    assert_eq!(app.get_status()["histories"], json!(["traktor"]));
+    assert_eq!(app.get_status()["history"], "traktor");
+    let sessions = app.list_sessions();
+    assert_eq!(sessions["sessions"][0]["count"], 3, "{sessions}");
+    assert_eq!(sessions["monthCounts"], json!({"2026-10":1,"2026-11":2}));
+    let query = json!({"kind":"session","key":sessions["sessions"][0]["key"]});
+    let tracks = app.list_tracks(&query);
+    let rows = &tracks["tracks"];
+    assert_eq!(rows[0]["clock"], "23:59:55");
+    assert_eq!(rows[0]["startMs"], 1793458795000i64);
+    assert_eq!(rows[0]["title"], "Protocol 0");
+    assert_eq!(rows[0]["album"], "Sky");
+    assert_eq!(rows[0]["artist"], "A & B");
+    assert_eq!(rows[0]["key"], "8A");
+    assert_eq!(rows[0]["lengthSec"], 345.25);
+    assert_eq!(rows[0]["bpm"], 125.25);
+    assert_eq!(rows[0]["title"], rows[2]["title"]);
+    assert_ne!(rows[0]["id"], rows[2]["id"]);
+    assert!(!tracks.to_string().contains("hidden-folder"));
+    assert!(!app.get_settings().to_string().contains("private-marker"));
+    app.set_settings(&json!({"displayTimeZone":"UTC"}));
+    let utc = app.list_tracks(&query);
+    assert_eq!(utc["tracks"][0]["startMs"], rows[0]["startMs"]);
+    assert_eq!(utc["tracks"][0]["clock"], "14:59:55");
+    let rewind = app.get_ranking(&json!({"period":"2026"}));
+    assert_eq!(rewind["source"], "Traktor の履歴");
+    assert_eq!(rewind["playCount"], 3);
+    assert_eq!(rewind["trackCount"], 2);
+    assert_file_history_roundtrip(&env, &app, &query, "traktor_settings", 10);
+    assert_eq!(
+        app.list_tracks(&query)["playedTime"],
+        json!({"seconds":66,"source":"traktor_manual"})
+    );
+    app.set_settings(&json!({"traktorDelay":null}));
+    fs::write(
+        folder.join("Traktor Settings.tsi"),
+        "<root><Entry Name=\"Transport.PlayedStateDelay\" Value=\"NaN\"/></root>",
+    )
+    .unwrap();
+    assert_eq!(
+        app.list_tracks(&query)["playedTime"],
+        json!({"seconds":10,"source":"traktor_default"})
+    );
+}
+
+#[test]
+fn traktor_versions_never_merge() {
+    let env = Env::new();
+    let root = env.root.join("ni");
+    let old = common::build_traktor(&root, "4.9.0", 5);
+    common::build_traktor(&root, "3.11.1", 15);
+    common::build_traktor(&root, "4.10.0", 8);
+    fs::create_dir_all(root.join("Traktor 4.11.0/History")).unwrap();
+    let vdj = env.root.join("vdj");
+    common::build_virtualdj(&vdj);
+    let serato = common::build_serato(&env.root.join("serato"));
+    let app = env.with_files(&env.db, &serato, Some(vdj));
+    assert_eq!(
+        app.get_status()["histories"],
+        json!(["rekordbox", "serato", "virtualdj", "traktor"])
+    );
+    assert_eq!(app.open_history(&json!("traktor"))["ok"], true);
+    assert_eq!(
+        app.get_settings()["traktorVersions"],
+        json!(["4.10.0", "4.9.0"])
+    );
+    assert_eq!(app.get_settings()["traktorSeconds"], 8);
+    let sessions = app.list_sessions();
+    assert_eq!(sessions["sessions"].as_array().unwrap().len(), 1);
+    let key = &sessions["sessions"][0]["key"];
+    assert_eq!(app.get_ranking(&json!({"period":"2026"}))["playCount"], 3);
+    assert_eq!(app.open_ranking_day(key)["ok"], true);
+    app.set_settings(&json!({"traktorVersion":"4.9.0"}));
+    assert_eq!(app.get_settings()["traktorSeconds"], 5);
+    assert_eq!(app.open_ranking_day(key)["reason"], "source_changed");
+    app.set_settings(&json!({"traktorVersion":"4.9.0/../4.10.0"}));
+    assert_eq!(app.get_settings()["currentTraktor"], "4.9.0");
+    fs::rename(old, root.join("archived")).unwrap();
+    assert_eq!(app.get_settings()["currentTraktor"], "4.10.0");
+    let restarted = env.with_files(&env.db, &serato, None);
+    assert_eq!(restarted.get_status()["history"], "traktor");
+    assert_eq!(restarted.get_settings()["traktorSeconds"], 8);
+}
+
+// ---- 複数の DJ ソフトを選んだ Rewind ----
+
+#[test]
+fn combined_rewind_counts_each_play_and_keeps_main_history_and_its_exports() {
+    let env = Env::new();
+    let rb = common::build_demo(&env.root.join("demo"));
+    let serato = common::build_serato(&env.root.join("serato"));
+    let vdj = env.root.join("vdj");
+    common::build_virtualdj(&vdj);
+    common::build_traktor(&env.root.join("ni"), "4.6.0", 10);
+    let app = env.with_files(&rb, &serato, Some(vdj));
+    let main = app.list_sessions();
+    let query = json!({"kind":"session","key":main["sessions"][0]["key"]});
+    let ids = track_ids(&app, &query);
+    assert_eq!(
+        app.copy_export(&json!("csv"), &ids, &Value::Null)["ok"],
+        true
+    );
+    let csv = env.host.last_copied();
+
+    let options = json!({"period":"2026","sources":["traktor","virtualdj","serato","rekordbox"]});
+    let all = app.get_ranking(&options);
+    assert_eq!(all["ok"], true, "{all}");
+    assert_eq!(all["current"], "rekordbox");
+    assert_eq!(all["years"], json!([2026, 2025]));
+    assert_eq!(all["histories"].as_array().unwrap().len(), 4);
+    let detail = all["breakdown"].as_array().unwrap();
+    let counts: Vec<_> = detail
+        .iter()
+        .map(|row| json!([row["source"], row["plays"], row["seconds"]]))
+        .collect();
+    assert_eq!(
+        counts,
+        vec![
+            json!(["rekordbox", 49, 15]),
+            json!(["serato", 12, 0]),
+            json!(["virtualdj", 10, 45]),
+            json!(["traktor", 3, 10])
+        ]
+    );
+    assert_eq!(all["playCount"], 74);
+    assert_eq!(all["trackCount"], 29);
+    assert_eq!(all["entries"][0]["sets"], 7);
+    assert_eq!(all["setCount"], 14);
+    assert_eq!(all["rewind"]["songs"], 71);
+    assert!(all["rewind"]["previous"].is_object());
+    assert!(all["art"]["mins"].as_u64().unwrap() > 0);
+    assert!(all["warnings"].as_array().unwrap().is_empty());
+    assert!(!all.to_string().contains("hidden-folder"));
+    assert!(!all.to_string().contains("private-marker"));
+    assert_eq!(app.copy_ranking_text()["ok"], true);
+    let text = env.host.last_copied();
+    assert!(text.contains(str_of(&all["entries"][0], "title")));
+    assert!(!text.contains("hidden-folder"));
+    assert_eq!(app.get_status()["history"], "rekordbox");
+    assert_eq!(
+        app.copy_export(&json!("csv"), &ids, &Value::Null)["ok"],
+        true
+    );
+    assert_eq!(csv, env.host.last_copied());
+
+    // カレンダーに渡したキーだけを受け付け、元ソフトの一覧で使うキーに戻す。
+    let days = all["rewind"]["calendar"]["days"].as_array().unwrap();
+    let day = days.iter().find(|d| d["date"] == "2026-11-28").unwrap();
+    assert_eq!(
+        app.open_ranking_day(&json!("h:serato:3"))["reason"],
+        "bad_request"
+    );
+    assert_eq!(app.open_ranking_day(&day["key"])["ok"], true);
+    env.host.with(|s| {
+        assert_eq!(s.shown_history.as_deref(), Some("serato"));
+        assert_eq!(s.shown_sessions.last().unwrap(), "h:serato:3");
+    });
+    // 対象の指定を省くと従来と同じ。合計は設定にもメインの一覧にも書かない。
+    assert_eq!(app.get_ranking(&json!({"period":"2026"}))["playCount"], 49);
+    assert_eq!(app.list_sessions(), main);
+}
+
+#[test]
+fn combined_rewind_keeps_individual_offsets_and_overlapping_sets() {
+    let env = Env::new();
+    let missing = env.root.join("missing");
+    let folder = env.root.join("vdj");
+    common::build_virtualdj(&folder);
+    common::build_traktor(&env.root.join("ni"), "4.6.0", 10);
+    common::build_traktor(&env.root.join("ni"), "4.5.0", 5);
+    let app = env.with_files(&missing, &missing, Some(folder.clone()));
+    let options = json!({"period":"2026","sources":["virtualdj","traktor"]});
+    let combined = app.get_ranking(&options);
+    assert_eq!(combined["playCount"], 13);
+    assert_eq!(combined["setCount"], 2);
+    assert_eq!(combined["trackCount"], 11);
+    assert_eq!(combined["rewind"]["djs"], 1);
+    assert_eq!(combined["art"]["mins"], 24);
+    assert_eq!(
+        combined["rewind"]["calendar"]["days"][0]["date"],
+        "2026-10-31"
+    );
+    assert_eq!(combined["rewind"]["calendar"]["days"][0]["songs"], 11);
+    let key = &combined["rewind"]["calendar"]["days"][0]["key"];
+    assert_eq!(app.open_ranking_day(key)["ok"], true);
+    assert_eq!(
+        env.host.with(|s| s.shown_history.clone()).as_deref(),
+        Some("virtualdj")
+    );
+    // 最初の曲の補正を変えると、Traktor の曲の方が先になる。
+    app.set_settings(&json!({"virtualdjDelay":0}));
+    let changed = app.get_ranking(&options);
+    let key = &changed["rewind"]["calendar"]["days"][0]["key"];
+    assert_eq!(app.open_ranking_day(key)["ok"], true);
+    assert_eq!(
+        env.host.with(|s| s.shown_history.clone()).as_deref(),
+        Some("traktor")
+    );
+    app.set_settings(&json!({"traktorVersion":"4.5.0"}));
+    assert_eq!(app.open_ranking_day(key)["reason"], "source_changed");
+
+    // 2027/01/01 00:00:15 の記録。45 秒を引くと 2026 年、0 秒なら 2027 年。
+    fs::write(
+        folder.join("History/2027-01-01.m3u"),
+        "#EXTVDJ:<lastplaytime>1798729215</lastplaytime><title>Edge</title>\nX:\\Demo\\edge.mp3\n",
+    )
+    .unwrap();
+    let boundary = app.get_ranking(&options);
+    assert_eq!(boundary["years"], json!([2027, 2026]));
+    assert_eq!(boundary["playCount"], 13);
+    app.set_settings(&json!({"virtualdjDelay":null}));
+    let corrected = app.get_ranking(&options);
+    assert_eq!(corrected["years"], json!([2026]));
+    assert_eq!(corrected["playCount"], 14);
+    assert_eq!(corrected["breakdown"][1]["seconds"], 5);
+}
+
+#[test]
+fn combined_rewind_does_not_silently_drop_unreadable_or_duplicate_sources() {
+    let env = Env::new();
+    let folder = env.root.join("vdj");
+    common::build_virtualdj(&folder);
+    let missing = env.root.join("absent");
+    let app = env.with_files(&env.db, &missing, Some(folder.clone()));
+    let options = json!({"period":"2026","sources":["virtualdj","rekordbox"]});
+    let ok = app.get_ranking(&options);
+    let first = &ok["rewind"]["calendar"]["days"][0]["key"];
+    for sources in [
+        json!([]),
+        json!(["rekordbox", "rekordbox"]),
+        json!(["unknown"]),
+        json!([1]),
+        json!("all"),
+        Value::Null,
+    ] {
+        assert_eq!(
+            app.get_ranking(&json!({"sources":sources}))["reason"],
+            "bad_request"
+        );
+    }
+    let absent = app.get_ranking(&json!({"sources":["virtualdj","serato"]}));
+    assert_eq!(absent["failedSource"], "Serato");
+    assert_eq!(absent["reason"], "history_missing");
+    fs::write(folder.join("History/2026-11-01.m3u"), [0xff, 0xff]).unwrap();
+    let failed = app.get_ranking(&options);
+    assert_eq!(failed["failedSource"], "VirtualDJ");
+    assert_eq!(failed["reason"], "history_unreadable");
+    assert!(failed.get("playCount").is_none());
+    assert_eq!(app.open_ranking_day(first)["ok"], true);
+    assert_eq!(
+        app.get_ranking(&json!({"sources":["rekordbox"]}))["ok"],
+        true
+    );
+    common::build_virtualdj(&folder);
+    fs::remove_file(folder.join("settings.xml")).unwrap();
+    fs::write(folder.join("History/2026-11-02.m3u"), [0xff, 0xff]).unwrap();
+    let warnings = app.get_ranking(&options);
+    assert_eq!(warnings["breakdown"][1]["skipped"], 1);
+    assert_eq!(warnings["warnings"].as_array().unwrap().len(), 2);
+    assert!(warnings["warnings"].to_string().contains("45 秒"));
+}
+
+#[test]
+fn combined_rewind_never_counts_an_import_alongside_its_original() {
+    let env = Env::new();
+    let folder = export_month(&env, "2026-11");
+    assert_eq!(import(&env, &folder)["ok"], true);
+    let result = env.app.get_ranking(&json!({"period":"2026"}));
+    assert_eq!(result["fromBundle"], true);
+    assert_eq!(result["histories"], json!([]));
+    assert_eq!(result["breakdown"], json!([]));
+    assert_eq!(
+        env.app.get_ranking(&json!({"sources":["rekordbox"]}))["reason"],
+        "source_changed"
+    );
+}
+
+#[test]
+fn file_history_cache_is_disposable_and_does_not_keep_paths_or_other_settings() {
+    let env = Env::new();
+    let vdj = env.root.join("vdj");
+    common::build_virtualdj(&vdj);
+    common::build_traktor(&env.root.join("ni"), "4.6.0", 10);
+    let missing = env.root.join("serato/master.sqlite");
+    let open = || env.with_files(&env.db, &missing, Some(vdj.clone()));
+    let file = env.ud.join("cache/history.sqlite3");
+    let options = json!({"period":"2026","sources":["virtualdj","traktor"]});
+    let app = open();
+    assert!(!file.exists());
+    let initial = app.get_ranking(&options);
+    assert_eq!(initial["playCount"], 13);
+    assert!(initial["entries"].to_string().contains("空 & 海"));
+    drop(app);
+    let bytes = fs::read(&file).unwrap();
+    let data = String::from_utf8_lossy(&bytes);
+    for marker in [
+        "private-marker",
+        "hidden-folder",
+        "X:\\",
+        ".mp3",
+        "Transport.PlayedStateDelay",
+    ] {
+        assert!(!data.contains(marker));
+    }
+    for kind in [
+        "virtualdj.history",
+        "virtualdj.tags",
+        "virtualdj.seconds",
+        "traktor.history",
+        "traktor.seconds",
+    ] {
+        assert!(data.contains(kind), "{kind}");
+    }
+    let app = open();
+    let read = app.get_ranking(&options);
+    assert_eq!(read["entries"], initial["entries"]);
+    assert_eq!(read["breakdown"], initial["breakdown"]);
+    assert_eq!(read["rewind"], initial["rewind"]);
+    drop(app);
+
+    // 補正前の記録は共通。変わった設定と曲情報だけ読み直せる。
+    fs::write(
+        vdj.join("settings.xml"),
+        "<s><historyDelay>0</historyDelay></s>",
+    )
+    .unwrap();
+    let database = vdj.join("database.xml");
+    let xml = fs::read_to_string(&database).unwrap();
+    fs::write(&database, xml.replace("空 &amp; 海", "New Album")).unwrap();
+    let app = open();
+    let updated = app.get_ranking(&options);
+    assert_eq!(updated["breakdown"][0]["seconds"], 0);
+    assert!(updated["entries"].to_string().contains("New Album"));
+    assert_eq!(updated["playCount"], 13);
+    // ファイルの更新時刻と大きさを保った修正でも、Rewind の F5 では再解析する。
+    let settings = vdj.join("settings.xml");
+    let modified = settings.metadata().unwrap().modified().unwrap();
+    fs::write(&settings, "<s><historyDelay>8</historyDelay></s>").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&settings)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    fs::remove_file(&database).unwrap();
+    let mut forced = options.clone();
+    forced["refresh"] = json!(true);
+    let result = app.get_ranking(&forced);
+    assert_eq!(result["breakdown"][0]["seconds"], 8);
+    assert!(!result["entries"].to_string().contains("New Album"));
+    drop(app);
+    assert_eq!(
+        open().get_ranking(&options)["breakdown"],
+        result["breakdown"]
+    );
+
+    fs::write(&file, b"broken").unwrap();
+    assert_eq!(open().get_ranking(&options)["entries"], result["entries"]);
+    assert_eq!(fs::read(&file).unwrap(), b"broken");
+    fs::remove_file(&file).unwrap();
+    assert_eq!(open().get_ranking(&options)["entries"], result["entries"]);
+    assert!(file.is_file());
+    fs::remove_file(vdj.join("History/2026-11-01.m3u")).unwrap();
+    let absent = open().get_ranking(&options);
+    assert_eq!(absent["failedSource"], "VirtualDJ");
+    assert_eq!(absent["reason"], "history_missing");
 }

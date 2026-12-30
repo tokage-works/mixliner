@@ -208,6 +208,7 @@ impl PreviewInputs {
 
 /// 撮影の結果
 pub(super) struct Shot {
+    warnings: Vec<String>,
     pub(super) png: Vec<u8>,
     pub(super) file_name: String,
 }
@@ -366,11 +367,12 @@ impl Application {
             return fail("cancelled");
         }
         let count = selected.tracks.len();
-        // アートワークの読み先と再生時間設定は、曲の出どころ（DB か読み込んだデータか）で決まる。
+        // アートワークの読み先と再生時間設定は、曲の出どころ（履歴か読み込んだデータか）で決まる。
         // ロックの外で作る（DB の場所を読むため）
         let artwork = Arc::new(self.artwork_for(&selected.origin));
         let played = match &selected.origin {
             Origin::Db => None,
+            Origin::VirtualDj | Origin::Traktor(_) => selected.played,
             Origin::Serato => Some(serato::PLAYED_TIME),
             Origin::Bundle(bundle) => Some(bundle.played),
         };
@@ -526,7 +528,7 @@ impl Application {
             Ok(path) => path,
             Err(reason) => return fail(reason),
         };
-        json!({"ok": true, "path": path, "warnings": []})
+        json!({"ok": true, "path": path, "warnings": shot.warnings})
     }
 
     pub fn copy_preview_image(&self, options: &Value) -> Value {
@@ -538,7 +540,7 @@ impl Application {
             logs::failure("preview.copy_image", Some("OSError"));
             return fail("clipboard");
         }
-        json!({"ok": true, "warnings": []})
+        json!({"ok": true, "warnings": shot.warnings})
     }
 
     /// 撮影の前に見た目を止め（true）、撮影と後片付けの後に戻す（false）
@@ -839,6 +841,10 @@ impl Application {
         let request = inputs.request(&state);
         let file_name =
             make_file_name(&request, "png", "").map_err(|_: ExportError| "export_failed")?;
-        Ok(Shot { png, file_name })
+        Ok(Shot {
+            png,
+            file_name,
+            warnings: request.played_time.warning().into_iter().collect(),
+        })
     }
 }
