@@ -18,7 +18,8 @@ YouTube のタイムスタンプ、Mixcloud の CUE、CSV、JSON、HTML のセ�
 
 ## 入手と起動
 
-GitHub の Releases から、どちらかを取ります。管理者の権限は要りません。
+[GitHub の Releases](https://github.com/tokage-works/mixliner/releases/latest) から、どちらかを取ります。管理者の権限は要りません。
+インストーラーは [BOOTH](https://tokageworks.booth.pm/items/9576785) でも無料で配っています（zip を展開して実行します）。
 
 - `TokageWorks.Mixliner-win-Setup.exe`：インストーラー。`%LOCALAPPDATA%\TokageWorks.Mixliner` に入れて起動し、デスクトップとスタートメニューにショートカットを作ります。WebView2 ランタイムが無い PC では、先にそれも入れます。
 - `TokageWorks.Mixliner-win-Portable.zip`：ポータブル版。好きな場所に展開し、中の `Mixliner.exe` を起動します。WebView2 ランタイムは入れないので、無い PC ではインストーラーを使います。
