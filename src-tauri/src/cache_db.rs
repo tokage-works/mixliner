@@ -18,7 +18,7 @@ use crate::sync::lock;
 const FILENAME: &str = "history.sqlite3";
 const APP_ID: i64 = 0x4d584c43;
 /// 読み取り方や保存する項目を変えたら上げる。以前の行は使わず読み直す。
-const REVISION: u32 = 1;
+const REVISION: u32 = 2;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Kind {

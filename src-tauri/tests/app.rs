@@ -540,7 +540,7 @@ fn master_db_files(dir: &Path) -> Vec<String> {
 #[test]
 fn dispatch_matches_command_lists() {
     let env = Env::new();
-    assert_eq!(MAIN_COMMANDS.len(), 20);
+    assert_eq!(MAIN_COMMANDS.len(), 21);
     assert_eq!(PREVIEW_COMMANDS.len(), 15);
     assert_eq!(RANKING_COMMANDS.len(), 9);
     assert_eq!(TEMPLATES_COMMANDS.len(), 12);
@@ -4834,6 +4834,44 @@ fn opening_rewind_in_the_season_is_remembered() {
     assert_eq!(saved, json!(year));
     // 起動し直しても覚えている
     assert_eq!(status(&env.restart()), seen);
+}
+
+#[test]
+fn rewind_year_follows_the_saved_sources_instead_of_the_shown_history() {
+    let env = Env::new();
+    // rekordbox は 2025 年と 2026 年、Traktor は 2026 年だけ
+    let rb = common::build_demo(&env.root.join("demo"));
+    common::build_traktor(&env.root.join("ni"), "4.6.0", 10);
+    let serato = common::build_serato(&env.root.join("serato"));
+    let app = env.with_files(&rb, &serato, None);
+    assert_eq!(app.get_status()["history"], "rekordbox");
+    let years = |app: &Application| [2025, 2026].map(|year| app.has_rewind_year(year));
+    let choose = |app: &Application, sources: Value| {
+        let options = json!({"period": "recent", "sources": sources, "rememberSources": true});
+        assert_eq!(app.get_ranking(&options)["saved"], true);
+    };
+    // 初めはすべて
+    assert_eq!(years(&app), [true, true]);
+    // 表示中の rekordbox に 2025 年の曲があっても、対象の Traktor に無ければ付けない
+    choose(&app, json!(["traktor"]));
+    assert_eq!(years(&app), [false, true]);
+    // 表示中の Traktor に 2025 年の曲が無くても、対象の rekordbox にあれば付ける
+    app.open_history(&json!("traktor"));
+    assert_eq!(years(&app), [false, true]);
+    choose(&app, json!(["rekordbox"]));
+    assert_eq!(years(&app), [true, true]);
+
+    let year = season().filter(|&year| app.has_rewind_year(year));
+    assert_eq!(
+        app.dispatch(WindowKind::Main, "get_rewind_year", &[]),
+        Some(json!({"ok": true, "year": year}))
+    );
+
+    // 選んだソフトの 1 つが無くなると Rewind は集計できないので、残りに曲があっても付けない
+    choose(&app, json!(["rekordbox", "traktor"]));
+    assert_eq!(years(&app), [true, true]);
+    fs::rename(env.root.join("ni"), env.root.join("moved")).unwrap();
+    assert_eq!(years(&app), [false, false]);
 }
 
 #[test]

@@ -74,7 +74,7 @@ v1.0.0（2026-12-31）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - 曲の `content_id` は `portable_id`（曲の場所）のハッシュ。`asset` の行は曲を消すと無くなるため。場所そのものは書き出さない。
   - 失敗の理由は rekordbox と分ける（`read_serato`。`serato_missing`。鍵の案内を出さないため）。
 - 履歴の選択（決定事項 26）：`get_status.histories` は履歴のある `rekordbox`、`serato`、`virtualdj`、`traktor` の順。前回がなければ先頭。`open_history(null)` は取り込みから戻る。Rewind は決定事項 27 で合算もできる。
-  - `virtualdj.rs` は日別 M3U を時刻順に並べ、30 分以上の空きで分ける。`#EXTVDJ:` は XML として読まない。曲のあるローカルドライブ直下の `VirtualDJ/database.xml` とホームの `database.xml` から補う。未知の曲が増えたときと F5 で再解析する。
+  - `virtualdj.rs` は日別 M3U を時刻順に並べ、30 分以上の空きで分ける。`#EXTVDJ:` は XML として読まない。曲のあるローカルドライブ直下の `VirtualDJ/database.xml` とホームの `database.xml` から補う。未知の曲が増えたとき、F5、読み損ねた後の次の読み取りで再解析する（壊れたままなら、ファイルが変わるまで待つ）。
   - `traktor.rs` は Windows のドキュメント配下の `Native Instruments/Traktor 4.x.y` のうち、履歴のある最新版か選んだ版（`traktorVersion`）を使う。履歴と設定は同じ版。終了時の NML 1 個が 1 回。`PROTOCOL` の行を同一ファイルの `COLLECTION` と照合。`PLAYEDPUBLIC` や `DURATION` で除かない。
   - `file_history.rs` は更新時刻とサイズでファイル単位に再利用する。メインと Rewind の F5 は設定・履歴・曲情報のキャッシュを使わずに読み直す。曲の場所はハッシュで照合し、出力・ログに含めない。`State.tracks_played` に一覧の補正値を保持し、選択曲の出力・プレビューに渡す。
 - データ一式の取り込み：メニューの「ファイル」→「データを取り込む…」（`import_bundle`、`app/library.rs`）。選んだフォルダを確かめてから、`data.json` をそのままと、曲が使うアートワーク（`artwork/<名前>.jpg|png` の形のものだけ）を `userData/library/<フォルダ名>/` に写す（`data.json` は最後に書く。同じ名前があれば `_2`…）。同じ `data.json`（SHA-256）を取り込み済みなら写さずにそれを開く。
@@ -114,7 +114,7 @@ v1.0.0（2026-12-31）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - 複数ソフトでの集計（決定事項 27）。初回は `get_ranking` に `sources: "saved"` を渡す。設定の `rewindSources` がなければすべて、`"main"` はメインに追従、配列は選んだソフト。手動変更では `rememberSources: true` を付け、集計できた場合だけ保存する。全選択に戻したら設定のキーを省く。期間変更と F5 は応答の `selectedSources` を使い、メインに合わせるときは `sources` を省く。取り込んだデータは単独で、設定に影響しない。Traktor は設定で決まる 1 版だけ。`breakdown` にソフトごとの件数と時刻補正を出す。
   - `app/combined.rs` は履歴 ID をソフトごとに分け、期間中の曲だけを開始時刻にそろえ、曲名・アーティストが一致したものをソフト間で結ぶ。ミックス名を落とさず、1 ソフト内の別 ID を結ばない。全期間の `Play` は記録時刻を保ち、`rewind_with_delays` が個別の補正を使う。合算はメモリ上のみ。メインの曲や出力に使う ID は変えない。
   - 最初の期間（2026-12-29）：画面は `get_ranking` に `period: "auto"` を渡す。12 月はその年、1 月は前の年（`ranking::season_year`。表示の時刻帯）、ほかの月と、その年の履歴が無いときは直近 1 年。応答の `period` に決まった期間が入る。
-  - 左の一覧の下の行（`app.js` の `renderRewindLink`）：`get_status` の `rewind`（`{year, seen}`。`year` はほかの月なら null）で、「Rewind 2026」のように年が出る間は印と名前を少し大きくし（`has-year`）、開くまでは名前にも色を付ける（`is-new`）。その年に開いたことは `open_ranking` が `settings.json` の `rewindSeenYear` に書く。その年の履歴が一覧に無ければふだんの名前のまま、履歴が 1 つも無ければ行を出さない。お知らせ、バッジ、動きは足さない（決定）。
+  - 左の一覧の下の行（`app.js` の `renderRewindLink`）：`get_status` の `rewind`（`{year, seen}`。`year` はほかの月なら null）で、「Rewind 2026」のように年が出る間は印と名前を少し大きくし（`has-year`）、開くまでは名前にも色を付ける（`is-new`）。その年に開いたことは `open_ranking` が `settings.json` の `rewindSeenYear` に書く。年を付けるのは、Rewind を開いたときに集計する履歴（保存した `rewindSources`）にその年の曲があるときだけ（`get_rewind_year`。表示中の履歴とは限らない。ほかのソフトの履歴も読むので `list_sessions` に混ぜない）。無ければふだんの名前のまま、表示中の履歴が 1 つも無ければ行を出さない。お知らせ、バッジ、動きは足さない（決定）。
   - まとめの集計は `rewind.rs`（純粋関数）。DJ した回数は HistoryID でなく、30 分以上の空きで区切ったまとまりのうち 20 分以上のもの（`BREAK_SECONDS`、`MIN_DJ_SECONDS`）。`get_ranking` の `rewind` で返す。活動歴と前の期間のために、`history::list_plays` で全期間の時刻と ID だけを読む（年の一覧もここから作る）。
   - カレンダーは `ui/calendar.js`（描くのと、キーで移る先を返すだけ）。日を押すと `open_ranking_day` → `Host::show_session` で、メインを前に出して `opensession` のイベントを送り、`app.js` の `showSession` がその履歴を開く。受けるのは、最後の集計のカレンダーにある履歴だけ。メインに追従中に別のデータに切り替えたら `source_changed`。対象を指定したときは、集計中のキーを元のソフトと履歴のキーに戻し、`opensession` の `{key, source}` で知らせる。取り込んだデータを開いた後、または対象の Traktor の版が違えば開かない。
   - このウィンドウだけは所有者（メイン）を付けない（`open_child`）。付けると常にメインより手前に出て、開いた履歴を隠すため。メインを閉じれば一緒に閉じる。
@@ -161,7 +161,7 @@ v1.0.0（2026-12-31）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
 | `src-tauri/src/window_state.rs` | ウィンドウの位置と大きさを覚えて戻す |
 | `src-tauri/src/migrate.rs` | 前の名前の設定フォルダを、今の名前のフォルダに写す |
 | `src-tauri/src/update.rs` | Velopack（起動時の処理、更新の確認、ダウンロード、適用）。`app/` からは `Host` を通して呼ぶ |
-| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 20 個、セトリ編集・画像化 15 個、Rewind 9 個、テンプレートの管理 12 個。`show_template` はセトリ編集・画像化とテンプレートの管理で共通。`open_share_composer` と `copy_share_text` はセトリ編集・画像化と Rewind で共通） |
+| `src-tauri/capabilities/` | ウィンドウごとに呼べる関数（メイン 21 個、セトリ編集・画像化 15 個、Rewind 9 個、テンプレートの管理 12 個。`show_template` はセトリ編集・画像化とテンプレートの管理で共通。`open_share_composer` と `copy_share_text` はセトリ編集・画像化と Rewind で共通） |
 | `src-tauri/tests/` | 統合テスト。`common/mod.rs` が架空の DB を作る。`snapshots/` は出力の期待値（Python 版で作った） |
 | `ui/` | 画面（`index.html` がメイン、`preview.html` がセトリ編集・画像化、`ranking.html` が Rewind、`templates.html` がテンプレートの管理、`common.js` がどれでも使う関数） |
 | `scripts/` | `with-target.mjs`（cargo をリポジトリの外のビルド先で動かす）、`dev-demo.mjs`（デモの DB を作って debug 版を起動する。DB は `src-tauri/examples/demo_db.rs` が作る）、`build-release.mjs`（配布用の exe を作る。後ろの引数は `tauri build` に渡す）、`release-local.mjs`（Velopack の配布物を `dist/velopack/` に作る）、`dist-dev.mjs`（開発版を Dropbox の更新元に置く）、`installed-app.mjs`（この PC のインストール版を止める・起動する）、`hidden-desktop.mjs` と `cdp.mjs`（確認のための起動を別のデスクトップで行い、CDP で操作する。`webview2-app` スキルの写しなのでコメントは英語のまま）、`vpk-pack.mjs`（`vpk pack` の呼び出し。2 つで共通）、`release-info.mjs`（版、リポジトリ、CHANGELOG の節を読む） |

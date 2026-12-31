@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::cache_db::{CacheDb, Key, Kind};
 use crate::file_history::{
     attribute, input, number, paths, stamp, track_id, xml, Delay, Files, HistoryCache, Input, Rows,
+    Stamp,
 };
 use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
 use crate::rewind::BREAK_SECONDS;
@@ -163,6 +164,25 @@ struct Cache {
 struct Lookup {
     tags: HashMap<String, Tags>,
     searched: HashSet<String>,
+    /// 読めなかった曲情報のファイルと、そのときの状態。同じ中身を何度も解析しないために覚える
+    failed: Vec<(PathBuf, Failure)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Failure {
+    /// 開けない、または読んでいる間に変わった。次に必ず読み直す
+    Busy,
+    /// 最後まで解析できなかった。ファイルが変わるまで読み直さない
+    Broken(Stamp),
+}
+
+impl Lookup {
+    fn should_retry(&self) -> bool {
+        self.failed.iter().any(|(path, failure)| match failure {
+            Failure::Busy => true,
+            Failure::Broken(seen) => stamp(path) != Some(*seen),
+        })
+    }
 }
 
 pub struct VirtualDj {
@@ -209,6 +229,10 @@ impl VirtualDj {
     pub fn read(&self, force: bool) -> Result<Arc<Rows>, &'static str> {
         let mut cache = lock(&self.cache);
         let Cache { files, lookup } = &mut *cache;
+        // 曲情報を読み損ねたままなら、履歴が変わっていなくても補い直す。
+        if lookup.should_retry() {
+            files.finish_again();
+        }
         files.refresh(
             &self.home,
             history_name,
@@ -229,22 +253,27 @@ impl VirtualDj {
         wanted: &HashSet<&str>,
         requested: &[u8],
         force: bool,
-    ) -> Option<HashMap<String, Tags>> {
-        let before = stamp(path)?;
-        let file = input(path).ok()?;
+    ) -> Result<HashMap<String, Tags>, Failure> {
+        let before = stamp(path).ok_or(Failure::Busy)?;
+        let file = input(path).map_err(|_| Failure::Busy)?;
         let key = Key::new(path, before, requested);
         if !force {
             if let Some(tags) = self.disk.load(Kind::Tags, key) {
-                return (stamp(path) == Some(before)).then_some(tags);
+                return if stamp(path) == Some(before) {
+                    Ok(tags)
+                } else {
+                    Err(Failure::Busy)
+                };
             }
         }
-        let found = database(file, wanted)?;
+        let found = database(file, wanted);
         // 読み取りの途中で差し替わった場合は、補完結果を採用しない。
         if stamp(path) != Some(before) {
-            return None;
+            return Err(Failure::Busy);
         }
+        let found = found.ok_or(Failure::Broken(before))?;
         self.disk.store(Kind::Tags, key, &found);
-        Some(found)
+        Ok(found)
     }
 
     fn complete(&self, rows: &mut Rows, cache: &mut Lookup, force: bool) {
@@ -292,7 +321,7 @@ impl VirtualDj {
                 }
                 let requested = hasher.finalize();
                 let mut tags = HashMap::new();
-                let mut failed = false;
+                let mut failed = Vec::new();
                 for file in files {
                     if tags.len() == wanted.len() {
                         break;
@@ -300,21 +329,23 @@ impl VirtualDj {
                     if !file.is_file() {
                         continue;
                     }
-                    if let Some(found) = self.read_tags(&file, &wanted, &requested, force) {
-                        for (id, t) in found {
-                            tags.entry(id).or_insert(t);
+                    match self.read_tags(&file, &wanted, &requested, force) {
+                        Ok(found) => {
+                            for (id, t) in found {
+                                tags.entry(id).or_insert(t);
+                            }
                         }
-                    } else {
-                        failed = true;
+                        Err(failure) => failed.push((file, failure)),
                     }
                 }
-                if failed {
-                    cache.tags.extend(tags);
-                    cache.searched.clear();
-                } else {
+                if failed.is_empty() {
                     cache.tags = tags;
                     cache.searched = wanted.into_iter().map(str::to_owned).collect();
+                } else {
+                    cache.tags.extend(tags);
+                    cache.searched.clear();
                 }
+                cache.failed = failed;
             }
         }
         for t in &mut rows.tracks {
@@ -386,5 +417,46 @@ mod tests {
         assert_eq!(app.read(true).unwrap().tracks.len(), 3);
         fs::remove_file(&db).unwrap();
         assert_eq!(app.read(true).unwrap().tracks[0].artist, None);
+    }
+
+    #[test]
+    fn metadata_is_retried_after_a_failed_read_without_new_music() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join("History")).unwrap();
+        fs::write(
+            dir.join("History/2026-01-01.m3u"),
+            "#EXTVDJ:<lastplaytime>1767225645</lastplaytime>\nF:\\A.flac\n",
+        )
+        .unwrap();
+        let db = dir.join("database.xml");
+        let good = r#"<VirtualDJ_Database><Song FilePath="F:\A.flac"><Tags Author="Artist" Key="C"/><Scan Bpm="0.5"/></Song></VirtualDJ_Database>"#;
+        // 書き込みの途中で終わっている
+        fs::write(&db, &good[..good.len() - 30]).unwrap();
+        let app = VirtualDj::new((dir.to_owned(), false), Arc::new(CacheDb::default()));
+        let broken = app.read(false).unwrap();
+        assert_eq!(broken.tracks.len(), 1);
+        assert_eq!(broken.tracks[0].bpm, None);
+        // 壊れたままなら解析し直さない
+        assert!(Arc::ptr_eq(&broken, &app.read(false).unwrap()));
+
+        fs::write(&db, good).unwrap();
+        let fixed = app.read(false).unwrap();
+        assert_eq!(fixed.tracks[0].bpm, Some(120.));
+        assert_eq!(fixed.tracks[0].key.as_deref(), Some("C"));
+        assert!(Arc::ptr_eq(&fixed, &app.read(false).unwrap()));
+
+        // ほかのソフトが開いていて読めなかったときは、ファイルが変わらなくても読み直す
+        let app = VirtualDj::new((dir.to_owned(), false), Arc::new(CacheDb::default()));
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _locked = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&db)
+                .unwrap();
+            assert_eq!(app.read(false).unwrap().tracks[0].bpm, None);
+        }
+        assert_eq!(app.read(false).unwrap().tracks[0].bpm, Some(120.));
     }
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-rewind-year"
+description = "Enables the get_rewind_year command without any pre-configured scope."
+commands.allow = ["get_rewind_year"]
+
+[[permission]]
+identifier = "deny-get-rewind-year"
+description = "Denies the get_rewind_year command without any pre-configured scope."
+commands.deny = ["get_rewind_year"]

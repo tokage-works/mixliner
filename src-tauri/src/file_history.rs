@@ -44,10 +44,14 @@ pub fn number(text: &str) -> Option<f64> {
 }
 
 pub fn attribute(tag: &BytesStart<'_>, key: &str) -> Option<String> {
+    exact_attribute(tag, key).map(|value| value.trim().to_string())
+}
+
+/// 前後の空白を残す。空白で始まるファイル名もあるので、分けて書かれた曲の場所をつなぐときに使う。
+pub fn exact_attribute(tag: &BytesStart<'_>, key: &str) -> Option<String> {
     let a = tag.try_get_attribute(key).ok()??;
     let value = quick_xml::escape::unescape(&a.value).ok()?;
-    let value = value.trim();
-    (!value.is_empty()).then(|| value.to_string())
+    (!value.trim().is_empty()).then(|| value.into_owned())
 }
 
 /// 設定の本文や XML のエラー文字列は外に出さない。外部実体は使わない。
@@ -195,6 +199,11 @@ pub fn paths(home: &Path, matches: fn(&str) -> bool) -> io::Result<impl Iterator
 }
 
 impl Files {
+    /// ファイルが変わっていなくても、次の refresh で一覧を作り直し、finish をもう一度呼ぶ。
+    pub fn finish_again(&mut self) {
+        self.snapshot = None;
+    }
+
     /// 変更のあったファイルだけを読み直す。削除済みの分は次の一覧に残さない。
     pub fn refresh(
         &mut self,

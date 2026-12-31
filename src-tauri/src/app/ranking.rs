@@ -131,6 +131,60 @@ impl Application {
         json!({"year": year, "seen": year.is_some() && settings.rewind_seen_year == year})
     }
 
+    /// メインの左の一覧の「Rewind」に付ける年。Rewind を開いたときに集計する履歴に、
+    /// 振り返る年の曲があるときだけ返す。ほかのソフトの履歴も読むので、一覧とは別に呼ぶ
+    pub fn get_rewind_year(&self) -> Value {
+        let year = season_year(Utc::now(), &self.settings().display_time_zone)
+            .filter(|&year| self.has_rewind_year(year));
+        json!({"ok": true, "year": year})
+    }
+
+    /// Rewind を開いたときに集計する履歴（保存した選択）に、その年に始めた曲があるか
+    pub fn has_rewind_year(&self, year: i32) -> bool {
+        let settings = self.settings();
+        let view = self.view();
+        let Some(range) = period_range(
+            &RankPeriod::Year(year),
+            Utc::now(),
+            &settings.display_time_zone,
+        ) else {
+            return false;
+        };
+        let sources = match (&view, &settings.rewind_sources) {
+            // 取り込んだデータは、いつも単独で集計する
+            (Origin::Bundle(_), _) | (_, RewindSources::Main) => Vec::new(),
+            (_, RewindSources::All) => self.choices(),
+            (_, RewindSources::Only(sources)) => {
+                let available = self.choices();
+                // 選んだソフトの履歴が 1 つでも無ければ、開いても集計できない（get_ranking と同じ）
+                if sources.iter().any(|source| !available.contains(source)) {
+                    return false;
+                }
+                sources.clone()
+            }
+        };
+        let mut origins: Vec<_> = sources
+            .into_iter()
+            .map(|source| self.resolve_origin(origin_of(source)))
+            .collect();
+        if origins.is_empty() {
+            origins.push(view.clone());
+        }
+        // 表示中の履歴は読めることが分かっているので、先に見る（見つかれば、ほかは読まない）
+        origins.sort_by_key(|origin| !origin.same_as(&view));
+        origins.iter().any(|origin| {
+            let shift = TimeDelta::seconds(self.played_for(origin, &settings).seconds);
+            let (Some(from), Some(to)) = (
+                range.from.checked_add_signed(shift),
+                range.to.checked_add_signed(shift),
+            ) else {
+                return false;
+            };
+            self.read_tracks(origin, &TrackQuery::Plays(from, to))
+                .is_ok_and(|tracks| !tracks.is_empty())
+        })
+    }
+
     /// 初回は保存した選択（既定はすべて）。再集計で 1 つが消えても残りだけで集計しない。
     fn ranking_sources(
         &self,

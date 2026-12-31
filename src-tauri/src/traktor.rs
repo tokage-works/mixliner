@@ -8,7 +8,8 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::cache_db::{CacheDb, Kind};
 use crate::file_history::{
-    attribute, number, paths, track_id, xml, Delay, Files, HistoryCache, Input, Rows,
+    attribute, exact_attribute, number, paths, track_id, xml, Delay, Files, HistoryCache, Input,
+    Rows,
 };
 use crate::model::{PlayedTime, PlayedTimeSource, PlayedTrack};
 use crate::sync::lock;
@@ -92,9 +93,9 @@ impl Entry {
             }
             (true, "LOCATION") => {
                 if let (Some(volume), Some(dir), Some(file)) = (
-                    attribute(tag, "VOLUME"),
-                    attribute(tag, "DIR"),
-                    attribute(tag, "FILE"),
+                    exact_attribute(tag, "VOLUME"),
+                    exact_attribute(tag, "DIR"),
+                    exact_attribute(tag, "FILE"),
                 ) {
                     self.id = Some(track_id("traktor", &format!("{volume}{dir}{file}")));
                 }
@@ -108,7 +109,7 @@ impl Entry {
             }
             (true, "TEMPO") => self.bpm = attribute(tag, "BPM").as_deref().and_then(number),
             (false, "PRIMARYKEY") if attribute(tag, "TYPE").as_deref() == Some("TRACK") => {
-                self.id = attribute(tag, "KEY").map(|p| track_id("traktor", &p));
+                self.id = exact_attribute(tag, "KEY").map(|p| track_id("traktor", &p));
             }
             // PLAYEDPUBLIC=0 にも実際の演奏がある。DURATION は曲長ではない。
             (false, "EXTENDEDDATA")
@@ -301,6 +302,35 @@ mod tests {
         );
         fs::write(&file, "<NML><ENTRY>").unwrap();
         assert!(nml("sample", input(&file).unwrap(), "UTC", "4.6.0").is_none());
+    }
+
+    #[test]
+    fn song_information_is_found_for_file_names_with_outer_spaces() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("sample.nml");
+        let date = 2026 * 65536 + 11 * 256 + 1;
+        let mut songs = String::new();
+        let mut plays = String::new();
+        for (i, (folder, name)) in [
+            ("/:Music/:", " Leading.mp3"),
+            ("/:Music/:", "Leading.mp3"),
+            ("/:Music/: Folder /:", "Trailing.stem "),
+        ]
+        .iter()
+        .enumerate()
+        {
+            songs.push_str(&format!(
+                r#"<ENTRY TITLE=" Song {i} "><LOCATION DIR="{folder}" FILE="{name}" VOLUME="C:"/></ENTRY>"#
+            ));
+            plays.push_str(&format!(
+                r#"<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="C:{folder}{name}"/><EXTENDEDDATA STARTDATE="{date}" STARTTIME="{i}" EXTENDEDTYPE="HistoryData"/></ENTRY>"#
+            ));
+        }
+        fs::write(&path, format!(r#"<NML><COLLECTION>{songs}</COLLECTION><PLAYLISTS><PLAYLIST TYPE="PROTOCOL">{plays}</PLAYLIST></PLAYLISTS></NML>"#)).unwrap();
+        let rows = nml("sample", input(&path).unwrap(), "UTC", "4.6.0").unwrap();
+        let titles: Vec<_> = rows.tracks.iter().map(|t| t.title.as_deref()).collect();
+        // 空白だけが違うファイルは別の曲。曲名の前後の空白は、これまでどおり除く
+        assert_eq!(titles, [Some("Song 0"), Some("Song 1"), Some("Song 2")]);
     }
 
     #[test]

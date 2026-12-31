@@ -114,6 +114,8 @@ const state = {
   timeSource: "",
   skipped: 0,
   monthCounts: null,
+  // 左の一覧の「Rewind」に付ける年（get_rewind_year）。まだ分からなければ undefined、無ければ null
+  rewindYear: undefined,
   selected: new Set(),
   anchor: -1,
   cursor: -1,
@@ -318,17 +320,37 @@ async function openRanking() {
 }
 
 // 左の一覧の下の「Rewind」の行。年末年始（get_status の rewind.year がある間）は、その年の名前にする。
-// その年の履歴が無ければ、開いたときに出る期間（直近 1 年）に合わせて、ふだんの名前のまま
+// その年の履歴が Rewind の集計対象に無ければ、開いたときに出る期間（直近 1 年）に合わせて、ふだんの名前のまま。
+// 集計対象は表示中の履歴と違うことがある。答えが届くまでは、表示中の履歴で決めておく
 function renderRewindLink() {
   const link = $("rewind-link");
   const rewind = lastStatus?.rewind;
   link.hidden = !rewind || state.sessions.length === 0;
   if (link.hidden) return;
-  const year = historyMonths().some((m) => Number(m.slice(0, 4)) === rewind.year) ? rewind.year : null;
+  const found =
+    state.rewindYear === undefined
+      ? historyMonths().some((m) => Number(m.slice(0, 4)) === rewind.year)
+      : state.rewindYear === rewind.year;
+  const year = found ? rewind.year : null;
   $("rewind-name").textContent = year ? `Rewind ${year}` : "Rewind";
   $("rewind-meta").textContent = year ? "まとめ画像とデータ" : "直近 1 年のまとめ画像とデータ";
   link.classList.toggle("has-year", year !== null);
   link.classList.toggle("is-new", year !== null && !rewind.seen);
+}
+
+// 「Rewind」に付ける年を確かめ直す。1 年分の履歴を、ほかのソフトの分も読むことがあるので、
+// 一覧を読み直しても、曲の表を読み終えるまで待つ（loadTracks）
+let rewindYearStale = false;
+const readRewindYear = newestOnly(() => call("get_rewind_year"));
+
+async function refreshRewindYear() {
+  rewindYearStale = false;
+  if (!lastStatus?.rewind?.year) return;
+  const token = sessionsRequest;
+  const result = await readRewindYear();
+  if (!result?.ok || token !== sessionsRequest) return;
+  state.rewindYear = result.year;
+  renderRewindLink();
 }
 
 async function openAbout() {
@@ -490,6 +512,7 @@ async function loadSessions({ retryKey = false, auto = false } = {}) {
   if (auto) await pointerReleased();
   if (token !== sessionsRequest) return null;
   if (auto && !result.ok && state.sessions.length) return null;
+  if (result.ok) rewindYearStale = true;
   if (result.ok && state.skipped !== (result.skipped || 0)) {
     state.skipped = result.skipped || 0;
     if (state.skipped) showToast(`履歴の一部を読み取れませんでした（${state.skipped} 件）。`, [], true);
@@ -816,6 +839,7 @@ async function loadTracks(query, title, { auto = false } = {}) {
   const token = ++tracksRequest;
   const result = await withStatusPolling(listTracks(query));
   if (token !== tracksRequest) return;
+  if (rewindYearStale) refreshRewindYear();
   await refreshStatus();
   if (auto) await pointerReleased();
   if (token !== tracksRequest) return;

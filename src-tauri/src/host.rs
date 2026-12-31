@@ -843,6 +843,7 @@ commands!(
     set_settings,
     open_preview,
     open_ranking,
+    get_rewind_year,
     open_template_manager,
     manage_template,
     templates_changed,
