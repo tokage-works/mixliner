@@ -327,6 +327,7 @@ function renderRewindLink() {
   const year = historyMonths().some((m) => Number(m.slice(0, 4)) === rewind.year) ? rewind.year : null;
   $("rewind-name").textContent = year ? `Rewind ${year}` : "Rewind";
   $("rewind-meta").textContent = year ? "まとめ画像とデータ" : "直近 1 年のまとめ画像とデータ";
+  link.classList.toggle("has-year", year !== null);
   link.classList.toggle("is-new", year !== null && !rewind.seen);
 }
 

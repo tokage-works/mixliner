@@ -198,7 +198,7 @@ dialog dd{margin:4px 0;color:#c3c7d1;font-size:14px}
 #scenes button{gap:7px;padding:7px 9px;border-radius:6px;border-color:transparent}
 #scenes button[aria-pressed=true]{background:#2d323f;border-color:#505665;color:#fff}
 #scenes i{display:block;width:18px;height:18px;border-radius:50%;border:1px solid #ffffff42;}
-#bg-night i{background:linear-gradient(155deg,#112043,#6e5184 70%,#ffe196)}
+#bg-night i{background:linear-gradient(150deg,#070e28,#193565 55%,#4688ac)}
 #bg-noon i{background:linear-gradient(165deg,#0374c5,#77caff 62%,white 85%)}
 #bg-dusk i{background:linear-gradient(155deg,#865188,#e5676d 50%,#ffcf58)}
 .navActions #toggleAll{font-size:14px;padding:6px 11px;flex:none}
@@ -660,10 +660,20 @@ const RewindArt = (() => {
 
   // 空と光の差分。雲は遠い層と手前の層で位置を分ける。建物の乱数列には影響させない。
   const timesOfDay = {
-    night: { name: "夜景", about: "深夜の街から朝焼けへ、橋を渡って3枚の景色がつながります。" },
+    night: { name: "夜景", about: "三日月の下、湾岸の街と橋の灯りが水面に映ります。" },
     noon: { name: "昼", about: "白い雲と青い海。湾岸の街を、昼の光が照らします。" },
     dusk: { name: "マジックアワー", about: "夕日が海に沈むころ。橙色の光が、街の向こうの薄紫へ溶けていきます。" },
   };
+  const midnight = [
+    [0, "020a1d", "070e28", "0b102d", "061129"],
+    [480, "061733", "0c193d", "171e47", "0b1f3e"],
+    [895, "092445", "112651", "1d2a54", "0f2c50"],
+    [1070, "0f3356", "193565", "243564", "173b62"],
+    [1162, "16466e", "214576", "2c477b", "20527c"],
+    [1235, "235a84", "315889", "3a598d", "306794"],
+    [1320, "347099", "4874a1", "5272a0", "4688ac"],
+    [1410, "22476b", "244470", "293e68", "245176"],
+  ];
   const sunlit = [
     [0, "064d96", "0a5792", "105494", "08478b"],
     [490, "0764ac", "0d689d", "1567a1", "0c508b"],
@@ -1010,23 +1020,7 @@ const RewindArt = (() => {
       ctx = surface(w, H),
       rng = random(120110);
     const col = (v) => [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
-    const levels = (
-      day
-        ? sunlit
-        : magic
-          ? sunset
-          : [
-              [0, "030d23", "0d112f", "201336", "351e44"],
-              [480, "071a38", "101f48", "342252", "56294f"],
-              [895, "0b2a4c", "243365", "58345f", "904260"],
-              [1070, "17436a", "384c86", "804b71", "bd5a69"],
-              [1162, "235780", "5f68a4", "bb6982", "ed8770"],
-              [1235, "33618b", "8c88bc", "df8a8a", "ffc180"],
-              [1320, "4d78a1", "e8a9b2", "ffad87", "ffe6ae"],
-              [1410, "2d5b81", "aa7b9d", "df8280", "eb9a78"],
-              [1620, "051022", "08152d", "231934", "362037"],
-            ]
-    ).map(([y, ...colors]) => [y, colors.map(col)]);
+    const levels = (day ? sunlit : magic ? sunset : midnight).map(([y, ...colors]) => [y, colors.map(col)]);
     // 雲の濃淡を補間した乱数で作り、縁の幅が広い所だけを照らす。
     const field = Float32Array.from({ length: 256 * 256 }, rng);
     function noise(x, y) {
@@ -1073,9 +1067,8 @@ const RewindArt = (() => {
       }
     }
     ctx.putImageData(sky, 0, 0);
-    if (day || magic) cloudLayer(ctx, w, day, noise);
-    else glow(ctx, 3170, 978, 1500, "#602139", 0.65, 0.19);
     if (day || magic) {
+      cloudLayer(ctx, w, day, noise);
       // 同じ地形にするため、夜に星を置く乱数は他の時間帯でも同じ数だけ進める。
       for (let n = 0; n < 1720 * 4; n++) rng();
       if (day) daylight(ctx);
@@ -1083,10 +1076,14 @@ const RewindArt = (() => {
     } else {
       ctx.save();
       ctx.globalCompositeOperation = "screen";
+      // 港の上だけに街明かりのにじみを残す。
+      glow(ctx, 520, 1310, 590, "#5cceff", 0.26, 0.24);
+      glow(ctx, 1810, 1300, 820, "#868fff", 0.26, 0.2);
+      glow(ctx, 2900, 1300, 460, "#73c4ff", 0.25, 0.22);
       for (let i = 0; i < 1720; i++) {
         const x = rng() * w,
           y = rng() * 1190;
-        ctx.globalAlpha = (1 - (x / w) * 0.78) * rng() * 0.84;
+        ctx.globalAlpha = (1 - 0.6 * (y / 1190) ** 2) * rng() * 0.74;
         dot(ctx, x, y, rng() ** 3 * 1.8 + 0.62, "#e4f7ff");
       }
       ctx.globalAlpha = 1;
@@ -1120,10 +1117,19 @@ const RewindArt = (() => {
           1.5,
         );
       }
-      glow(ctx, 2907, 1220, 390, "#ff823f", 0.96, 0.64);
-      glow(ctx, 2907, 1220, 181, "#ffdf64", 0.92);
       ctx.restore();
-      dot(ctx, 2907, 1220, 59, "#fff5bd");
+      // 3 枚目の曲名の下、橋の右側の空に細い月を置く。
+      ctx.save();
+      ctx.translate(2982, 1198);
+      glow(ctx, 0, 0, 150, "#75c8ff", 0.18);
+      glow(ctx, 0, 0, 62, "#d5f1ff", 0.2);
+      ctx.rotate(0.58);
+      ctx.beginPath();
+      ctx.arc(0, 0, 36, -PI / 2, PI / 2);
+      ctx.ellipse(0, 0, 17, 36, 0, PI / 2, -PI / 2, true);
+      ctx.fillStyle = "#effbff";
+      ctx.fill();
+      ctx.restore();
     }
     if (day || magic) {
       // 見出しと凡例の下の空だけを落ち着かせる。港へ下がるにつれて元の明るさに戻す。
@@ -1284,9 +1290,10 @@ const RewindArt = (() => {
     return ctx.canvas;
   }
   function finishBay(ctx, w, horizon, rng, trails) {
+    // 空の下端より先にも海が続く。透けると画面のテーマが水面の色に混ざる。
     const sea = grad(ctx, 0, horizon, 0, H, [
-      [0, "#0b213fb3"],
-      [0.24, "#0d1c38d9"],
+      [0, "#102d50"],
+      [0.24, "#0e2140"],
       [0.81, "#081126"],
       [1, "#060f21"],
     ]);
@@ -1297,12 +1304,12 @@ const RewindArt = (() => {
       ctx.globalAlpha = (1 - y / 210) * rng() * 0.5;
       rect(ctx, x, horizon + y, 4 + 20 * rng(), 0.5 + 1.5 * rng(), rng() > 0.55 ? "#2c5990" : "#121732");
     }
-    for (const [x, col] of [...trails, [2907, "#fba285"], [2919, "#ffc483"], [2888, "#f58986"]]) {
-      const length = x > 2860 ? 216 : 40 + rng() * 112;
+    for (const [x, col] of trails) {
+      const length = 40 + rng() * 112;
       for (let i = 0; i < 48; i++) {
         const t = rng() ** 2,
           y = 2 + t * length;
-        ctx.globalAlpha = (1 - t) * rng() * (x > 2860 ? 0.87 : 0.63);
+        ctx.globalAlpha = (1 - t) * rng() * 0.63;
         rect(
           ctx,
           x + (rng() - 0.55) * (18 + y * 0.29),

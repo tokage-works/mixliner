@@ -178,7 +178,7 @@ body.capturing .toast {
 }
 
 [data-scene="night"]::before {
-  background: linear-gradient(150deg, #091635, #524178 55%, #ffc488);
+  background: linear-gradient(150deg, #070e28, #193565 55%, #4688ac);
 }
 [data-scene="noon"]::before {
   background: linear-gradient(165deg, #0374c5, #77caff 62%, white 85%);

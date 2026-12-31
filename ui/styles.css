@@ -588,6 +588,21 @@ button.rewind-link:hover {
   font: 600 16px/1.4 var(--font-heading);
 }
 
+/* 年を表示する間は、名前の左端と行の高さを保って印と名前を少し大きくする */
+.rewind-link.has-year {
+  column-gap: 8px;
+}
+
+.rewind-link.has-year .rewind-icon {
+  width: 24px;
+  height: 18px;
+}
+
+.rewind-link.has-year .rewind-name {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
 /* 年末年始に、その年の Rewind をまだ開いていない間だけ */
 .rewind-link.is-new .rewind-name {
   color: var(--accent);
