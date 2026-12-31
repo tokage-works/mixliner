@@ -25,7 +25,7 @@
 
 ## 状態
 
-v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
+v1.0.0（2026-12-31）。Tauri 2 の 1 つの exe で、履歴の一覧から曲を選び、右クリックで書き出す。v0.1.0 は Python + PyWebView だった（2026-11-20 に Rust へ移植。動作、設定ファイル、保存済みの鍵、テンプレートの書式は変えなかった）。
 
 - 配布：Velopack の Setup とポータブル版の zip（v0.3.0 から）。パッケージ ID は `TokageWorks.Mixliner`（インストール先 `%LOCALAPPDATA%\TokageWorks.Mixliner`）。アプリの名前と同じにしない（`%LOCALAPPDATA%\mixliner` は WebView2 の一時フォルダと開発用のビルド先で、アンインストールでフォルダごと消されるため）。
   - 起動直後と、その後 6 時間ごとに、別スレッドで更新を確かめ、ダウンロードまで済ませる（`update.rs`。取得元は `Cargo.toml` の `repository` の GitHub の Releases）。ダウンロードの後も確かめ続け、さらに新しい版が出たら、そのダウンロードが済んだところで差し替える（入れるのはダウンロードの済んだ版）。準備ができたら `get_status` の `update` に出し、画面のボタンで `apply_update` を呼ぶ（画面は 30 秒ごとに `get_status` を読み、ボタンを出す）。押さずに終了したら、次の起動で、単一起動の判定を通った 1 つ目のプロセスだけが、ウィンドウを作る前に入れる（`apply_pending_on_startup`）。入れ替えに失敗すると、Velopack は新しい版を残したまま前の版を起動し直すので、その起動（`handle_startup` の返り値が true）では続けて試さず、今の版で開く（試すと、起動と失敗を繰り返して画面が出ない）。Velopack の起動時の自動適用は止めている（2 つ目の起動で適用が始まると、1 つ目が止められるため）。`VelopackApp::run` はフックのために main の最初で呼ぶ。
@@ -34,7 +34,7 @@ v0.5.0（2026-12-28）。Tauri 2 の 1 つの exe で、履歴の一覧から曲
   - リリースは `v*` のタグの push で `.github/workflows/release.yml` が作る。手順は `docs/development.md`。
   - 開発用の更新元（dev-feed）：cargo の feature `dev-feed` を付けたビルドだけ、`FileSource` で `<Dropbox>\.mixliner\releases` から更新を探す（起動の 20 秒後と 10 分ごと。チャネルは `dev`）。`npm run dist:dev` が作って置く。版は `<Cargo.toml の patch+1>-dev.<UTC 日時>` で、`APP_PACK_VERSION` で exe に入れる（`lib.rs` の `VERSION`。画面とログの版もこれ）。公開版（CI のリリース）には `dev-feed` を付けない。Dropbox のフォルダ名は `update.rs` の `DEV_FEED_DIR` と `scripts/dist-dev.mjs` の `FEED_DIR_NAME` でそろえる。
   - `npm run dist:dev` は、この PC のインストール版（パスが `%LOCALAPPDATA%\TokageWorks.Mixliner\` の中のもの）だけを止めて入れ直し、動いていたなら起動し直す（`scripts/installed-app.mjs`）。開発用のビルドは止めない。
-  - 版とビルドの表記：メインメニューの「ヘルプ」→「Mixliner について…」に、版、ビルドの記号、コミット 7 桁、未コミットの変更の有無を 1 行で出す（`get_status` の `build`。「v0.5.0 · ビルド 0AX2Z · 7ca7ba0」）。ビルドの記号は、起点（2026-01-01 UTC）からの分を 36 進の大文字 5 桁にしたもの（`app.js` の `buildCode`。作業の時刻をそのまま見せないため。`builtAt` はそのまま埋め込み、画面に出すときだけ記号にする）。`build-release.mjs` が JSON を環境変数 `MIXLINER_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中のビルド」と出す。パスは入れない。
+  - 版とビルドの表記：メインメニューの「ヘルプ」→「Mixliner について…」に、版、ビルドの記号、コミット 7 桁、未コミットの変更の有無を 1 行で出す（`get_status` の `build`。「v1.0.0 · ビルド 0AX2Z · 7ca7ba0」）。ビルドの記号は、起点（2026-01-01 UTC）からの分を 36 進の大文字 5 桁にしたもの（`app.js` の `buildCode`。作業の時刻をそのまま見せないため。`builtAt` はそのまま埋め込み、画面に出すときだけ記号にする）。`build-release.mjs` が JSON を環境変数 `MIXLINER_BUILD_INFO` で渡し、`build.rs` が `cargo:rustc-env` で exe に入れる（`app/mod.rs` の `BUILD_INFO`、`build_info_json` で形を確かめる）。無ければ `build` は `null` で、画面は「開発中のビルド」と出す。パスは入れない。
   - panic は `userData\crash.log` に日時、版、スレッド名、発生場所（file:line）だけを書く（`logs::install_panic_hook`）。panic の中身とバックトレースは書かない（パスや鍵が混ざりうるため）。
 
 - 技術スタック：Rust（`src-tauri/`）＋ Tauri 2（WebView2）。画面は素の HTML、CSS、JS で、ビルドはしない（`ui/`）。

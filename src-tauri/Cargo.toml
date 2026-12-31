@@ -1,6 +1,6 @@
 [package]
 name = "mixliner"
-version = "0.5.0"
+version = "1.0.0"
 edition = "2021"
 description = "Export setlists with start times from the rekordbox play history"
 license = "MIT"
